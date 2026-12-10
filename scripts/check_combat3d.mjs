@@ -56,7 +56,7 @@ function mockHost(over = {}) {
   const rec = {
     emitted: [], loud: [], blood: [], tracers: [], arcs: [], muzzles: [],
     noises: [], xps: [], toasts: [], kills: [], broke: [],
-    gunshots: 0, swings: 0, thuds: 0, hurts: 0, hud: 0, hpZero: 0,
+    gunshots: 0, swings: 0, thuds: 0, hurts: 0, jamClicks: 0, hud: 0, hpZero: 0,
   };
   let atkCd = over.atkCd ?? 0;
   let stamina = over.stamina ?? 100;
@@ -115,6 +115,7 @@ function mockHost(over = {}) {
     playGunshot: (s) => { rec.gunshots++; },
     playHitThud: () => { rec.thuds++; },
     playHurt: () => { rec.hurts++; },
+    playJamClick: () => { rec.jamClicks++; },
     addXp: (k, n) => { rec.xps.push([k, n]); },
     toast: (m) => { rec.toasts.push(m); },
     syncHud: () => { rec.hud++; },
@@ -312,6 +313,10 @@ const PISTOL_MAG = { ...PISTOL, magSize: 15, wearPerShot: 0.4 };
   c.attack(false);
   check('gun mag: roll kẹt true -> phát gây kẹt vẫn trúng 40 dmg, băng 5->4, kẹt từ phát sau',
     z1.hp === 60 && h._mag().ammo === 4 && h._mag().jammed === true && h._bag.get('ammo9') === 10, `hp=${z1.hp} mag=${JSON.stringify(h._mag())}`);
+  // Đợt 17 — jamsignal: báo kẹt NGAY lúc kẹt xảy ra (toast + 2 tiếng
+  // cạch-cạch), không đợi tới lần bóp cò sau.
+  check('gun mag: kẹt xảy ra -> toast kẹt + tiếng cạch-cạch ngay (không đợi lần bóp sau)',
+    h._rec.toasts.some((t) => /Súng bị kẹt/.test(t)) && h._rec.jamClicks === 1, JSON.stringify(h._rec.toasts));
 }
 {
   // bow: silent — swing, no gunshot, no muzzle

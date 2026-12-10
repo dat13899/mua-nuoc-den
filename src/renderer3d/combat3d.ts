@@ -89,6 +89,8 @@ export interface CombatHost {
   showSlashArc(x: number, y: number, z: number, yaw: number): void;
   showMuzzle(x: number, y: number, z: number, intensity: number): void;
   playSwing(): void; playGunshot(shotgun: boolean): void; playHitThud(): void; playHurt(): void;
+  /** Đợt 17 — jamsignal: 2 tiếng "cạch-cạch" khi súng vừa kẹt. */
+  playJamClick(): void;
   addXp(key: SkillKey, amt: number): void;
   toast(msg: string): void;
   syncHud(): void;
@@ -251,7 +253,14 @@ export class Combat3D {
       if (mag) {
         mag.ammo -= 1;
         mag.condition = Math.max(0, mag.condition - (w.wearPerShot ?? 0));
-        if (h.rollJam(jamChancePerShot(w.wearPerShot ?? 0, mag.condition))) mag.jammed = true;
+        // Đợt 17 — jamsignal: báo kẹt NGAY lúc kẹt xảy ra (toast
+        // critical qua pattern 'súng bị kẹt' + 2 tiếng cạch-cạch),
+        // không đợi tới lần bóp cò sau mới biết súng đã kẹt.
+        if (h.rollJam(jamChancePerShot(w.wearPerShot ?? 0, mag.condition))) {
+          mag.jammed = true;
+          h.toast('🔧 Súng bị kẹt! Bấm [R] để gỡ kẹt.');
+          h.playJamClick();
+        }
         h.setEquippedMag(mag);
       }
     }

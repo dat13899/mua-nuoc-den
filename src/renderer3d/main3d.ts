@@ -247,7 +247,7 @@ import {
   type DragDropAction, type DragPane, type DragSource,
 } from './dragdrop3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
-import { ambienceState, playBark, playCluck, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing, playMeow, setAmbientEnabled, setAmbientVolume, setMusicEnabled, setMusicVolume, setSfxMuted, setSfxVolume, tickAmbience } from './sfx3d';
+import { ambienceState, playBark, playCluck, playGunshot, playHitThud, playHurt, playJamClick, playLootChime, playMeleeSwing, playMeow, setAmbientEnabled, setAmbientVolume, setMusicEnabled, setMusicVolume, setSfxMuted, setSfxVolume, tickAmbience } from './sfx3d';
 import { AMBIENCE3D } from './ambience3d';
 import { MOON_SIZE, moonPosition, starPositions, trafficLightPhase, type TrafficPhase } from './streetlife3d';
 import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent, type AiWorld } from './zombieAi3d';
@@ -870,6 +870,7 @@ const hudEnv = document.getElementById('hud-env')!;
 const hudEnvAlert = document.getElementById('hud-env-alert')!;
 const hudIndoor = document.getElementById('hud-indoor')!;
 const hudWeapon = document.getElementById('hud-weapon')!;
+const hudAmmo = document.getElementById('hud-ammo')!;
 const hudCompass = document.getElementById('hud-compass')!;
 const hudWeight = document.getElementById('hud-weight')!;
 const hudSerum = document.getElementById('hud-serum')!;
@@ -1539,13 +1540,13 @@ function itemTipContext(row: HTMLElement): ItemTipInput | null {
   if (d.kind === 'weapon') {
     // Đợt 15 — tooltip súng hiện đạn trong băng (null = súng chưa có
     // state, ví dụ save cũ giữa chừng restore — không bịa số).
-    input.weapon = { dmg: d.dmg, range: d.range, cd: d.cd, melee: d.melee, ammoName: d.ammoId ? ITEMS[d.ammoId]?.name : undefined, pellets: d.pellets, noise: d.noise, ammoInBag: d.ammoId ? countItem(d.ammoId) : undefined, ammoInMag: d.magSize !== undefined ? gunMags[id]?.ammo : undefined, magSize: d.magSize, jammed: gunMags[id]?.jammed };
+    input.weapon = { dmg: d.dmg, range: d.range, cd: d.cd, melee: d.melee, ammoName: d.ammoId ? ITEMS[d.ammoId]?.name : undefined, pellets: d.pellets, noise: d.noise, ammoInBag: d.ammoId ? countItem(d.ammoId) : undefined, ammoInMag: d.magSize !== undefined ? gunMags[id]?.ammo : undefined, magSize: d.magSize, jammed: gunMags[id]?.jammed, condition: d.magSize !== undefined ? gunMags[id]?.condition : undefined };
     // UI đợt 7 — so sánh với vũ khí đang cầm (khác món đang hover):
     // lấy đúng số ItemDef của món đang cầm + đạn tương thích trong túi.
     if (state.equippedId && state.equippedId !== id) {
       const eq = ITEMS[state.equippedId];
       if (eq?.kind === 'weapon') {
-        input.compare = { name: eq.name, weapon: { dmg: eq.dmg, range: eq.range, cd: eq.cd, melee: eq.melee, ammoName: eq.ammoId ? ITEMS[eq.ammoId]?.name : undefined, pellets: eq.pellets, noise: eq.noise, ammoInBag: eq.ammoId ? countItem(eq.ammoId) : undefined, ammoInMag: eq.magSize !== undefined ? gunMags[state.equippedId]?.ammo : undefined, magSize: eq.magSize, jammed: gunMags[state.equippedId]?.jammed } };
+        input.compare = { name: eq.name, weapon: { dmg: eq.dmg, range: eq.range, cd: eq.cd, melee: eq.melee, ammoName: eq.ammoId ? ITEMS[eq.ammoId]?.name : undefined, pellets: eq.pellets, noise: eq.noise, ammoInBag: eq.ammoId ? countItem(eq.ammoId) : undefined, ammoInMag: eq.magSize !== undefined ? gunMags[state.equippedId]?.ammo : undefined, magSize: eq.magSize, jammed: gunMags[state.equippedId]?.jammed, condition: eq.magSize !== undefined ? gunMags[state.equippedId]?.condition : undefined } };
       }
     }
   }
@@ -3409,6 +3410,7 @@ const combatHost: CombatHost = {
   playGunshot: (shotgun) => { playGunshot(shotgun); },
   playHitThud: () => { playHitThud(); },
   playHurt: () => { playHurt(); },
+  playJamClick: () => { playJamClick(); },
   addXp,
   toast: (msg) => { showToast(msg); },
   syncHud: () => { syncHud(); },
@@ -11866,15 +11868,29 @@ function syncHud(): void {
   valFatigue.textContent = String(Math.ceil(deep.fatigue));
 
   const wDef = state.equippedId ? ITEMS[state.equippedId] : null;
-  // Đợt 15 — súng có băng đạn hiện "Đạn trong băng: X/Y" + đạn túi:
-  // "Tên (X/Y · N)"; kẹt thì thêm "🔧 KẸT", đang nạp thì "🔄 Nạp đạn…".
-  // Cung gỗ (không có băng) giữ dạng cũ "(N trong túi)".
-  const mag = wDef?.magSize !== undefined && state.equippedId ? gunMags[state.equippedId] : null;
-  const ammoTxt = mag
-    ? ` (${mag.ammo}/${wDef!.magSize} · ${countItem(wDef!.ammoId!)})${mag.jammed ? ' 🔧 KẸT' : ''}${reloadState?.gunId === state.equippedId ? ' 🔄 Nạp đạn…' : ''}`
-    : wDef?.ammoId ? ` (${countItem(wDef.ammoId)})` : '';
+  // Đợt 17 — jamsignal: dòng vũ khí CHỈ còn tên (+ lén lút); đạn/kẹt/
+  // nạp/độ bền tách sang dòng riêng #hud-ammo để màn ngắn không cắt
+  // (dòng cũ "Tên (X/Y · N) 🔧 KẸT 🔄 Nạp đạn…" dồn hết cuối chuỗi,
+  // hậu tố "· 🤫 Lén lút" còn đẩy kẹt/nạp ra xa hơn nữa).
   // Pillar A1: HUD báo đang lén lút (cùng dòng vũ khí — luôn hiện).
-  hudWeapon.textContent = (wDef ? `${wDef.name}${ammoTxt}` : 'Tay không') + (sneaking ? ' · 🤫 Lén lút' : '');
+  hudWeapon.textContent = (wDef ? wDef.name : 'Tay không') + (sneaking ? ' · 🤫 Lén lút' : '');
+  const mag = wDef?.magSize !== undefined && state.equippedId ? gunMags[state.equippedId] : null;
+  if (mag) {
+    const pct = reloadState?.gunId === state.equippedId
+      ? Math.max(0, Math.min(100, Math.round((1 - reloadState.leftSec / reloadState.totalSec) * 100)))
+      : null;
+    hudAmmo.innerHTML = `🔫 ${mag.ammo}/${wDef!.magSize} · ${countItem(wDef!.ammoId!)} viên`
+      + (mag.jammed ? ' <span class="hud-jam">🔧 KẸT</span>' : '')
+      + (pct !== null ? ` <span class="hud-reload">🔄 Nạp đạn… ${pct}%</span>` : '')
+      + (mag.condition < 30 ? ` <span class="hud-worn">⚠️ Độ bền ${Math.round(mag.condition)}%</span>` : '');
+    hudAmmo.style.display = '';
+  } else if (wDef?.ammoId) {
+    // Cung gỗ (không có băng) giữ dạng cũ: số tên trong túi.
+    hudAmmo.textContent = `(${countItem(wDef.ammoId)} trong túi)`;
+    hudAmmo.style.display = '';
+  } else {
+    hudAmmo.style.display = 'none';
+  }
   // UI đợt 9 — overload: cân túi đổi màu theo tỉ lệ túi/trần hiệu
   // dụng (vàng >= 80%, đỏ >= 100%) + tooltip báo mức phạt tốc độ
   // trước khi túi đầy hẳn (moodle 'overload' báo cùng lúc).
@@ -13696,10 +13712,14 @@ function animate(): void {
     zombieIndexLen = zombies.length;
     // Đợt 15 — nạp đạn chạy theo thời gian thực khi sim chạy (pause /
     // modal / chết thì khối này không chạy nên nạp đạn đóng băng theo
-    // thế giới); hủy nạp khi đổi súng / lên xe (không toast để khỏi spam).
+    // thế giới); hủy nạp khi đổi súng / lên xe — toast 1 lần (chỉ
+    // chạy đúng 1 lần vì reloadState về null ngay, không spam).
+    // Đợt 17 — jamsignal: trước đây hủy lặng, người chơi không biết
+    // nạp đã bị hủy từ lúc nào.
     if (reloadState) {
       if (state.equippedId !== reloadState.gunId || drivingVehicle) {
         reloadState = null;
+        showToast('⏹️ Đã hủy nạp đạn.');
         syncHud();
       } else if (tickReload(reloadState, dt)) {
         const def = ITEMS[reloadState.gunId];
@@ -14692,11 +14712,13 @@ const autotestHost: AutotestHost = {
   /** Đợt 15 — băng đạn (reload3d, test hook): đặt đạn trong băng +
    *  trạng thái kẹt cho súng (false khi súng không có băng đạn /
    *  không trong túi), đọc trạng thái băng (autotest `reload`,
-   *  `xpfb`, `trmeta` dùng để đặt trạng thái xác định). */
-  setGunMag: (gunId: string, ammo: number, jammed: boolean): boolean => {
+   *  `xpfb`, `trmeta` dùng để đặt trạng thái xác định). Đợt 17 —
+   *  jamsignal: thêm `condition?` (mặc định 100) để test đặt độ bền
+   *  xác định cho hậu tố "Độ bền" trên HUD/tooltip. */
+  setGunMag: (gunId: string, ammo: number, jammed: boolean, condition?: number): boolean => {
     const def = ITEMS[gunId];
     if (!def?.magSize || countItem(gunId) <= 0) return false;
-    gunMags[gunId] = { ammo: Math.max(0, Math.min(def.magSize, Math.floor(ammo))), jammed: !!jammed, condition: 100 };
+    gunMags[gunId] = { ammo: Math.max(0, Math.min(def.magSize, Math.floor(ammo))), jammed: !!jammed, condition: condition === undefined ? 100 : Math.max(0, Math.min(100, condition)) };
     syncHud();
     return true;
   },

@@ -411,6 +411,28 @@ export function playCluck(): void {
   }
 }
 
+/** Đợt 17 — jamsignal: súng kẹt kêu 2 tiếng "cạch-cạch" kim loại
+ *  khô (súng không nổ mà chỉ kẹt chốt) — square wave cao, ngắn,
+ *  khác tiếng sủa (700→300Hz) và tiếng cục tác. Kêu ngay lúc kẹt
+ *  xảy ra, cùng lúc với toast critical. */
+export function playJamClick(): void {
+  const c = getCtx();
+  if (!c) return;
+  const now = c.currentTime;
+  [0, 0.09].forEach((off) => {
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(1800, now + off);
+    osc.frequency.exponentialRampToValueAtTime(1100, now + off + 0.04);
+    g.gain.setValueAtTime(0.1, now + off);
+    g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.05);
+    osc.connect(g).connect(sfxDest(c));
+    osc.start(now + off);
+    osc.stop(now + off + 0.06);
+  });
+}
+
 export function playHurt(): void {
   const c = getCtx();
   if (!c) return;

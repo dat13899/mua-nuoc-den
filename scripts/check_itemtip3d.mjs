@@ -72,7 +72,15 @@ check('weapon gun jammed: cảnh báo kẹt + bấm [R] gỡ kẹt',
   pistolJammed.includes('Đạn trong băng: 7/15') && pistolJammed.includes('🔧 Đang kẹt, bấm [R] để gỡ kẹt'), pistolJammed);
 check('weapon gun no-mag-state: không có ammoInMag thì không hiện dòng đạn trong băng',
   !pistol.includes('Đạn trong băng:'), pistol);
-check('weapon: KHÔNG bịa độ bền (game không có độ bền vũ khí)',
+// Đợt 17 — jamsignal: độ bền súng (condition 0–100, chỉ súng có băng;
+// cận chiến không có condition nên vẫn không hiện dòng độ bền).
+const pistolWorn = m.buildItemTipHtml({ id: 'pistol', name: '🔫 Súng lục 9mm', kind: 'weapon', desc: 'Bắn tầm xa (dùng Đạn 9mm)', weight: 1.2, qty: 1, weapon: { dmg: 44, range: 34, cd: 0.28, melee: false, ammoName: 'Đạn 9mm', pellets: 1, ammoInBag: 30, ammoInMag: 7, magSize: 15, condition: 25 } });
+check('weapon gun worn: condition 25 -> "Độ bền: 25%"',
+  pistolWorn.includes('Độ bền: 25%'), pistolWorn);
+const pistolWornCmp = m.buildItemTipHtml({ id: 'pistol', name: '🔫 Súng lục 9mm', kind: 'weapon', desc: 'Bắn tầm xa (dùng Đạn 9mm)', weight: 1.2, qty: 1, weapon: { dmg: 44, range: 34, cd: 0.28, melee: false, ammoName: 'Đạn 9mm', pellets: 1, ammoInBag: 30, ammoInMag: 7, magSize: 15, condition: 25 }, compare: { name: '🔫 Súng lục 9mm', weapon: { dmg: 44, range: 34, cd: 0.28, melee: false, ammoName: 'Đạn 9mm', pellets: 1, ammoInMag: 10, magSize: 15, condition: 80 } } });
+check('weapon gun worn compare: "Đang cầm — độ bền: 80%"',
+  pistolWornCmp.includes('Độ bền: 25%') && pistolWornCmp.includes('Đang cầm — độ bền: 80%'), pistolWornCmp);
+check('weapon: không có condition thì không bịa dòng độ bền (chỉ súng có băng mới có)',
   !katana.includes('Độ bền') && !pistol.includes('Độ bền') && !shotgun.includes('Độ bền'), '');
 const food = m.buildItemTipHtml({ id: 'canned_food', name: '🥫 Đồ hộp', kind: 'food', desc: '+38 Đói, +6 Máu', weight: 0.6, qty: 3 });
 check('food stack: loại + mô tả hồi đói + cân nặng tổng (0.6 kg × 3)',

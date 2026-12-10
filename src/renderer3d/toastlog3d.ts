@@ -42,6 +42,10 @@ export const TOAST_LOW_HP_RESET_AT = 30;
  *    qua worldSim) / "chết vì đói/khát" (gà qua chicken3d)
  *  - Hết xăng giữa đường: "Hết xăng giữa đường" (xe đang lái;
  *    máy phát hết xăng KHÔNG khớp mẫu này nên vẫn là thường).
+ *  - Súng kẹt: "Súng bị kẹt! Bấm [R] để gỡ kẹt." — toast lúc kẹt
+ *    xảy ra (combat3d) + toast ở lần bóp cò sau đều dùng đúng câu
+ *    này. Cố ý KHÔNG khớp chung "kẹt" ("Đã gỡ kẹt súng!" là tin
+ *    tốt, phải ở mức thường).
  *  Máu dưới 25 không phân loại bằng text được (không có trong
  *  text toast) nên main3d truyền level 'critical' tường minh tại
  *  điểm chạm ngưỡng trong syncHud.
@@ -54,6 +58,7 @@ export const CRITICAL_TOAST_PATTERNS: readonly RegExp[] = [
   /đã chết — zombie cắn chết/,
   /chết vì đói\/khát/,
   /hết xăng giữa đường/i,
+  /súng bị kẹt/i,
 ];
 
 /** Phân loại mức độ toast theo text — mặc định thường. */

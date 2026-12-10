@@ -1742,5 +1742,20 @@ if (nightwindows3d.status !== 0) {
   failed = true;
   console.log(`!! check_nightwindows3d.mjs FAILED (exit ${nightwindows3d.status})`);
 }
+// Tín hiệu súng kẹt + dòng đạn riêng + tiến độ nạp đạn + độ bền súng
+// trên HUD (đợt 17, việc 1/4 — jamsignal): toast kẹt hiện NGAY lúc
+// kẹt ở mức critical + tiếng "cạch-cạch" riêng; hậu tố KẸT tô đỏ
+// riêng (.hud-jam); đạn/kẹt/nạp/độ bền tách sang dòng riêng #hud-ammo
+// trong .tr-meta (màn ngắn hiện 3 dòng, không cắt); nạp đạn hiện %
+// (1 − leftSec/totalSec); hủy nạp do đổi súng/lên xe thì toast 1 lần;
+// độ bền súng hiện trong tooltip + hậu tố khi < 30. UI thuần — không
+// đổi logic combat/reload.
+// Fail-on-old: FAILS on master ad0eef3b (no hud-ammo, no jam signal).
+console.log('\n=== check_jamsignal3d.mjs ===');
+const jamsignal3d = spawnSync(process.execPath, ['scripts/check_jamsignal3d.mjs'], { stdio: 'inherit' });
+if (jamsignal3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_jamsignal3d.mjs FAILED (exit ${jamsignal3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

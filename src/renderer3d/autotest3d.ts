@@ -183,6 +183,7 @@ export const AUTOTEST_NAMES = [
   'interior',
   'streetlife',
   'calories',
+  'jamsignal',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -284,8 +285,9 @@ export interface AutotestHost {
   setBarrelWater(water: number, taint: number): boolean;
   /** Đợt 15 — băng đạn (reload3d, test hook): đặt đạn trong băng +
    *  trạng thái kẹt cho súng (false khi súng không có băng đạn /
-   *  không trong túi), đọc trạng thái băng. */
-  setGunMag(gunId: string, ammo: number, jammed: boolean): boolean;
+   *  không trong túi), đọc trạng thái băng. Đợt 17 — jamsignal:
+   *  thêm `condition?` (mặc định 100) để test đặt độ bền xác định. */
+  setGunMag(gunId: string, ammo: number, jammed: boolean, condition?: number): boolean;
   getGunMag(gunId: string): GunMagState | null;
   corpses: Corpse3D[];
   lootedContainers: Map<string, number>;
@@ -6629,13 +6631,15 @@ export class Autotest3D {
 
   /** UI đợt 14 — hiện lại dòng meta gọn trên màn ngắn kiểu Zomboid:
    *  màn ngắn (cao ≤ 500px: landscape 844×390 + cửa sổ desktop lùn)
-   *  KHÔNG ẩn hẳn .tr-meta nữa — chỉ hiện 2 dòng quan trọng nhất
-   *  (Đang cầm + đạn trong túi / Túi + Huyết thanh), ẩn dòng
-   *  Zombie/Đã hạ + dòng FPS; dòng vũ khí cắt "…" khi tên dài.
+   *  KHÔNG ẩn hẳn .tr-meta nữa — chỉ hiện 3 dòng quan trọng nhất
+   *  (Đang cầm / Đạn trong băng + kẹt/nạp / Túi + Huyết thanh), ẩn
+   *  dòng Zombie/Đã hạ + dòng FPS; dòng vũ khí cắt "…" khi tên dài.
    *  Thuần CSS nên không cần module mới: syncHud đã cập nhật sẵn
-   *  #hud-weapon/#hud-weight/#hud-serum mỗi nhịp. Test chạy ở cả 2
-   *  viewport: desktop 960×600 (đủ 4 dòng như cũ) + màn ngắn
-   *  844×390 qua hudlayout2-autotest.js (chỉ 2 dòng đầu hiện). */
+   *  #hud-weapon/#hud-ammo/#hud-weight/#hud-serum mỗi nhịp. Test chạy
+   *  ở cả 2 viewport: desktop 960×600 (đủ 5 dòng như cũ) + màn ngắn
+   *  844×390 qua hudlayout2-autotest.js (chỉ 3 dòng đầu hiện).
+   *  Đợt 17 — jamsignal: đạn tách sang dòng riêng #hud-ammo nên
+   *  .tr-meta có 5 dòng, màn ngắn hiện 3 dòng. */
   async autotestTrmeta(): Promise<AutotestOutcome> {
     const h = this.h;
     const fail = (msg: string): AutotestOutcome => atFail(msg);
@@ -6648,9 +6652,9 @@ export class Autotest3D {
     // Trạng thái xác định: súng lục 9mm cầm tay + 15 viên trong túi,
     // băng đặt đầy 15/15 (đợt 15 — súng vào túi roll 50% rỗng nên
     // phải đặt băng xác định, không phụ thuộc roll).
-    // (tên + số đạn hiện ngay trên dòng Đang cầm). Lưu ý id chuẩn
-    // của game là 'pistol'/'ammo9' (bảng ITEMS nội bộ main3d.ts),
-    // không phải 'pistol_9mm'/'ammo_9mm' của src/items.ts.
+    // (tên súng ở dòng Đang cầm, số đạn ở dòng riêng #hud-ammo).
+    // Lưu ý id chuẩn của game là 'pistol'/'ammo9' (bảng ITEMS nội
+    // bộ main3d.ts), không phải 'pistol_9mm'/'ammo_9mm' của src/items.ts.
     this.sim.inv.clear();
     h.addItem('pistol', 1);
     h.addItem('ammo9', 15);
@@ -6659,33 +6663,36 @@ export class Autotest3D {
     h.syncHud();
     await this.autotestFrames(2);
     const w = document.getElementById('hud-weapon')?.textContent ?? '';
-    if (w !== '🔫 Súng lục 9mm (15/15 · 15)') return fail(`#hud-weapon sai: '${w}' (mong '🔫 Súng lục 9mm (15/15 · 15)')`);
+    if (w !== '🔫 Súng lục 9mm') return fail(`#hud-weapon sai: '${w}' (mong '🔫 Súng lục 9mm' — đạn đã tách sang dòng #hud-ammo)`);
+    const ammo = document.getElementById('hud-ammo')?.textContent ?? '';
+    if (ammo !== '🔫 15/15 · 15 viên') return fail(`#hud-ammo sai: '${ammo}' (mong '🔫 15/15 · 15 viên')`);
     const wt = document.getElementById('hud-weight')?.textContent ?? '';
     if (!/^\d+\.\d\/\d+\.\d kg$/.test(wt)) return fail(`#hud-weight sai định dạng: '${wt}' (mong 'x.x/y.y kg')`);
     const serum = document.getElementById('hud-serum')?.textContent ?? '';
     if (!/^\d\/3$/.test(serum)) return fail(`#hud-serum sai định dạng: '${serum}' (mong 'n/3')`);
     const ls = lines();
-    if (ls.length !== 4) return fail(`.tr-meta phải có đúng 4 dòng con, có ${ls.length}`);
+    if (ls.length !== 5) return fail(`.tr-meta phải có đúng 5 dòng con, có ${ls.length}`);
     if (disp(meta()) === 'none') return fail(`.tr-meta bị ẩn hẳn ở ${vw}×${vh} (display:none)`);
     if (isShort) {
       if (disp(ls[0]) === 'none') return fail(`màn ngắn ${vw}×${vh} mà dòng Đang cầm bị ẩn`);
       if (!ls[0].textContent?.includes('Đang cầm:')) return fail(`màn ngắn mà dòng 1 không còn "Đang cầm:" (có: '${ls[0].textContent ?? ''}')`);
-      if (!ls[0].textContent?.includes('Súng lục 9mm (15/15 · 15)')) return fail(`màn ngắn mà dòng Đang cầm không còn tên súng + đạn (có: '${ls[0].textContent ?? ''}')`);
-      if (disp(ls[1]) === 'none') return fail(`màn ngắn ${vw}×${vh} mà dòng Túi/Huyết thanh bị ẩn`);
-      if (!ls[1].textContent?.includes('Túi:')) return fail(`màn ngắn mà dòng 2 không còn "Túi:" (có: '${ls[1].textContent ?? ''}')`);
-      if (disp(ls[2]) !== 'none') return fail(`màn ngắn ${vw}×${vh} mà dòng Zombie/Đã hạ vẫn hiện (phải ẩn)`);
-      if (disp(ls[3]) !== 'none') return fail(`màn ngắn ${vw}×${vh} mà dòng FPS vẫn hiện (phải ẩn)`);
+      if (disp(ls[1]) === 'none') return fail(`màn ngắn ${vw}×${vh} mà dòng đạn bị ẩn`);
+      if (!ls[1].textContent?.includes('15/15 · 15 viên')) return fail(`màn ngắn mà dòng đạn không còn "15/15 · 15 viên" (có: '${ls[1].textContent ?? ''}')`);
+      if (disp(ls[2]) === 'none') return fail(`màn ngắn ${vw}×${vh} mà dòng Túi/Huyết thanh bị ẩn`);
+      if (!ls[2].textContent?.includes('Túi:')) return fail(`màn ngắn mà dòng 3 không còn "Túi:" (có: '${ls[2].textContent ?? ''}')`);
+      if (disp(ls[3]) !== 'none') return fail(`màn ngắn ${vw}×${vh} mà dòng Zombie/Đã hạ vẫn hiện (phải ẩn)`);
+      if (disp(ls[4]) !== 'none') return fail(`màn ngắn ${vw}×${vh} mà dòng FPS vẫn hiện (phải ẩn)`);
       const tr = document.getElementById('hud-tr')!.getBoundingClientRect();
       if (tr.bottom > vh + 1) return fail(`màn ngắn mà #hud-tr tràn viewport: bottom ${tr.bottom.toFixed(0)} > ${vh} (${vw}×${vh})`);
       if (tr.right > vw + 1) return fail(`màn ngắn mà #hud-tr tràn phải: right ${tr.right.toFixed(0)} > ${vw}`);
-      return atOk(`màn ngắn ${vw}×${vh}: .tr-meta hiện gọn 2 dòng — Đang cầm "Súng lục 9mm (15)" + Túi/Huyết thanh, dòng Zombie/FPS ẩn, #hud-tr gọn trong viewport`);
+      return atOk(`màn ngắn ${vw}×${vh}: .tr-meta hiện gọn 3 dòng — Đang cầm "Súng lục 9mm" + đạn "15/15 · 15 viên" + Túi/Huyết thanh, dòng Zombie/FPS ẩn, #hud-tr gọn trong viewport`);
     }
-    // Desktop (960×600): đủ 4 dòng như cũ, không hồi quy.
-    for (let i = 0; i < 4; i++) {
+    // Desktop (960×600): đủ 5 dòng như cũ, không hồi quy.
+    for (let i = 0; i < 5; i++) {
       if (disp(ls[i]) === 'none') return fail(`desktop mà dòng ${i + 1} của .tr-meta bị ẩn (hồi quy)`);
     }
-    if (!ls[2].textContent?.includes('Đã hạ:')) return fail(`desktop mà dòng 3 không còn "Đã hạ:" (có: '${ls[2].textContent ?? ''}')`);
-    return atOk(`desktop ${vw}×${vh}: .tr-meta đủ 4 dòng — Đang cầm "Súng lục 9mm (15)" + Túi/Huyết thanh + Đã hạ + FPS`);
+    if (!ls[3].textContent?.includes('Đã hạ:')) return fail(`desktop mà dòng 4 không còn "Đã hạ:" (có: '${ls[3].textContent ?? ''}')`);
+    return atOk(`desktop ${vw}×${vh}: .tr-meta đủ 5 dòng — Đang cầm "Súng lục 9mm" + đạn "15/15 · 15 viên" + Túi/Huyết thanh + Đã hạ + FPS`);
   }
   /** UI đợt 10 — sort modal loot [E] kiểu Zomboid: dropdown Sắp xếp
    *  cùng 4 lựa chọn như 2 pane [I] (Thứ tự nhặt / Tên A–Z / Nặng
@@ -7158,6 +7165,8 @@ export class Autotest3D {
     const h = this.h;
     const fail = (msg: string): AutotestOutcome => atFail(msg);
     const hud = (): string => document.getElementById('hud-weapon')?.textContent ?? '';
+    // Đợt 17 — jamsignal: đạn/kẹt/nạp tách sang dòng riêng #hud-ammo.
+    const ammo = (): string => document.getElementById('hud-ammo')?.textContent ?? '';
     const pressR = async (): Promise<void> => {
       window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyR' }));
       await this.autotestFrames(2);
@@ -7181,8 +7190,8 @@ export class Autotest3D {
     if (!h.setGunMag('pistol', 15, false)) return fail('setGunMag súng lục thất bại');
     h.syncHud();
     await this.autotestFrames(2);
-    // 1) HUD hiện đạn trong băng + đạn túi.
-    if (hud() !== '🔫 Súng lục 9mm (15/15 · 30)') return fail(`HUD súng sai: '${hud()}' (mong '🔫 Súng lục 9mm (15/15 · 30)')`);
+    // 1) HUD hiện tên súng + dòng đạn riêng (đạn trong băng + đạn túi).
+    if (hud() !== '🔫 Súng lục 9mm' || ammo() !== '🔫 15/15 · 30 viên') return fail(`HUD súng sai: '${hud()}' / '${ammo()}' (mong '🔫 Súng lục 9mm' / '🔫 15/15 · 30 viên')`);
     // Zombie trước mặt để bắn trúng (xuyên suốt test).
     const zb: SimZombie = { x: this.sim.player.x, z: this.sim.player.z + 2.5, vx: 0, vz: -1, hp: 300, maxHp: 300, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
     this.sim.zombies.push(zb);
@@ -7217,7 +7226,7 @@ export class Autotest3D {
     // nhanh không bị chậm theo, cap 300 frame / 300s chống kẹt.
     const xpBefore = h.deep.skills.reloading.xp;
     await pressR();
-    if (!hud().includes('Nạp đạn')) return fail(`bấm R mà HUD không báo đang nạp: '${hud()}'`);
+    if (!ammo().includes('Nạp đạn')) return fail(`bấm R mà dòng đạn không báo đang nạp: '${ammo()}'`);
     shoot();
     if (h.getGunMag('pistol')?.ammo !== 0) return fail('đang nạp đạn mà bắn vẫn trừ đạn trong băng');
     const t0 = performance.now();
@@ -7228,14 +7237,19 @@ export class Autotest3D {
     }
     if (h.getGunMag('pistol')?.ammo !== 15) return fail(`quá ${frames} frame / ${Math.round((performance.now() - t0) / 1000)}s mà băng chỉ ${h.getGunMag('pistol')?.ammo}/15 (chết=${h.state.dead} phase=${h.gamePhase} tốc độ=${h.timeSpeed} HUD='${hud()}')`);
     if (h.countItem('ammo9') !== 15) return fail(`nạp xong mà túi còn ${h.countItem('ammo9')} đạn (mong 15 = 30 − 15 viên nạp)`);
-    if (h.deep.skills.reloading.xp - xpBefore !== 12) return fail(`nạp xong mà XP Nạp đạn +${h.deep.skills.reloading.xp - xpBefore} (mong +12)`);
-    if (hud() !== '🔫 Súng lục 9mm (15/15 · 15)') return fail(`nạp xong mà HUD sai: '${hud()}'`);
+    // Đợt 16 — moodstats: addXp nhân unhappyXpMult (Buồn bã > 0 thì XP
+    // nhận ít hơn 12 đúng) nên so với 12 × hệ số lúc nạp, không so
+    // tuyệt đối (xpfb đã sửa cùng kiểu ở đợt 16; reload sót lại).
+    const xpGain = h.deep.skills.reloading.xp - xpBefore;
+    const xpWant = 12 * h.moodMults().xp;
+    if (Math.abs(xpGain - xpWant) > 0.01) return fail(`nạp xong mà XP Nạp đạn +${xpGain} (mong +${xpWant.toFixed(4)} = 12 × hệ số buồn ${h.moodMults().xp.toFixed(4)})`);
+    if (hud() !== '🔫 Súng lục 9mm' || ammo() !== '🔫 15/15 · 15 viên') return fail(`nạp xong mà HUD sai: '${hud()}' / '${ammo()}'`);
     // 5) Kẹt súng: đặt kẹt → HUD báo KẸT, bắn bị chặn + toast kẹt;
     // [R] gỡ kẹt (+6 XP) rồi bắn lại được, băng 10→9.
     if (!h.setGunMag('pistol', 10, true)) return fail('setGunMag kẹt thất bại');
     h.syncHud();
     await this.autotestFrames(2);
-    if (!hud().includes('KẸT')) return fail(`súng kẹt mà HUD không báo KẸT: '${hud()}'`);
+    if (!ammo().includes('KẸT')) return fail(`súng kẹt mà dòng đạn không báo KẸT: '${ammo()}'`);
     shoot();
     const jamToast = this.autotestLastToast();
     if (!/kẹt/.test(jamToast)) return fail(`súng kẹt mà không ra toast kẹt (toast: "${jamToast}")`);
@@ -7243,7 +7257,9 @@ export class Autotest3D {
     const xpBeforeUnjam = h.deep.skills.reloading.xp;
     await pressR();
     if (h.getGunMag('pistol')?.jammed) return fail('bấm R mà súng vẫn kẹt');
-    if (h.deep.skills.reloading.xp - xpBeforeUnjam !== 6) return fail(`gỡ kẹt mà XP Nạp đạn +${h.deep.skills.reloading.xp - xpBeforeUnjam} (mong +6)`);
+    const unjamGain = h.deep.skills.reloading.xp - xpBeforeUnjam;
+    const unjamWant = 6 * h.moodMults().xp;
+    if (Math.abs(unjamGain - unjamWant) > 0.01) return fail(`gỡ kẹt mà XP Nạp đạn +${unjamGain} (mong +${unjamWant.toFixed(4)} = 6 × hệ số buồn ${h.moodMults().xp.toFixed(4)})`);
     shoot();
     await this.autotestFrames(2);
     if (h.getGunMag('pistol')?.ammo !== 9) return fail(`gỡ kẹt rồi bắn mà băng còn ${h.getGunMag('pistol')?.ammo} (mong 9)`);
@@ -7269,6 +7285,143 @@ export class Autotest3D {
     if (h.countItem('shells') !== 12) { this.sim.zombies.splice(this.sim.zombies.indexOf(zb), 1); return fail(`shotgun bắn 1 phát mà túi còn ${h.countItem('shells')} đạn (mong 12)`); }
     this.sim.zombies.splice(this.sim.zombies.indexOf(zb), 1);
     return atOk('bắn tiêu hao băng (túi không trừ), hết băng toast + không bắn được, [R] nạp đầy 15/15 (túi 30→15, +12 XP), kẹt chặn bắn + [R] gỡ kẹt (+6 XP), HUD/tooltip "Đạn trong băng: X/Y", shotgun băng 6 viên');
+  }
+
+  /** Đợt 17 — jamsignal: tín hiệu súng kẹt + dòng đạn riêng + tiến độ
+   *  nạp đạn + độ bền súng trên HUD. Kẹt thật qua roll (súng săn
+   *  condition 0 → 3,6%/phát, xả tới 300 phát thì P(chưa kẹt) ≈
+   *  0,964^300 ≈ 0,002%): toast critical hiện ngay lúc kẹt + hậu tố
+   *  KẸT đỏ trên dòng đạn riêng; nạp đạn hiện % tăng dần; hủy nạp
+   *  thì có toast; độ bền < 30 hiện hậu tố + tooltip "Độ bền: X%". */
+  async autotestJamsignal(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => atFail(msg);
+    const hud = (): string => document.getElementById('hud-weapon')?.textContent ?? '';
+    const ammo = (): string => document.getElementById('hud-ammo')?.textContent ?? '';
+    const ammoEl = (): HTMLElement | null => document.getElementById('hud-ammo');
+    const pressR = async (): Promise<void> => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyR' }));
+      await this.autotestFrames(2);
+    };
+    const shoot = (): void => {
+      this.sim.player.yaw = 0;
+      h.playerGroup.rotation.y = 0;
+      h.state.atkCd = 0;
+      h.state.stamina = 100;
+      this.sim.combat.attack(false);
+    };
+    h.timeSpeed = 1;
+    this.sim.inv.clear();
+    h.addItem('pistol', 1);
+    h.addItem('ammo9', 30);
+    h.setEquippedId('pistol');
+    if (!h.setGunMag('pistol', 15, false)) return fail('setGunMag súng lục thất bại');
+    h.syncHud();
+    await this.autotestFrames(2);
+    // 1) Dòng vũ khí chỉ còn tên, đạn tách sang dòng riêng.
+    if (hud() !== '🔫 Súng lục 9mm') return fail(`#hud-weapon sai: '${hud()}' (mong '🔫 Súng lục 9mm')`);
+    if (ammo() !== '🔫 15/15 · 30 viên') return fail(`#hud-ammo sai: '${ammo()}' (mong '🔫 15/15 · 30 viên')`);
+    // 2) Kẹt thật qua roll: súng săn condition 0 (3,6%/phát) xả tới
+    // 300 phát. Zombie trước mặt để đạn có chỗ tới (chết giữa chừng
+    // cũng không sao — súng vẫn nổ, roll kẹt vẫn chạy).
+    h.addItem('shotgun', 1);
+    h.addItem('shells', 60);
+    h.setEquippedId('shotgun');
+    if (!h.setGunMag('shotgun', 6, false, 0)) return fail('setGunMag shotgun thất bại');
+    const zb: SimZombie = { x: this.sim.player.x, z: this.sim.player.z + 2.5, vx: 0, vz: -1, hp: 30000, maxHp: 30000, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+    this.sim.zombies.push(zb);
+    this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb.x, zb.z);
+    const zbFail = (msg: string): AutotestOutcome => { this.sim.zombies.splice(this.sim.zombies.indexOf(zb), 1); return fail(msg); };
+    let jammed = false;
+    for (let i = 0; i < 300 && !jammed; i++) {
+      shoot();
+      jammed = h.getGunMag('shotgun')?.jammed === true;
+      if (!jammed && h.getGunMag('shotgun')?.ammo === 0) {
+        if (!h.setGunMag('shotgun', 6, false, 0)) return zbFail('nạp lại shotgun giữa chừng thất bại');
+      }
+    }
+    if (!jammed) return zbFail('xả 300 phát súng săn condition 0 mà không kẹt lần nào (xác suất ~0,002%)');
+    // Toast kẹt hiện NGAY lúc kẹt xảy ra + là toast critical (7s,
+    // viền đỏ — còn trong DOM vì vừa mới hiện).
+    const jamToast = this.autotestLastToast();
+    if (!/Súng bị kẹt/.test(jamToast)) return zbFail(`kẹt mà không ra toast kẹt (toast: "${jamToast}")`);
+    const critEl = document.querySelector('.toast.toast-critical');
+    if (!critEl || !/Súng bị kẹt/.test(critEl.textContent ?? '')) return zbFail('toast kẹt không phải mức critical (không có .toast-critical)');
+    // Hậu tố KẸT đỏ trên dòng đạn riêng.
+    if (!ammo().includes('KẸT')) return zbFail(`súng kẹt mà dòng đạn không báo KẸT: '${ammo()}'`);
+    if (!ammoEl()?.querySelector('.hud-jam')) return zbFail('hậu tố KẸT không có class .hud-jam (đỏ riêng)');
+    // 3) Gỡ kẹt bằng [R] rồi nạp đạn súng lục: tiến độ % tăng dần.
+    await pressR();
+    if (h.getGunMag('shotgun')?.jammed) return zbFail('bấm R mà súng vẫn kẹt');
+    h.setEquippedId('pistol');
+    if (!h.setGunMag('pistol', 5, false)) return zbFail('setGunMag pistol 5 viên thất bại');
+    h.syncHud();
+    await this.autotestFrames(2);
+    await pressR();
+    if (!ammo().includes('Nạp đạn')) return zbFail(`bấm R mà dòng đạn không báo đang nạp: '${ammo()}'`);
+    const pctOf = (s: string): number | null => { const m = /Nạp đạn… (\d+)%/.exec(s); return m ? Number(m[1]) : null; };
+    const pct1 = pctOf(ammo());
+    if (pct1 === null) return zbFail(`đang nạp mà dòng đạn không có %: '${ammo()}'`);
+    let sawIncrease = false;
+    let prevPct = pct1;
+    const t1 = performance.now();
+    let f2 = 0;
+    while (h.getGunMag('pistol')?.ammo !== 15 && f2 < 300 && performance.now() - t1 < 300000) {
+      await this.autotestFrames(1);
+      f2++;
+      const p = pctOf(ammo());
+      if (p !== null && p > prevPct) sawIncrease = true;
+      if (p !== null) prevPct = p;
+    }
+    if (h.getGunMag('pistol')?.ammo !== 15) return zbFail(`quá ${f2} frame mà băng chỉ ${h.getGunMag('pistol')?.ammo}/15`);
+    if (!sawIncrease) return zbFail(`tiến độ nạp không tăng dần (pct đầu ${pct1}%, cuối ${prevPct}%)`);
+    // 4) Hủy nạp: bắt đầu nạp lại rồi đổi súng → toast hủy nạp 1 lần,
+    // băng vẫn 5 (không nạp thêm).
+    h.addItem('katana', 1);
+    if (!h.setGunMag('pistol', 5, false)) return zbFail('setGunMag pistol 5 viên (hủy nạp) thất bại');
+    h.setEquippedId('pistol');
+    h.syncHud();
+    await pressR();
+    if (!ammo().includes('Nạp đạn')) return zbFail(`bấm R mà dòng đạn không báo đang nạp (hủy nạp): '${ammo()}'`);
+    h.setEquippedId('katana');
+    await this.autotestFrames(2);
+    // Toast hủy nạp là mức thường (2,45s) — dưới SwiftShader 2 frame
+    // có thể đã quá hạn nên đọc DOM sau await frames là race (đúng bẫy
+    // toast đã biết); đọc nhật ký toast không hết hạn thay vì DOM.
+    const cancelLogged = h.toastLogEntries().some((e) => /hủy nạp/.test(e.msg));
+    if (!cancelLogged) return zbFail(`đổi súng giữa chừng mà nhật ký toast không ghi hủy nạp (log: "${h.toastLogEntries().map((e) => e.msg).join(' | ').slice(-200)}")`);
+    if (h.getGunMag('pistol')?.ammo !== 5) return zbFail(`hủy nạp mà băng còn ${h.getGunMag('pistol')?.ammo} (mong 5)`);
+    // 5) Độ bền: condition 25 → hậu tố trên dòng đạn + tooltip;
+    // condition 100 → không còn hậu tố.
+    h.setEquippedId('pistol');
+    if (!h.setGunMag('pistol', 15, false, 25)) return zbFail('setGunMag pistol condition 25 thất bại');
+    h.syncHud();
+    await this.autotestFrames(2);
+    if (!ammo().includes('Độ bền 25%')) return zbFail(`độ bền 25 mà dòng đạn không báo: '${ammo()}'`);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI' }));
+    await this.autotestFrames(2);
+    const tip = document.getElementById('item-tip')!;
+    const rowEl = document.querySelector('#inv-list [data-itemtip="pistol"]') as HTMLElement | null;
+    if (!rowEl) return zbFail('mở [I] mà không thấy hàng súng lục');
+    rowEl.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 200, clientY: 200 }));
+    const tipHtml = tip.style.display === 'block' ? tip.innerHTML : '';
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI' }));
+    await this.autotestFrames(2);
+    if (!tipHtml.includes('Độ bền: 25%')) return zbFail(`tooltip súng thiếu "Độ bền: 25%" (có: ${tipHtml.slice(0, 200)})`);
+    if (!h.setGunMag('pistol', 15, false, 100)) return zbFail('setGunMag pistol condition 100 thất bại');
+    h.syncHud();
+    await this.autotestFrames(2);
+    if (ammo().includes('Độ bền')) return zbFail(`độ bền 100 mà dòng đạn vẫn báo độ bền: '${ammo()}'`);
+    // Showcase kiểm mắt: súng kẹt + mòn nặng — dòng đạn hiện đủ
+    // KẸT đỏ + Độ bền để ảnh chụp thấy rõ (giữ khung 30s).
+    h.setGunMag('pistol', 12, true, 25);
+    h.setEquippedId('pistol');
+    h.syncHud();
+    await this.autotestFrames(2);
+    this.sim.zombies.splice(this.sim.zombies.indexOf(zb), 1);
+    document.body.dataset.showcase = 'jamsignal';
+    await this.autotestSleep(30000);
+    return atOk('kẹt thật qua roll: toast critical ngay lúc kẹt + KẸT đỏ trên dòng đạn riêng; nạp đạn hiện % tăng dần; đổi súng hủy nạp có toast; độ bền 25% hiện trên dòng đạn + tooltip, 100% thì ẩn');
   }
 
   /** UI đợt 7 — HUD layout 2: prompt [E] không đè nút, màn ngắn/xoay
@@ -9925,6 +10078,7 @@ export class Autotest3D {
     interior: () => this.autotestInterior(),
     streetlife: () => this.autotestStreetlife(),
     calories: () => this.autotestCalories(),
+    jamsignal: () => this.autotestJamsignal(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

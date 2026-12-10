@@ -184,11 +184,15 @@ check('state: combatHost nối getEquippedMag/setEquippedMag/isReloading/rollJam
 check('state: registerReloadSave trong registerAllSaveFragments + reload trong buildSaveCtx',
   main3d.includes('registerReloadSave();') && main3d.includes('reload: reloadSaveHost,') && main3d.includes('magSizeOf: (id: string) => ITEMS[id]?.magSize'), '');
 check('state: autotestHost có setGunMag/getGunMag',
-  main3d.includes('setGunMag: (gunId: string, ammo: number, jammed: boolean): boolean => {') && main3d.includes('getGunMag: (gunId: string): GunMagState | null =>'), '');
+  main3d.includes('setGunMag: (gunId: string, ammo: number, jammed: boolean, condition?: number): boolean => {') && main3d.includes('getGunMag: (gunId: string): GunMagState | null =>'), '');
 
 // --- 11. Wiring: HUD + phím R + tick nạp ------------------------------------
-check('hud: vũ khí hiện (X/Y · N) + KẸT + đang nạp',
-  main3d.includes("` (${mag.ammo}/${wDef!.magSize} · ${countItem(wDef!.ammoId!)})${mag.jammed ? ' 🔧 KẸT' : ''}${reloadState?.gunId === state.equippedId ? ' 🔄 Nạp đạn…' : ''}`"), '');
+// Đợt 17 — jamsignal: đạn/kẹt/nạp/độ bền tách sang dòng riêng #hud-ammo
+// (dòng vũ khí chỉ còn tên); pin chi tiết ở check_jamsignal3d.mjs.
+check('hud: dòng đạn riêng #hud-ammo có (X/Y · N viên) + KẸT đỏ + % nạp đạn',
+  main3d.includes("hudAmmo.innerHTML = `🔫 ${mag.ammo}/${wDef!.magSize} · ${countItem(wDef!.ammoId!)} viên`")
+  && main3d.includes("mag.jammed ? ' <span class=\"hud-jam\">🔧 KẸT</span>' : ''")
+  && main3d.includes("pct !== null ? ` <span class=\"hud-reload\">🔄 Nạp đạn… ${pct}%</span>` : ''"), '');
 check('key R: đi bộ cầm súng thì nạp đạn/gỡ kẹt, còn lại đổ xăng như cũ',
   main3d.includes('if (!drivingVehicle && equippedGunDef()) { tryReloadOrUnjam(); }'), '');
 check('key R: tryReloadOrUnjam gỡ kẹt trước (+6 XP) rồi mới nạp',
@@ -210,7 +214,7 @@ check('combat: súng có băng thì chặn khi đang nạp/kẹt/hết băng',
   && combat3d.includes("if (mag.ammo <= 0) return h.toast('Hết đạn trong băng — [R] nạp đạn');"), '');
 check('combat: phát súng trừ đạn trong băng + trừ condition + roll kẹt',
   combat3d.includes('mag.ammo -= 1;') && combat3d.includes('mag.condition = Math.max(0, mag.condition - (w.wearPerShot ?? 0));')
-  && combat3d.includes('if (h.rollJam(jamChancePerShot(w.wearPerShot ?? 0, mag.condition))) mag.jammed = true;')
+  && /if \(h\.rollJam\(jamChancePerShot\(w\.wearPerShot \?\? 0, mag\.condition\)\)\) \{\s+mag\.jammed = true;\s+h\.toast\('🔧 Súng bị kẹt! Bấm \[R\] để gỡ kẹt\.'\);\s+h\.playJamClick\(\);/.test(combat3d)
   && combat3d.includes('h.setEquippedMag(mag);'), '');
 check('combat: cung gỗ (không magSize) giữ hành vi trừ tên trực tiếp',
   combat3d.includes("const mag = w.magSize !== undefined ? h.getEquippedMag() : null;"), '');

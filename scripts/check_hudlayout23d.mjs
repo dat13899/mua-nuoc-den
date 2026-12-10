@@ -55,9 +55,9 @@ check('#hud-tr có max-height + cuộn trong (lưới an toàn mọi màn)',
   html.includes('#hud-tr { top: max(10px, env(safe-area-inset-top))') && html.includes('max-height: calc(100vh - 24px); overflow-y: auto;'), '');
 check('màn ngắn: #hud-tr gọn 232px + max-height/cuộn',
   b7.includes('#hud-tr { width: 232px; max-height: calc(100vh - 20px); overflow-y: auto; gap: 5px; }'), '');
-check('màn ngắn: tr-meta gọn 2 dòng (Đang cầm + Túi/Huyết thanh) thay vì ẩn hẳn + dòng env phụ vẫn ẩn (UI đợt 14 — trmeta)',
+check('màn ngắn: tr-meta gọn 3 dòng (Đang cầm + Đạn + Túi/Huyết thanh) thay vì ẩn hẳn + dòng env phụ vẫn ẩn (UI đợt 14 — trmeta; đợt 17 jamsignal thêm dòng đạn riêng)',
   b7.includes('#hud-tr .tr-meta { font-size: 10.5px; line-height: 1.35; margin-top: 4px; padding-top: 4px; }')
-  && b7.includes('#hud-tr .tr-meta > div:nth-child(n+3) { display: none; }')
+  && b7.includes('#hud-tr .tr-meta > div:nth-child(n+4) { display: none; }')
   && b7.includes('#hud-tr .tr-meta > div:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }')
   && !b7.includes('#hud-tr .tr-meta { display: none; }')
   && b7.includes('#hud-tr #hud-env { display: none; }'), '');

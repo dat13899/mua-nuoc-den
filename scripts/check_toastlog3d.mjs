@@ -61,6 +61,7 @@ const critical = [
   '💀 Gà Mái đã chết — zombie cắn chết gà của bạn!',
   '💀 Gà Mái chết vì đói/khát! Gà nuôi cần cho ăn Gạo + nước mỗi ngày — chuồng hết thức ăn/nước thì gà chết sau 24 giờ.',
   '⛽ Hết xăng giữa đường! Xuống xe [V] đổ Can xăng hoặc đẩy bộ về.',
+  '🔧 Súng bị kẹt! Bấm [R] để gỡ kẹt.',
 ];
 for (const msg of critical) {
   check(`classify: nghiêm trọng — "${msg.slice(0, 32)}…"`, m.classifyToast(msg) === 'critical', m.classifyToast(msg));
@@ -77,6 +78,7 @@ const normal = [
   '🔕 Báo động Nhà 12 đã tắt vì mất điện.',
   '📌 Đã gỡ Băng gạc khỏi ô nhanh',
   '💾 Đã lưu tiến trình!',
+  '🔧 Đã gỡ kẹt súng!',
 ];
 for (const msg of normal) {
   check(`classify: thường — "${msg.slice(0, 32)}…"`, m.classifyToast(msg) === 'normal', m.classifyToast(msg));

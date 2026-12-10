@@ -171,6 +171,12 @@
     #hud-weight.hud-weight-bad { color: #ff6b5e; font-weight: 700; }
     .bar-val { width: 28px; text-align: right; font-family: ui-monospace, monospace; font-size: 11.5px; }
     .tr-meta { margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.1); font-size: 11.5px; color: #c4d0dc; line-height: 1.55; }
+    /* Đợt 17 — jamsignal: hậu tố KẸT đỏ riêng (không dùng chung màu
+       vàng #d8b25c của tên súng), tiến độ nạp đạn xanh nhạt, độ bền
+       mòn vàng — đều nằm trên dòng đạn riêng #hud-ammo. */
+    .hud-jam { color: #ff6b5e; font-weight: 700; }
+    .hud-reload { color: #7ec8ff; }
+    .hud-worn { color: #f7d117; }
     #moodles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; justify-content: flex-end; max-height: 68px; overflow: hidden; }
     /* UI đợt 1 — moodles kiểu Zomboid: ô vuông icon-only, màu theo mức độ
        (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ nguy hiểm),
@@ -875,7 +881,7 @@
       #pet-chips { order: -1; }
     }
     /* Màn ngắn / xoay ngang (844×390 và cửa sổ desktop lùn): #hud-tr
-       gọn lại (tr-meta chỉ còn 2 dòng quan trọng nhất + ẩn env phụ,
+       gọn lại (tr-meta chỉ còn 3 dòng quan trọng nhất + ẩn env phụ,
        moodle tối đa 1 hàng, car-dash nhỏ lại) + max-height/cuộn trong
        làm lưới an toàn; ẩn hint-line để #hud-bot thấp xuống; prompt
        dời lên trên cả cụm nút lẫn #hud-bot. Đo thật 844×390: #hud-bot
@@ -893,12 +899,15 @@
       /* UI đợt 14 — trmeta: màn ngắn KHÔNG ẩn hẳn .tr-meta nữa (người
          chơi xoay ngang không thấy mình đang cầm gì, còn bao nhiêu đạn
          trong túi, túi nặng bao nhiêu, còn mấy huyết thanh) — chỉ hiện
-         2 dòng quan trọng nhất (Đang cầm + đạn trong túi / Túi +
-         Huyết thanh), ẩn dòng Zombie/Đã hạ (chỉ là số meta, debug mới
-         cần) + dòng FPS; dòng vũ khí cắt "…" khi tên dài, panel hẹp
-         232px. Cùng họ với hudenv đợt 13 (chip env khi bất thường). */
+         3 dòng quan trọng nhất (Đang cầm / Đạn trong băng + kẹt/nạp /
+         Túi + Huyết thanh), ẩn dòng Zombie/Đã hạ (chỉ là số meta, debug
+         mới cần) + dòng FPS; dòng vũ khí cắt "…" khi tên dài, panel hẹp
+         232px. Cùng họ với hudenv đợt 13 (chip env khi bất thường).
+         Đợt 17 — jamsignal: thêm dòng đạn riêng (div thứ 2) nên hiện
+         3 dòng thay vì 2, dòng đạn được wrap (không ellipsis như dòng
+         Đang cầm) để KẸT/nạp không bị cắt. */
       #hud-tr .tr-meta { font-size: 10.5px; line-height: 1.35; margin-top: 4px; padding-top: 4px; }
-      #hud-tr .tr-meta > div:nth-child(n+3) { display: none; }
+      #hud-tr .tr-meta > div:nth-child(n+4) { display: none; }
       #hud-tr .tr-meta > div:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       #hud-tr #hud-env { display: none; }
       /* UI đợt 13 — hudenv: dòng env đầy đủ vẫn ẩn, nhưng chip cảnh
@@ -1109,6 +1118,10 @@
       <div class="bar-row"><span class="bar-lbl">Thể lực</span><div class="bar-bg"><div class="bar-fill" id="bar-stam" style="width:100%;background:#2ecc71"></div></div><span class="bar-val" id="val-stam">100</span></div>
       <div class="tr-meta">
         <div>Đang cầm: <b id="hud-weapon" style="color:#d8b25c;">Tay không</b></div>
+        <!-- Đợt 17 — jamsignal: dòng đạn riêng (🔫 X/Y · N viên + KẸT
+          đỏ + Nạp đạn… % + Độ bền khi mòn) — màn ngắn không cắt nữa
+          vì không còn dồn cuối dòng Đang cầm sau tên súng. -->
+        <div id="hud-ammo" style="display:none"></div>
         <div>Túi: <span id="hud-weight">1.2/12.0 kg</span> · Huyết thanh: <span id="hud-serum">0/3</span></div>
         <div><span id="hud-z-row">Zombie còn: <span id="hud-z">180</span> · </span>Đã hạ: <span id="hud-kills">0</span></div>
         <div id="hud-fps-line" style="font-size:10.5px;color:#8fa0b0;">FPS: <span id="st-fps">--</span> · DC: <span id="st-dc">--</span></div>
