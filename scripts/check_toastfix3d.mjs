@@ -68,7 +68,7 @@ check('main3d: dòng textContent #hud-env cũ giữ nguyên (không đụng nộ
 check('check_hudenv3d cũ còn pin dòng textContent #hud-env (không phá check cũ)',
   readFileSync('scripts/check_hudenv3d.mjs', 'utf8').includes("hudEnv.textContent = `Ướt ${Math.round(deep.wetness)}%"), '');
 
-// --- 4. Autotest toastfix (test thứ 111) -------------------------------------
+// --- 4. Autotest toastfix (test thứ 114) -------------------------------------
 const methodSrc = autoSrc.slice(autoSrc.indexOf('async autotestToastfix'));
 check('autotest: có test toastfix (NAMES + dispatch + method)',
   autoSrc.includes("'toastfix'") && autoSrc.includes('toastfix: () => this.autotestToastfix()')
@@ -88,7 +88,7 @@ check('autotest: mở modal túi + toast nghiêm trọng + elementsFromPoint ch�
   && methodSrc.includes("pointerEvents = 'auto'"), '');
 check('autotest: dọn sạch sau test (clearToasts + closeAllModals)',
   methodSrc.includes('h.clearToasts()') && methodSrc.includes('h.closeAllModals()'), '');
-check('wiring: check_autotest3d liệt kê toastfix (toastfix là test thứ 111)',
+check('wiring: check_autotest3d liệt kê toastfix (toastfix là test thứ 114)',
   checkAutotest.includes("'toastfix'"), '');
 check('pin đuôi đã cập nhật: check_moodleplus3d + check_moodstats3d soi đuôi AUTOTEST_NAMES tới toastfix',
   checkMoodleplus.includes("'toastfix'") && checkMoodstats.includes("'toastfix'"), '');
