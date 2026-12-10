@@ -7,7 +7,7 @@
 // (b) có xác còn đồ trong tầm lục 2.2m (nearestCorpse đã lọc xác
 // hết hạn + hết đồ). Không đổi priority registry, không đổi entry
 // nào khác, +0 draw call, +0 tris.
-// Số test dự kiến 126 — merge agent đánh lại nếu thứ tự gộp lệch.
+// Test 123 (đợt 23, gộp đầu tiên) — farmyield chèn ngay sau lampcone trong EXPECTED_AUTOTESTS.
 // Fail-on-old: FAILS on master dd653527 (farm find() không nhường).
 // Run: node scripts/check_farmyield3d.mjs
 import { buildSync } from 'esbuild';
