@@ -76,7 +76,7 @@ check('#hud-tl/#hud-tr/#hud-bot vẫn chừa safe-area như cũ (không đụng)
   && html.includes('#hud-tr { top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right))')
   && html.includes('#hud-bot { bottom: max(10px, env(safe-area-inset-bottom)); }'), '');
 
-// --- 6. Autotest safezone (test thứ 111) --------------------------------------
+// --- 6. Autotest safezone (test thứ 113) --------------------------------------
 const methodSrc = autoSrc.slice(autoSrc.indexOf('async autotestSafezone'));
 check('autotest: có test safezone (NAMES + dispatch + method)',
   autoSrc.includes("'safezone'") && autoSrc.includes('safezone: () => this.autotestSafezone()')
@@ -90,7 +90,7 @@ check('autotest: đọc rule #mobile-touch qua CSSOM ở cả 3 breakpoint (gố
 check('autotest: đo padding tính được qua getComputedStyle + số gốc theo viewport (104/226/180px khi inset = 0)',
   methodSrc.includes('getComputedStyle') && methodSrc.includes('expBottom')
   && methodSrc.includes('vh <= 500 ? 180 : vw <= 640 ? 226 : 104'), '');
-check('wiring: check_autotest3d liệt kê safezone (safezone là test thứ 111)',
+check('wiring: check_autotest3d liệt kê safezone (safezone là test thứ 113)',
   checkAutotest.includes("'safezone'"), '');
 check('pin đuôi đã cập nhật: check_moodleplus3d + check_moodstats3d soi đuôi AUTOTEST_NAMES tới safezone',
   checkMoodleplus.includes("'safezone'") && checkMoodstats.includes("'safezone'"), '');
