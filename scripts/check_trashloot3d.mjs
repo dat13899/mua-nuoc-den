@@ -186,6 +186,15 @@ check('autotest trashloot: AUTOTEST_NAMES có trashloot (membership, không pin 
 check('autotest trashloot: dispatch có trashloot', autoSrc.includes('trashloot: () => this.autotestTrashloot()'), '');
 check('autotest trashloot: assert modal loot thùng + lấy 1 món + đánh dấu đã lục',
   autoSrc.includes('async autotestTrashloot') && autoSrc.includes("lootKind !== 'trash'") && autoSrc.includes('lootedContainers.get(target.key)'), '');
+{
+  // Đợt 28 — nút Lấy của stack >= 2 mở popup chọn số lượng (dragqty)
+  // thay vì lấy luôn: test phải bấm "Tất cả" trong popup thì stack
+  // mới biến khỏi cache (flake ~30%/lượt: stack đầu lên ×2 do push
+  // gộp trùng id — đúng lỗi stallloot gặp lần đầu ở đợt 27).
+  const trashBody = sliceBetween(autoSrc, 'async autotestTrashloot', 'async autotestStallloot');
+  check('autotest trashloot: stack >= 2 thì bấm "Tất cả" trong popup #drag-qty (không thì cache không vơi)',
+    trashBody.includes("document.getElementById('drag-qty')") && trashBody.includes("startsWith('Tất cả')"), '');
+}
 check('autotest trashloot: dùng bins từ cityResult.shopFrontProps (không tính lại plan)',
   autoSrc.includes('h.cityResult.shopFrontProps.bins'), '');
 check('check_interact3d cập nhật danh sách register (có registerTrashInteracts)',

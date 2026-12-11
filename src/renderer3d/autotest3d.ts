@@ -10844,6 +10844,18 @@ export class Autotest3D {
       const dayBefore = h.state.day;
       btn.click();
       await this.autotestFrames(2);
+      // Đợt 28 — stack >= 2 thì nút Lấy mở popup chọn số lượng
+      // (dragqty) thay vì lấy luôn: bấm "Tất cả" trong popup để lấy
+      // cả stack (không xử popup thì cache không vơi — cốp cũng dính
+      // cùng họ với thùng rác, tỉ lệ thấp ~3%/lượt).
+      const qtyPopup = document.getElementById('drag-qty');
+      if (qtyPopup && qtyPopup.style.display === 'block') {
+        const allBtn = [...qtyPopup.querySelectorAll<HTMLButtonElement>('.dq-btn')]
+          .find((b) => (b.textContent ?? '').startsWith('Tất cả'));
+        if (!allBtn) return fail('popup số lượng mở mà không có nút "Tất cả"');
+        allBtn.click();
+        await this.autotestFrames(2);
+      }
       const stacksAfter = h.containerLootCache.get(target.key) ?? [];
       if (stacksAfter.length !== stacksBefore.length - 1) {
         return fail(`bấm Lấy mà cache cốp không vơi (${stacksBefore.length} -> ${stacksAfter.length} món)`);
@@ -10926,6 +10938,19 @@ export class Autotest3D {
       const dayBefore = h.state.day;
       btn.click();
       await this.autotestFrames(2);
+      // Đợt 28 — stack >= 2 thì nút Lấy mở popup chọn số lượng
+      // (dragqty) thay vì lấy luôn: bấm "Tất cả" trong popup để lấy
+      // cả stack (không xử popup thì cache không vơi — flake ~30%/
+      // lượt: stack đầu lên ×2 do push gộp trùng id, đúng lỗi
+      // stallloot gặp lần đầu ở đợt 27).
+      const qtyPopup = document.getElementById('drag-qty');
+      if (qtyPopup && qtyPopup.style.display === 'block') {
+        const allBtn = [...qtyPopup.querySelectorAll<HTMLButtonElement>('.dq-btn')]
+          .find((b) => (b.textContent ?? '').startsWith('Tất cả'));
+        if (!allBtn) return fail('popup số lượng mở mà không có nút "Tất cả"');
+        allBtn.click();
+        await this.autotestFrames(2);
+      }
       const stacksAfter = h.containerLootCache.get(target.key) ?? [];
       if (stacksAfter.length !== stacksBefore.length - 1) {
         return fail(`bấm Lấy mà cache thùng không vơi (${stacksBefore.length} -> ${stacksAfter.length} món)`);

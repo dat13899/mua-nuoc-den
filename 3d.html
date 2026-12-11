@@ -397,7 +397,7 @@
     .hud-env-line { font-size: 11px; color: #a9b0a6; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; /* UI đợt 3 — dòng env dài thì cắt ngắn có "…" thay vì wrap 2 dòng (chỉ hiển thị, nội dung logic không đổi) */ }
     /* UI đợt 13 — chip môi trường màn hẹp kiểu Zomboid (hudenv): dòng
        #hud-env đầy đủ bị ẩn hẳn ở 2 breakpoint màn hẹp nên trên màn
-       hẹp chỉ hiện chip gọn KHI BẤT THƯỜNG (Ướt / thân nhiệt lệch /
+       hẹp chỉ hiện chip gọn KHI BẤT THƯỜNG (thân nhiệt lệch /
        Điện CẮT / Nước CẮT / cảm lạnh / đau cơ / cháy / giá phơi).
        Ẩn mặc định ở mọi màn (kể cả desktop — desktop đã có dòng env
        đầy đủ); chỉ hiện khi có class has-alert VÀ ở màn hẹp, do
@@ -1379,7 +1379,7 @@
         <div><span id="hud-z-row">Zombie còn: <span id="hud-z">180</span> · </span>Đã hạ: <span id="hud-kills">0</span></div>
         <div id="hud-fps-line" style="font-size:10.5px;color:#8fa0b0;">FPS: <span id="st-fps">--</span> · DC: <span id="st-dc">--</span></div>
       </div>
-      <div class="info-line hud-env-line" id="hud-env">Ướt 0% · Thân nhiệt 37.0°C · Điện: CÓ · Nước: CÓ</div>
+      <div class="info-line hud-env-line" id="hud-env">Thân nhiệt 37.0°C · Điện: CÓ · Nước: CÓ</div>
       <!-- UI đợt 9 — chip thú đồng hành kiểu Zomboid: 1 chip/thú đã thuần
         (chó/mèo mỗi con, gà gộp theo chuồng), icon + tên + số Đói/Khát
         thấp nhất; vàng khi đói < 30, đỏ nhấp nháy khi đói < 15 / bệnh /
@@ -1388,7 +1388,7 @@
       <div id="pet-chips" style="display:none"></div>
       <div id="moodles"></div>
       <!-- UI đợt 13 — chip môi trường màn hẹp (hudenv): chỉ hiện khi
-        bất thường (Ướt / thân nhiệt lệch / Điện CẮT / Nước CẮT / cảm
+        bất thường (thân nhiệt lệch / Điện CẮT / Nước CẮT / cảm
         lạnh / đau cơ / cháy / giá phơi), vẽ bởi renderEnvAlertChips
         trong syncHud; desktop ẩn hẳn vì đã có dòng #hud-env đầy đủ.
         Đặt CUỐI #hud-tr + order:-1 ở màn hẹp (như moodles đợt 7,
