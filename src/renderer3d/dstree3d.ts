@@ -17,10 +17,11 @@
 // blob đợt 21 herostand (đĩa CircleGeometry + texture canvas vẽ 1 lần),
 // +1 draw call. Địa hình phẳng nên chìm gốc an toàn.
 //
-// Đợt 4: công tắc chìm gốc — ?dstree=1&sink=0 tắt chìm (đáy quad đúng
-// mặt đất như đợt 2) để so sánh với mặc định chìm −0,25m (sink=1 hoặc
-// không có param). Chỉ đổi offset y của quad; bóng blob giữ nguyên cả
-// hai chế độ (bóng là thứ neo cây xuống đất, vẫn cần).
+// Đợt 4: công tắc chìm gốc — ?dstree=1&sink=1 bật chìm −0,25m (đáy quad
+// dưới mặt đất). Mặc định KHÔNG chìm (user chốt 2026-12-11: không chìm
+// đẹp ngang, thậm chí hơn ở cự ly gần vì thấy trọn rễ vẽ tay). Chỉ đổi
+// offset y của quad; bóng blob giữ nguyên cả hai chế độ (bóng là thứ neo
+// cây xuống đất, vẫn cần).
 //
 // Node-safe: file này được import bởi cityMesh.ts mà các check node
 // (check_3d_city*.mjs) bundle + chạy bằng node — nên KHÔNG chạm window/
@@ -50,12 +51,12 @@ const DSTREE_WIDEN = 1.15;
  *  cộng thêm DSTREE_SINK). */
 const DSTREE_SINK = 0.25;
 
-/** Đợt 4: công tắc chìm gốc — `sink=0` tắt chìm (đáy quad đúng mặt đất
- *  như đợt 2). Mặc định BẬT (param vắng hoặc khác '0'). Node-safe như
- *  DSTREE_ENABLED. */
+/** Đợt 4: công tắc chìm gốc — `sink=1` bật chìm (đáy quad dưới mặt đất
+ *  0,25m như đợt 3). Mặc định TẮT (user chốt 2026-12-11: không chìm làm
+ *  mặc định). Node-safe như DSTREE_ENABLED. */
 export const DSTREE_SINK_ENABLED: boolean =
   typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('sink') !== '0';
+  new URLSearchParams(window.location.search).get('sink') === '1';
 
 /** Đợt 3: bóng blob nằm sát đất — đủ cao để tránh z-fight với mặt đất
  *  phẳng, kèm polygonOffset chống nhấp nháy ở zoom xa. */
@@ -123,7 +124,8 @@ function loadDstreeTextures(): void {
  * cho ra đúng kích thước mét; đợt 3 gốc quad chìm DSTREE_SINK dưới mặt
  * đất (position.y = -DSTREE_SINK, scale.y = h + DSTREE_SINK) nên đỉnh
  * vẫn đúng chiều cao cây mà mép dưới không lộ — đợt 4 thêm công tắc
- * ?sink=0 để tắt chìm (xem DSTREE_SINK_ENABLED). Sway gốc đứng yên
+ * ?sink=1 để bật chìm, mặc định TẮT (xem DSTREE_SINK_ENABLED). Sway
+ * gốc đứng yên
  * (biên độ × position.y nên y=0 không đung đưa).
  * alphaTest 0.5 (không dùng transparent → tránh lỗi sort), frustumCulled
  * = false (bài học đợt 21: boundingSphere của InstancedMesh bị cache rồi
@@ -182,8 +184,8 @@ function makeOneMesh(
   const mesh = new THREE.InstancedMesh(geo, makeBillboardMaterial(map), spots.length);
   mesh.frustumCulled = false;
   const dummy = new THREE.Object3D();
-  // Đợt 4: sink=0 → đáy quad đúng mặt đất (scale.y = h); mặc định chìm
-  // DSTREE_SINK (scale.y = h + sink, đỉnh không đổi).
+  // Đợt 4: mặc định không chìm (đáy quad đúng mặt đất, scale.y = h);
+  // sink=1 → chìm DSTREE_SINK (scale.y = h + sink, đỉnh không đổi).
   const sink = DSTREE_SINK_ENABLED ? DSTREE_SINK : 0;
   spots.forEach((t, i) => {
     const h = DSTREE_TREE_HEIGHT * variant.heightMul * t.scale;
