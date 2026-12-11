@@ -15323,6 +15323,11 @@ const autotestHost: AutotestHost = {
    *  đang chạy (để autotest `moodstats` kiểm [E] xem TV thật). */
   nearestTv: () => findNearestTv(),
   watchingTv: () => watchingTv,
+  /** Đợt 27 — tvtest (test hook): đồ nhỏ loot được gần nhất trong tầm
+   *  (để autotest `moodstats`/`modalfilter` assert tiền điều kiện
+   *  không có đồ cướp [E] trước khi bấm E xem TV; chỉ lộ hàm
+   *  findNearestInteriorProp đã có sẵn, không đổi logic game). */
+  nearestProp: () => findNearestInteriorProp(),
   get clothingWorn() { return clothingWorn; },
   get aiFrameNo() { return aiFrameNo; },
   get timeMode() { return timeMode; },

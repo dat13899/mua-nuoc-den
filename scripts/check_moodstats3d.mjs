@@ -257,7 +257,7 @@ check('autotest: moodstats kiểm biên moodle, phạt tỉ lệ, chán khi đ�
   && autoSrc.slice(autoSrc.indexOf('async autotestMoodstats')).includes('clockSpeed = 60')
   && autoSrc.slice(autoSrc.indexOf('async autotestMoodstats')).includes("addItem('newspaper', 1)")
   && autoSrc.slice(autoSrc.indexOf('async autotestMoodstats')).includes("addItem('antidepressants', 1)")
-  && autoSrc.slice(autoSrc.indexOf('async autotestMoodstats')).includes("debugTeleport('hoang-cau', -440, -428, 'TV')")
+  && autoSrc.slice(autoSrc.indexOf('async autotestMoodstats')).includes("debugTeleport('hoang-cau', -442, -428, 'TV')")
   && autoSrc.slice(autoSrc.indexOf('async autotestMoodstats')).includes('autotestSleep(30000)'), '');
 // Pin membership (không pin thứ tự đuôi): thứ tự đầy đủ chỉ pin ở check_autotest3d.mjs
 // (EXPECTED_AUTOTESTS); thêm test mới vào cuối AUTOTEST_NAMES không được làm pin này stale.
