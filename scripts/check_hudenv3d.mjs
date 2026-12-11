@@ -1,10 +1,10 @@
 // Chip môi trường trên màn hẹp kiểu Project Zomboid (UI đợt 13 —
-// hudenv): dòng #hud-env đầy đủ (Ướt · Thân nhiệt · Điện · Nước ·
+// hudenv): dòng #hud-env đầy đủ (Thân nhiệt · Điện · Nước ·
 // cảm lạnh / đau cơ / cháy nhà / cháy cây / giá phơi) bị ẩn hẳn ở 2
 // breakpoint màn hẹp (max-width 640px + max-height 500px) nên người
 // chơi mobile không còn cách nào xem Điện/Nước CẮT trên HUD. Trên
 // màn hẹp chỉ hiện chip gọn KHI BẤT THƯỜNG, bình thường thì không
-// chiếm chỗ: Ướt ≥ 1% / thân nhiệt < 36.0°C hoặc > 37.8°C / Điện
+// chiếm chỗ: thân nhiệt < 36.0°C hoặc > 37.8°C / Điện
 // CẮT / Nước CẮT / text cảm lạnh / đau cơ / cháy / giá phơi (tái
 // dùng đúng text helper đã có). Chỉ đổi hiển thị, không đổi logic
 // game, không động save, không bump v5.

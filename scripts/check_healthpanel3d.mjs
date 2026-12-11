@@ -1,7 +1,7 @@
 // Health panel kiểu Project Zomboid (UI đợt 1) check: sơ đồ cơ thể
 // 6 bộ phận (đầu/thân/tay trái/tay phải/chân trái/chân phải) vẽ bằng
-// div/CSS, màu theo mức thương (xanh/vàng/cam/đỏ/xám); 7 thanh trạng
-// thái (Máu/Đói/Khát/Mệt/Thể lực/Thân nhiệt/Ướt) có số + màu theo
+// div/CSS, màu theo mức thương (xanh/vàng/cam/đỏ/xám); 6 thanh trạng
+// thái (Máu/Đói/Khát/Mệt/Thể lực/Thân nhiệt) có số + màu theo
 // mức; dòng Knox khi nhiễm; vết thương map đúng bộ phận (part lạ ->
 // Thân + ghi rõ); nút chữa vẫn dùng đúng logic medical3d cũ.
 // Runtime test qua esbuild bundle (pattern check_herbal3d.mjs) +
@@ -130,7 +130,7 @@ check('bars: ngưỡng màu tốt (≥50 xanh, 25–50 vàng, <25 đỏ)',
   m.colorForGoodPct(100) === '#2ecc71' && m.colorForGoodPct(50) === '#2ecc71'
   && m.colorForGoodPct(49) === '#f7d117' && m.colorForGoodPct(25) === '#f7d117'
   && m.colorForGoodPct(24) === '#e74c3c' && m.colorForGoodPct(0) === '#e74c3c', '');
-check('bars: ngưỡng màu xấu (mệt/ướt: <25 xanh, 25–50 vàng, ≥50 đỏ)',
+check('bars: ngưỡng màu xấu (mệt: <25 xanh, 25–50 vàng, ≥50 đỏ)',
   m.colorForBadPct(0) === '#2ecc71' && m.colorForBadPct(24) === '#2ecc71'
   && m.colorForBadPct(25) === '#f7d117' && m.colorForBadPct(49) === '#f7d117'
   && m.colorForBadPct(50) === '#e74c3c', '');

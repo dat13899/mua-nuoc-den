@@ -12,7 +12,7 @@
 //   lamp -> 'bulb'; prompt '🍽️ [E] Lấy bát đĩa' / '💡 [E] Lấy bóng
 //   đèn'; 5/5 loại loot được qua entry `interiorprop` sẵn có
 //   (priority 47, band "gần nhất thắng" — không tạo entry mới, không
-//   đổi priority, không đổi reach). Catalog 204 -> 207 món (README +
+//   đổi priority, không đổi reach). Catalog 204 -> 205 món (README +
 //   pin đếm cập nhật theo).
 // - Fail-on-old (node tĩnh, không Playwright — feature mới): check này
 //   đỏ trên master e5dd1a34 (không có bulb/bowl/plate trong catalog,

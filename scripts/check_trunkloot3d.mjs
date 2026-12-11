@@ -178,6 +178,15 @@ check('autotest trunkloot: AUTOTEST_NAMES có trunkloot (membership, không pin 
 check('autotest trunkloot: dispatch có trunkloot', autoSrc.includes('trunkloot: () => this.autotestTrunkloot()'), '');
 check('autotest trunkloot: assert modal loot cốp + lấy 1 món + đánh dấu đã lục',
   autoSrc.includes('async autotestTrunkloot') && autoSrc.includes("lootKind !== 'trunk'") && autoSrc.includes('lootedContainers.get(target.key)'), '');
+{
+  // Đợt 28 — nút Lấy của stack >= 2 mở popup chọn số lượng (dragqty)
+  // thay vì lấy luôn: test phải bấm "Tất cả" trong popup thì stack
+  // mới biến khỏi cache (cùng họ với thùng rác, tỉ lệ thấp ~3%/lượt
+  // nhưng cùng pattern — đúng lỗi stallloot gặp lần đầu ở đợt 27).
+  const trunkBody = sliceBetween(autoSrc, 'async autotestTrunkloot', 'async autotestTrashloot');
+  check('autotest trunkloot: stack >= 2 thì bấm "Tất cả" trong popup #drag-qty (không thì cache không vơi)',
+    trunkBody.includes("document.getElementById('drag-qty')") && trunkBody.includes("startsWith('Tất cả')"), '');
+}
 check('check_interact3d cập nhật danh sách register (có registerTrunkInteracts)',
   checkInteract.includes('registerTrunkInteracts();'), 'not updated');
 check('README: có mục loot cốp xe đỗ', readme.includes('trunkloot') && readme.includes('check_trunkloot3d.mjs'), 'README not updated');
