@@ -7,6 +7,8 @@
 // - ?dshouse=1: texture vữa vàng nổi khối seamless lát mặt hộp nhà thật
 //   (h ≤ 15m) + decal phẳng cửa sổ/cửa/lan can/biển đặt đúng vị trí thật
 //   + nội thất TV/bàn/bếp/kệ thành sprite billboard trụ.
+//   Đợt 31: 3 tile tường xen kẽ theo hash nhà (đỡ lộ lặp) + cửa sổ
+//   v2 tương phản cao (chớp teal đậm + khung sáng, đọc được ở 10–15m).
 // - PLACEHOLDER: toàn bộ texture là ảnh AI làm mẫu test tạm — art cuối
 //   vẽ lại bằng tay/Aseprite sau (ghi ở đầu dstree3d.ts / dshouse3d.ts
 //   và README); check này chỉ pin wiring + kích thước, không pin art.
@@ -41,6 +43,7 @@ const {
   DSTREE_ENABLED, DSTREE_SINK_ENABLED, DSTREE_TREE_HEIGHT,
   DSHOUSE_ENABLED, DSHOUSE_MAX_H, DSHOUSE_DECAL_OFF, DSHOUSE_DOOR_DECAL_OFF,
   DS_DECAL_DEFS, DS_FURN_SPRITES,
+  DS_WALL_TILE_FILES, dsWallTileVariant,
   dsWinDecalSize, dsDoorDecalSize, dsRailingDecalSize, dsSignDecalSize,
   dsFurnSpriteSize,
 } = m;
@@ -89,7 +92,9 @@ assert(citySrc.includes("from './dstree3d'") && citySrc.includes('DSTREE_ENABLED
 assert(citySrc.includes("from './dshouse3d'") && citySrc.includes('DSHOUSE_ENABLED'), 'cityMesh must import DSHOUSE_ENABLED from dshouse3d');
 assert(citySrc.includes('createDstreeBillboards(treeSpots)'), 'cityMesh must build billboards from the real tree spots when ?dstree=1');
 assert(citySrc.includes('createDshouseDecals(decalSpots, decalIndex)'), 'cityMesh must build decals from the real decal spots when ?dshouse=1');
-assert(citySrc.includes('loadDshouseWallTexture()'), 'cityMesh must load the 2D wall texture for the wall mesh');
+assert(citySrc.includes('loadDshouseWallTexture(v)'), 'cityMesh must load one 2D wall texture per tile variant for the wall meshes');
+assert(citySrc.includes('dsWallTileVariant(bIdx)'), 'cityMesh must pick the wall tile variant from the building index hash (dsWallTileVariant)');
+assert(citySrc.includes('wallBuilders[wallVariant]'), 'cityMesh must route each 2D wall into its variant builder (wallBuilders[wallVariant])');
 assert(citySrc.includes('const wall2dOn = DSHOUSE_ENABLED && h <= DSHOUSE_MAX_H'), '2D wall must be gated on DSHOUSE_ENABLED and house height (wall2dOn)');
 assert(citySrc.includes('} else if (treeSpots.length > 0) {'), 'cityMesh must keep the 3D tree branch when ?dstree is off');
 assert(citySrc.includes('CylinderGeometry(0.22, 0.34, 2.6, 5)'), '3D tree trunk geometry must still exist (default-off path)');
@@ -102,15 +107,19 @@ assert(interiorSrc.includes('DS_FURN_SPRITE_KINDS.has(f.kind)'), 'interior3d mus
 // không pin là "phải được tham chiếu" — chúng là placeholder chờ kind.
 const texFiles = (src) => [
   // file: 'dstree-broadleaf.png' trong VARIANTS / DS_DECAL_DEFS /
-  // DS_FURN_SPRITES + literal '/textures/dswall-....png' (wall tile).
+  // DS_FURN_SPRITES + literal '/textures/dswall-....png' (wall tile
+  // cũ) + entry trần 'dswall-tile-....png' trong DS_WALL_TILE_FILES
+  // (đợt 31: 3 biến thể tile, loader đọc tên từ mảng, không còn
+  // literal '/textures/...' trong loadDshouseWallTexture).
   ...[...src.matchAll(/file: '([a-z0-9\-]+\.png)'/g)].map((x) => x[1]),
   ...[...src.matchAll(/['"`]\/?textures\/([a-z0-9\-]+\.png)['"`]/g)].map((x) => x[1]),
+  ...[...src.matchAll(/'(dswall-tile-[a-z0-9\-]+\.png)'/g)].map((x) => x[1]),
 ];
 const referenced = new Set([
   ...texFiles(dstreeSrc),
   ...texFiles(dshouseSrc),
 ]);
-assert(referenced.size === 14, `dstree/dshouse code must reference exactly 14 texture files (5 tree + 4 decal + 4 furn + 1 wall tile, got ${referenced.size}: ${[...referenced].sort().join(', ')})`);
+assert(referenced.size === 16, `dstree/dshouse code must reference exactly 16 texture files (5 tree + 4 decal + 4 furn + 3 wall tile, got ${referenced.size}: ${[...referenced].sort().join(', ')})`);
 for (const f of [...referenced].sort()) {
   assert(existsSync(`public/textures/${f}`), `referenced texture public/textures/${f} must exist on disk`);
   assert(dstreeSrc.includes(f) || dshouseSrc.includes(f), `texture ${f} must be referenced from dstree3d.ts or dshouse3d.ts`);
@@ -135,7 +144,33 @@ for (const kind of Object.keys(DS_DECAL_DEFS)) {
 for (const kind of Object.keys(DS_FURN_SPRITES)) {
   assert(existsSync(`public/textures/${DS_FURN_SPRITES[kind].file}`), `furniture texture ${DS_FURN_SPRITES[kind].file} must exist on disk`);
 }
-assert(existsSync('public/textures/dswall-tile-xfade-relief.png'), 'wall tile dswall-tile-xfade-relief.png must exist on disk');
+assert(DS_WALL_TILE_FILES.length === 3, 'must define exactly 3 wall tile variants (original + 2 variants, đợt 31)');
+for (const f of DS_WALL_TILE_FILES) {
+  assert(existsSync(`public/textures/${f}`), `wall tile ${f} must exist on disk`);
+}
+// Đợt 31: hash biến thể phải phân bổ gần đều (không biến thể nào
+// chiếm quá nửa nhà) và nhà kề nhau (bIdx liên tiếp) phần lớn khác
+// tile — không thì xen kẽ không phá được lặp.
+{
+  const N = 3000;
+  const counts = [0, 0, 0];
+  let diffNeighbours = 0;
+  let prev = dsWallTileVariant(0);
+  counts[prev]++;
+  for (let i = 1; i < N; i++) {
+    const v = dsWallTileVariant(i);
+    counts[v]++;
+    if (v !== prev) diffNeighbours++;
+    prev = v;
+  }
+  for (let v = 0; v < 3; v++) {
+    assert(counts[v] > N * 0.25 && counts[v] < N * 0.42, `wall tile variant ${v} must cover 25–42% of houses (got ${counts[v]}/${N})`);
+  }
+  assert(diffNeighbours / (N - 1) > 0.5, `neighbouring houses must mostly differ in tile variant (diff rate ${diffNeighbours}/${N - 1})`);
+}
+// Đợt 31: cửa sổ là bản v2 tương phản cao (chớp teal đậm + khung sáng),
+// cùng canvas 499×512 nên aspect không đổi.
+assert(DS_DECAL_DEFS.win.file === 'dswall-win-v2.png', "window decal must use the high-contrast v2 sprite (dswall-win-v2.png, đợt 31)");
 // Crop sẵn nhưng chưa map — ghi rõ trạng thái, không fail nếu sau này
 // có kind mới map thêm (chỉ pin là hiện tại KHÔNG được tham chiếu).
 for (const f of ['dsfurn-bonsai.png', 'dsfurn-pans.png', 'dsfurn-sofa.png']) {

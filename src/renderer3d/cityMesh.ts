@@ -25,6 +25,8 @@ import {
   DSHOUSE_DOOR_DECAL_OFF,
   DSHOUSE_ENABLED,
   DSHOUSE_MAX_H,
+  DS_WALL_TILE_FILES,
+  dsWallTileVariant,
   loadDshouseWallTexture,
   type DshouseDecalIndex,
   type DshouseDecalSpot,
@@ -2376,11 +2378,14 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
   const litBuilder = new GeomBuilder();
   const bldRanges = new Map<number, { start: number; count: number }>();
   const litRanges = new Map<number, { start: number; count: number }>();
-  // PROTOTYPE ?dshouse=1 — tường 2D: wallBuilder riêng cho mặt tường
-  // nhà <= 15m (texture vữa, Lambert ăn sáng) + wallRanges để cutaway
-  // ẩn tường khi vào nhà, giống bldRanges/litRanges.
-  const wallBuilder = new GeomBuilder();
-  const wallRanges = new Map<number, { start: number; count: number }>();
+  // PROTOTYPE ?dshouse=1 — tường 2D: 1 wallBuilder + 1 wallRanges cho
+  // MỖI biến thể tile (đợt 31: 3 tile xen kẽ theo hash vị trí nhà, xem
+  // dsWallTileVariant trong dshouse3d.ts) — mặt tường nhà <= 15m vào
+  // builder của biến thể nhà đó (texture vữa, Lambert ăn sáng);
+  // wallRanges để cutaway ẩn tường khi vào nhà, giống bldRanges.
+  const wallBuilders = DS_WALL_TILE_FILES.map(() => new GeomBuilder());
+  const wallRanges: Map<number, { start: number; count: number }>[] =
+    DS_WALL_TILE_FILES.map(() => new Map());
   // PROTOTYPE ?dshouse=1 — decal chi tiết tường (cửa sổ/cửa/lan can/
   // biển) + map bIdx -> instance decal để cutaway ẩn/hiện khi vào/ra.
   const decalSpots: DshouseDecalSpot[] = [];
@@ -2470,7 +2475,8 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
       : raw;
     if (ring.length < 3) continue;
     const startVert = bldBuilder.pos.length / 3;
-    const wallStartVert = wallBuilder.pos.length / 3;
+    const wallVariant = dsWallTileVariant(bIdx);
+    const wallStartVert = wallBuilders[wallVariant].pos.length / 3;
 
     // Real 3D height! Cap extreme outliers at 55m so skyscrapers look majestic without clipping camera
     const h = Math.max(3.0, Math.min(55.0, b.h));
@@ -2504,8 +2510,9 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
       const nz = (-wSign * dx) / len;
       // CCW outward winding: (x2->x1) x (+Y) = (+dz, 0, -dx) matches outward normal for wSign > 0
       // Tường 2D: mặt tường (+ parapet, cùng là tường) vào wallBuilder
-      // riêng để lát texture vữa; nhà thường vào bldBuilder như cũ.
-      const wb = wall2dOn ? wallBuilder : bldBuilder;
+      // của biến thể tile nhà này (đợt 31: 3 tile xen kẽ theo hash);
+      // nhà thường vào bldBuilder như cũ.
+      const wb = wall2dOn ? wallBuilders[wallVariant] : bldBuilder;
       if (wSign > 0) {
         wb.pushQuad(
           x2, 0, z2, x1, 0, z1, x1, h, z1, x2, h, z2,
@@ -2781,11 +2788,12 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
     const endVert = bldBuilder.pos.length / 3;
     bldRanges.set(bIdx, { start: startVert, count: endVert - startVert });
 
-    // PROTOTYPE ?dshouse=1 — lát cắt tường 2D cho cutaway (như bldRanges).
+    // PROTOTYPE ?dshouse=1 — lát cắt tường 2D cho cutaway (như bldRanges),
+    // ghi vào ranges của đúng biến thể tile nhà này.
     if (wall2dOn) {
-      const wallEndVert = wallBuilder.pos.length / 3;
+      const wallEndVert = wallBuilders[wallVariant].pos.length / 3;
       if (wallEndVert > wallStartVert) {
-        wallRanges.set(bIdx, { start: wallStartVert, count: wallEndVert - wallStartVert });
+        wallRanges[wallVariant].set(bIdx, { start: wallStartVert, count: wallEndVert - wallStartVert });
       }
     }
 
@@ -2848,11 +2856,15 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
   const litGeo = litBuilder.toGeometry();
   const litPosAttr = litGeo.getAttribute('position') as THREE.BufferAttribute;
   const origLitArr = new Float32Array(litPosAttr.array as Float32Array);
-  // PROTOTYPE ?dshouse=1 — geometry tường 2D (wallBuilder riêng, xem
+  // PROTOTYPE ?dshouse=1 — geometry tường 2D (1 bộ/biến thể tile, xem
   // trên). Orig giữ lại để cutaway restore; mesh chỉ tạo khi có tường.
-  const wallGeo = wallBuilder.toGeometry();
-  const wallPosAttr = wallGeo.getAttribute('position') as THREE.BufferAttribute;
-  const origWallArr = new Float32Array(wallPosAttr.array as Float32Array);
+  const wallGeos = wallBuilders.map((b) => b.toGeometry());
+  const wallPosAttrs = wallGeos.map(
+    (g) => g.getAttribute('position') as THREE.BufferAttribute,
+  );
+  const origWallArrs = wallPosAttrs.map(
+    (a) => new Float32Array(a.array as Float32Array),
+  );
   let activeCutaway: number | null = null;
 
   const collapseRange = (
@@ -2876,11 +2888,12 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
     if (bIdx === activeCutaway) return;
     const arr = bldPosAttr.array as Float32Array;
     const litArr = litPosAttr.array as Float32Array;
-    const wallArr = wallPosAttr.array as Float32Array;
     if (activeCutaway !== null) {
       collapseRange(arr, origPosArr, bldRanges, activeCutaway, true);
       collapseRange(litArr, origLitArr, litRanges, activeCutaway, true);
-      collapseRange(wallArr, origWallArr, wallRanges, activeCutaway, true);
+      for (let v = 0; v < wallBuilders.length; v++) {
+        collapseRange(wallPosAttrs[v].array as Float32Array, origWallArrs[v], wallRanges[v], activeCutaway, true);
+      }
       // PROTOTYPE ?dshouse=1 — decal là mesh riêng (không nằm trong
       // bldRanges) nên phải ẩn/hiện tay: scale instance về 0 khi vào
       // nhà (không thì decal lơ lửng chắn tầm nhìn trong nhà),
@@ -2898,7 +2911,9 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
       // Collapse exterior vertices slightly below ground so interior cutaway is 100% unobstructed
       collapseRange(arr, origPosArr, bldRanges, activeCutaway, false);
       collapseRange(litArr, origLitArr, litRanges, activeCutaway, false);
-      collapseRange(wallArr, origWallArr, wallRanges, activeCutaway, false);
+      for (let v = 0; v < wallBuilders.length; v++) {
+        collapseRange(wallPosAttrs[v].array as Float32Array, origWallArrs[v], wallRanges[v], activeCutaway, false);
+      }
       const cur = decalIndex.get(activeCutaway);
       if (cur) {
         for (const e of cur) {
@@ -2909,7 +2924,7 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
     }
     bldPosAttr.needsUpdate = true;
     litPosAttr.needsUpdate = true;
-    wallPosAttr.needsUpdate = true;
+    for (const a of wallPosAttrs) a.needsUpdate = true;
   };
 
   const stuccoTex = makeStuccoTexture();
@@ -2927,23 +2942,26 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
   group.add(bldMesh);
   totalTris += bldBuilder.pos.length / 9;
 
-  // PROTOTYPE ?dshouse=1 — mesh tường 2D (xem wallBuilder trên): cùng
-  // vertexColors (tông tường + AO) nhân với texture vữa, Lambert ăn
-  // sáng như tường 3D. Chỉ tạo khi có tường 2D (cờ tắt → builder
-  // rỗng, 0 draw call thêm). +1 draw call khi bật.
-  if (wallBuilder.pos.length > 0) {
-    const wallTex = loadDshouseWallTexture();
-    const wallMesh = new THREE.Mesh(
-      wallGeo,
-      new THREE.MeshLambertMaterial({
-        vertexColors: true,
-        ...(wallTex ? { map: wallTex } : {}),
-      }),
-    );
-    wallMesh.castShadow = true;
-    wallMesh.receiveShadow = true;
-    group.add(wallMesh);
-    totalTris += wallBuilder.pos.length / 9;
+  // PROTOTYPE ?dshouse=1 — mesh tường 2D (1 mesh/biến thể tile, xem
+  // wallBuilders trên): cùng vertexColors (tông tường + AO) nhân với
+  // texture vữa, Lambert ăn sáng như tường 3D. Chỉ tạo mesh khi
+  // biến thể đó có tường (cờ tắt → builder rỗng, 0 draw call thêm).
+  // +3 draw call khi bật (1/biến thể) thay vì +1 như đợt 30.
+  for (let v = 0; v < DS_WALL_TILE_FILES.length; v++) {
+    if (wallBuilders[v].pos.length > 0) {
+      const wallTex = loadDshouseWallTexture(v);
+      const wallMesh = new THREE.Mesh(
+        wallGeos[v],
+        new THREE.MeshLambertMaterial({
+          vertexColors: true,
+          ...(wallTex ? { map: wallTex } : {}),
+        }),
+      );
+      wallMesh.castShadow = true;
+      wallMesh.receiveShadow = true;
+      group.add(wallMesh);
+      totalTris += wallBuilders[v].pos.length / 9;
+    }
   }
 
   // Night-lit windows: unlit warm quads, opacity driven by the day/night

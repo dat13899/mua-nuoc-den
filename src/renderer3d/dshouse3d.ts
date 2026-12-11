@@ -3,11 +3,15 @@
 // chốt 2026-12-11, thay hướng facade cũ): tường là BỀ MẶT + chi tiết
 // là sprite RIÊNG — KHÔNG dán cả ảnh 1 ngôi nhà khác lên tường.
 //  - Tường: texture vữa vàng bong tróc NỔI KHỐI, SEAMLESS
-//    (dswall-tile-xfade-relief.png, blend chéo ảnh gốc + ảnh roll nửa ô,
-//    512px) lát lên
+//    (dswall-tile-xfade-relief.png + 2 biến thể -v2/-v3, blend chéo
+//    ảnh gốc + ảnh roll nửa ô, 512px) lát lên
 //    CÁC MẶT hộp nhà thật (cityMesh.ts: wallBuilder riêng, material
 //    Lambert ăn sáng, UV phẳng có sẵn của GeomBuilder ~0,35/m, nhân
 //    với vertexColors nên mỗi nhà giữ tông tường + AO chân tường).
+//    Đợt 31: 3 tile xen kẽ theo hash vị trí nhà (dsWallTileVariant) —
+//    nhà kề nhau không trùng tile nên họa tiết không lặp lộ mỗi
+//    ~2,9m như khi chỉ có 1 tile; 3 tile cùng tông vàng đất (mean
+//    RGB lệch < 6%) nên xen kẽ không lộ đường biên giữa các nhà.
 //    Hướng cũ (d5c4d46f) dán ảnh nhà ống/biệt thự Pháp lên mặt trước:
 //    ảnh có mái/tầng/tỉ lệ riêng không khớp hộp nhà thật → mặt trắng
 //    dán lên hông vàng, 2 tông — user chê đúng, đã gỡ hẳn.
@@ -62,13 +66,38 @@ export const DSHOUSE_DOOR_DECAL_OFF = 0.16;
 
 // ---------------------------------------------------------------- tường
 
+/** 3 tile tường xen kẽ (đợt 31): gốc + 2 biến thể, cùng phong cách
+ *  vữa vàng bong tróc nổi khối + cùng phương pháp seamless xfade
+ *  (xem ~/workspace/make-xfade-tile.py). Mỗi tile khác rõ 2 tile kia
+ *  ở vị trí mảng bong/nứt, cùng tông vàng đất để xen kẽ không lộ. */
+export const DS_WALL_TILE_FILES = [
+  'dswall-tile-xfade-relief.png',
+  'dswall-tile-xfade-relief-v2.png',
+  'dswall-tile-xfade-relief-v3.png',
+] as const;
+
+/** Biến thể tile của 1 nhà — hash giả-ngẫu nhiên deterministic theo
+ *  bIdx (cùng công thức sin-hash như hash01 trong cityMesh.ts, để
+ *  check node tính lại được mà không import cityMesh): 3 giá trị
+ *  phân bổ gần đều, nhà kề nhau (bIdx liên tiếp) gần như không bao
+ *  giờ trùng tile — xem check_dsgraphics3d.mjs pin tỉ lệ phân bổ +
+ *  tỉ lệ nhà kề khác tile. */
+export function dsWallTileVariant(bIdx: number): number {
+  const x = Math.sin(bIdx * 127.1 + 311.7) * 43758.5453123;
+  const f = x - Math.floor(x);
+  return Math.min(DS_WALL_TILE_FILES.length - 1, Math.floor(f * DS_WALL_TILE_FILES.length));
+}
+
 /** Texture vữa tường lát lên các mặt hộp nhà (xem cityMesh wallBuilder).
  *  RepeatWrapping để UV phẳng ~0,35/m của GeomBuilder lát lại mỗi
  *  ~2,9m; SRGB như texture khác. Node-safe: trả null khi không có
  *  window (check node). */
-export function loadDshouseWallTexture(): THREE.Texture | null {
+export function loadDshouseWallTexture(variant = 0): THREE.Texture | null {
   if (typeof window === 'undefined') return null;
-  const tex = new THREE.TextureLoader().load('/textures/dswall-tile-xfade-relief.png');
+  const file = DS_WALL_TILE_FILES[
+    Math.min(Math.max(0, Math.floor(variant)), DS_WALL_TILE_FILES.length - 1)
+  ];
+  const tex = new THREE.TextureLoader().load(`/textures/${file}`);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
@@ -86,9 +115,13 @@ interface DsDecalDef {
 }
 
 /** Sprite chi tiết tường (đo từ PNG đã trim): cửa sổ 499×512,
- *  cửa 433×512, lan can 499×166, biển 422×153. */
+ *  cửa 433×512, lan can 499×166, biển 422×153.
+ *  Đợt 31: cửa sổ là bản v2 tương phản cao (chớp xanh teal đậm +
+ *  khung gỗ sáng hơn, xử lý từ dswall-win.png bằng PIL — xem
+ *  ~/workspace/make-win-v2.py) để đọc được ở 40m; cùng canvas
+ *  499×512 nên aspect không đổi. */
 export const DS_DECAL_DEFS: Record<DshouseDecalKind, DsDecalDef> = {
-  win: { file: 'dswall-win.png', aspect: 499 / 512 },
+  win: { file: 'dswall-win-v2.png', aspect: 499 / 512 },
   door: { file: 'dswall-door.png', aspect: 433 / 512 },
   railing: { file: 'dswall-railing.png', aspect: 499 / 166 },
   sign: { file: 'dswall-sign.png', aspect: 422 / 153 },

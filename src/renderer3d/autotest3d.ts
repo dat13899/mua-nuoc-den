@@ -1128,8 +1128,11 @@ export class Autotest3D {
     // Đợt 31 việc 3: đếm decal theo từng loại (win/door/railing/sign)
     // để khóa việc lan can + biển đã xác nhận bằng mắt — một loại bị
     // rớt khỏi decalSpots là test đỏ ngay thay vì chỉ đếm tổng.
-    const countDs = (): { billboards: number; wall: number; decals: number; furn: number; kinds: { win: number; door: number; railing: number; sign: number } } => {
+    // Đợt 31 việc 2: đếm cả số texture tường khác nhau (wallSrcs) để
+    // bắt trường hợp 3 mesh mà trùng 1 tile (xen kẽ hỏng).
+    const countDs = (): { billboards: number; wall: number; wallSrcs: Set<string>; decals: number; furn: number; kinds: { win: number; door: number; railing: number; sign: number } } => {
       let billboards = 0, wall = 0, decals = 0, furn = 0;
+      const wallSrcs = new Set<string>();
       const kinds = { win: 0, door: 0, railing: 0, sign: 0 };
       this.h.scene.traverse((o) => {
         if (o.name === 'dstree-billboards') {
@@ -1142,12 +1145,15 @@ export class Autotest3D {
         const mat = (mesh as unknown as { material?: { map?: { image?: { src?: string } } } }).material;
         const src = mat?.map?.image?.src;
         if (typeof src === 'string') {
-          if (src.includes('dswall-tile')) wall++;
+          // Đợt 31: 3 mesh tường (1/biến thể tile) — đếm cả số mesh
+          // lẫn số texture khác nhau để bắt trường hợp 3 mesh mà
+          // trùng 1 tile (xen kẽ hỏng).
+          if (src.includes('dswall-tile')) { wall++; wallSrcs.add(src); }
           else if (src.includes('dswall-')) {
             const im = mesh as unknown as { isInstancedMesh?: boolean; count?: number };
             const n = im.isInstancedMesh ? (im.count ?? 0) : 1;
             decals += n;
-            if (src.includes('dswall-win.png')) kinds.win += n;
+            if (src.includes('dswall-win')) kinds.win += n;
             else if (src.includes('dswall-door.png')) kinds.door += n;
             else if (src.includes('dswall-railing.png')) kinds.railing += n;
             else if (src.includes('dswall-sign.png')) kinds.sign += n;
@@ -1155,7 +1161,7 @@ export class Autotest3D {
         }
         if ((mesh as unknown as { userData?: { dsSprite?: boolean } }).userData?.dsSprite) furn++;
       });
-      return { billboards, wall, decals, furn, kinds };
+      return { billboards, wall, wallSrcs, decals, furn, kinds };
     };
     if (!DSTREE_ENABLED && !DSHOUSE_ENABLED) {
       // Nhánh mặc định: cờ tắt, scene không được có mesh DS nào.
@@ -1172,6 +1178,14 @@ export class Autotest3D {
     }
     if (DSHOUSE_ENABLED && c.wall === 0) {
       return atFail('bật ?dshouse=1 mà không thấy mesh tường 2D nào (map dswall-tile vắng)');
+    }
+    // Đợt 31: 3 biến thể tile xen kẽ — phải có đúng 3 mesh tường với
+    // 3 texture khác nhau (không thì xen kẽ hỏng, về lại 1 tile).
+    if (DSHOUSE_ENABLED && c.wall !== 3) {
+      return atFail(`bật ?dshouse=1 mà chỉ có ${c.wall} mesh tường 2D (đợt 31 cần đúng 3, 1/biến thể tile)`);
+    }
+    if (DSHOUSE_ENABLED && c.wallSrcs.size !== 3) {
+      return atFail(`bật ?dshouse=1 mà chỉ có ${c.wallSrcs.size} texture tường khác nhau (đợt 31 cần đúng 3 tile)`);
     }
     if (DSHOUSE_ENABLED && c.decals === 0) {
       return atFail('bật ?dshouse=1 mà không thấy decal tường nào (cửa sổ/cửa/lan can/biển vắng)');

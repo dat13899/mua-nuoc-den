@@ -13,9 +13,8 @@ export {
   DSHOUSE_DOOR_DECAL_OFF,
   DS_DECAL_DEFS,
   DS_FURN_SPRITES,
-  dsWinDecalSize,
-  dsDoorDecalSize,
-  dsRailingDecalSize,
-  dsSignDecalSize,
+  DS_WALL_TILE_FILES,
+  dsWallTileVariant,
+  dsWinDecalSize, dsDoorDecalSize, dsRailingDecalSize, dsSignDecalSize,
   dsFurnSpriteSize,
 } from '../src/renderer3d/dshouse3d';
