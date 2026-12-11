@@ -168,20 +168,28 @@ for (const zone of ZONES) {
   // không hướng phố theo cùng test brute-force như trên (điểm gần
   // nhất trên đường < 20m + dot > 0,25); tầng trệt luôn đủ cao
   // (yc 1,9 + 0,6 ≤ h - 0,3 với h ≥ 3,0) nên không cần kiểm tầng.
+  // Đợt 35 backcand: nhà bão hòa (≥16 ứng viên phố) có cạnh sau ngắn
+  // 2,2-6,1m cũng được 1 cửa giữa cạnh / tầng, nên nhà 16-cửa toàn
+  // phố còn lại phải không có cả cạnh sau ngắn — tức mọi cạnh ≥ 2,2m
+  // đều hướng phố (nhà bị đường bao quanh, không có mặt sau).
   const allStreet16 = [...winList.entries()].filter(([, ws]) => ws.length === 16 && ws.every((w) => w.streetFacing)).map(([i]) => i);
   for (const i of allStreet16) {
     const ring = map.buildings[i].poly;
     const wSign = signedArea(ring) >= 0 ? 1 : -1;
     let hasOtherCand = false;
+    let hasShortBackEdge = false;
     for (const e of edgesOf(ring)) {
-      if (e.len < 2.2 || Math.floor((e.len - 0.6) / 5.5) < 1) continue;
+      if (e.len < 2.2) continue;
       const ux = (e.x2 - e.x1) / e.len, uz = (e.z2 - e.z1) / e.len;
       const nx = wSign * uz, nz = -wSign * ux;
       const nr = nearestRoad(segs, e.mx, e.mz);
       const sf = nr.d < 20 && ((nr.x - e.mx) * nx + (nr.z - e.mz) * nz) / (nr.d || 1) > 0.25;
-      if (!sf) { hasOtherCand = true; break; }
+      if (sf) continue;
+      if (Math.floor((e.len - 0.6) / 5.5) >= 1) { hasOtherCand = true; break; }
+      hasShortBackEdge = true;
     }
     assert(!hasOtherCand, `${zone}: building ${i} took 16 street-facing windows but has a back-edge window candidate`);
+    assert(!hasShortBackEdge, `${zone}: building ${i} took 16 street-facing windows but has a short back edge (>=2.2m) that should have gotten a back window (dot 35 backcand)`);
   }
   // Đợt 33 backwin (cạnh cửa): nhà cao (h>=9,6m) có cửa trên cạnh cửa
   // thì phải có ≥1 cửa tầng >=1 trên cạnh đó — cạnh cửa xếp đầu trong
