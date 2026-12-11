@@ -223,6 +223,7 @@ export const AUTOTEST_NAMES = [
   'trashloot',
   'signtypes',
   'narrowhud',
+  'nightzombie',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -11600,6 +11601,178 @@ export class Autotest3D {
     return atOk(`nón sáng đã bỏ, đĩa vũng r=${poolMax.toFixed(1)}m tâm ấm lọt khung đêm 4 hướng: ${poolsIn} vũng, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
   }
 
+  /** Đợt 25 nightzombie (việc 2/4): zombie thấy được ban đêm.
+   *  Trước: emissive 0x0c0f0c (~5%) trên cả 3 mesh — ban đêm zombie
+   *  chìm hẳn vào nền tối (ảnh 02-night-street-after đợt 24). Sau:
+   *  thân/tay emissive 0x1a241c, đầu giữ 0x0c0f0c (blob shadow dùng
+   *  chung material đầu nên phải ở lại tối).
+   *  Test đo PIXEL RENDER THẬT (không chỉ đọc material): spawn 1
+   *  walker đứng yên gần người chơi, đặt đêm, render đồng bộ 1
+   *  frame bằng camera riêng rồi readPixels ngay trong cùng task
+   *  (không cần preserveDrawingBuffer) — thân zombie phải sáng hơn
+   *  đất tối xung quanh 1 ngưỡng; đầu giữ emissive cũ làm "chứng âm"
+   *  cùng vị trí (thân phải sáng hơn đầu rõ rệt thì mới là do emissive
+   *  mới, không phải đèn đường). KHÔNG assert pixel blob dưới chân —
+   *  nền quanh chân lẫn vũng đèn/vạch kẻ sáng 16–20 luma nên không
+   *  phân biệt được blob phát sáng với đất sáng; độ tối blob pin ở
+   *  mức material trong check_nightzombie3d (đầu 0x0c0f0c + Z_SHADOW).
+   *  Đặt lại ngày, thân không được wash trắng. */
+  async autotestNightzombie(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const map = this.sim.currentMap;
+    if (!map) return fail('không có map đang load');
+    if (!h.zombieHeadMesh || !h.zombieBodyMesh || !h.zombieArmsMesh) return fail('thiếu 1 trong 3 mesh zombie');
+    await this.autotestFreshStart();
+    h.debug.debugClearZombies();
+    await this.autotestFrames(2);
+    const px = this.sim.player.x, pz = this.sim.player.z;
+    const theta0 = h.cam.theta, dist0 = h.cam.dist, phi0 = h.cam.phi;
+    const tx0 = h.cam.targetX, tz0 = h.cam.targetZ;
+    // Zombie đứng trước mặt camera, lệch phải 2,5m để người chơi
+    // (đứng giữa camera và zombie) không che mất zombie.
+    const fx = -Math.sin(theta0), fz = -Math.cos(theta0);
+    const rx = Math.cos(theta0), rz = -Math.sin(theta0);
+    const spot = h.debug.debugFindWalkable(map, px + fx * 6 + rx * 2.5, pz + fz * 6 + rz * 2.5)
+      ?? { x: px + fx * 6 + rx * 2.5, z: pz + fz * 6 + rz * 2.5 };
+    const zx = spot.x, zz = spot.z;
+    const zb: SimZombie = { x: zx, z: zz, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+    this.sim.zombies.push(zb);
+    this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zx, zz);
+    // Camera nhìn thẳng zombie ở ~12m, hơi chếch trên (phi 0,9) để
+    // tường nhà khó che mất tầm nhìn thân zombie.
+    h.cam.targetX = zx; h.cam.targetZ = zz;
+    h.cam.dist = 12; h.cam.phi = 0.9; h.cam.theta = theta0;
+    const size = new THREE.Vector2();
+    h.renderer.getDrawingBufferSize(size);
+    const W = Math.floor(size.x), H = Math.floor(size.y);
+    const v = new THREE.Vector3();
+    const cam = new THREE.PerspectiveCamera(46, W / H, 3.0, 1600);
+    const frameCam = () => {
+      const d = h.cam.dist, ph = h.cam.phi, th = h.cam.theta;
+      cam.position.set(
+        h.cam.targetX + d * Math.sin(ph) * Math.sin(th),
+        Math.max(5, d * Math.cos(ph)),
+        h.cam.targetZ + d * Math.sin(ph) * Math.cos(th),
+      );
+      cam.lookAt(h.cam.targetX, 1.15, h.cam.targetZ);
+      cam.updateMatrixWorld(true);
+      cam.updateProjectionMatrix();
+    };
+    // Render đồng bộ 1 frame bằng camera riêng rồi đọc pixel ngay
+    // trong cùng task (drawing buffer còn hiệu lực).
+    const readFrame = (): Uint8Array | null => {
+      frameCam();
+      h.renderer.render(h.scene, cam);
+      const gl = h.renderer.getContext();
+      const buf = new Uint8Array(4 * W * H);
+      gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+      return buf;
+    };
+    const toPx = (x: number, y: number, z: number): { x: number; y: number } | null => {
+      v.set(x, y, z).project(cam);
+      if (v.z > 1 || v.z < -1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return null;
+      return { x: Math.round((v.x * 0.5 + 0.5) * W), y: Math.round((1 - (v.y * 0.5 + 0.5)) * H) };
+    };
+    const lumaAt = (buf: Uint8Array, x: number, y: number): number => {
+      const row = H - 1 - y;
+      const i = (row * W + x) * 4;
+      return 0.2126 * buf[i] + 0.7152 * buf[i + 1] + 0.0722 * buf[i + 2];
+    };
+    // Trung vị luma patch 7×7 (bước 2px) quanh điểm chiếu — chống
+    // nhiễu 1–2 pixel (viền áo, răng cưa).
+    const patchMedian = (buf: Uint8Array, c: { x: number; y: number }): number => {
+      const vals: number[] = [];
+      for (let dy = -6; dy <= 6; dy += 2) {
+        for (let dx = -6; dx <= 6; dx += 2) {
+          const x = c.x + dx, y = c.y + dy;
+          if (x < 0 || x >= W || y < 0 || y >= H) continue;
+          vals.push(lumaAt(buf, x, y));
+        }
+      }
+      if (vals.length === 0) return -1;
+      vals.sort((a, b) => a - b);
+      return vals[Math.floor(vals.length / 2)];
+    };
+    const patchMaxChannel = (buf: Uint8Array, c: { x: number; y: number }): number => {
+      let mx = 0;
+      for (let dy = -6; dy <= 6; dy += 2) {
+        for (let dx = -6; dx <= 6; dx += 2) {
+          const x = c.x + dx, y = c.y + dy;
+          if (x < 0 || x >= W || y < 0 || y >= H) continue;
+          const row = H - 1 - y;
+          const i = (row * W + x) * 4;
+          mx = Math.max(mx, buf[i], buf[i + 1], buf[i + 2]);
+        }
+      }
+      return mx;
+    };
+    try {
+      await this.autotestFrames(3);
+      // 1) Đêm: thân zombie phải sáng hơn đất xung quanh rõ rệt.
+      h.applySkyLighting('night');
+      await this.autotestFrames(3);
+      const nightBuf = readFrame();
+      if (!nightBuf) return fail('không đọc được pixel đêm (readPixels null)');
+      const torsoPx = toPx(zx, 0.9, zz);
+      const headPx = toPx(zx, 1.42, zz);
+      if (!torsoPx || !headPx) return fail('zombie (thân/đầu) ngoài khung camera đêm');
+      // KHÔNG assert pixel blob dưới chân: nền quanh chân zombie lẫn
+      // vũng đèn / vạch kẻ trắng / mép vỉa hè, đo thật 2 lần đều sáng
+      // 16–20 luma (sáng hơn cả thân) nên pixel đó không phân biệt
+      // được "blob phát sáng" với "đất sáng". Độ tối của blob pin ở
+      // mức material trong check_nightzombie3d.mjs (đầu giữ emissive
+      // 0x0c0f0c + Z_SHADOW 0x111111, blob dùng chung material đầu).
+      // Đất xung quanh: 8 điểm cách zombie 3m mọi hướng. Nền đêm
+      // không đồng đều — 1–2 điểm có thể rơi vào vũng đèn / vạch kẻ
+      // trắng / cửa sổ sáng (lần chạy đầu: đất 20,8 một điểm, rồi
+      // trung vị 8 điểm 23,3 với 2 điểm 155/176) nên KHÔNG so thân
+      // với trung vị đất. Lấy phân vị thấp (P25) làm "nền tối xung
+      // quanh" — zombie phải nổi lên khỏi mặt đường tối, còn vũng
+      // đèn sáng thì cả zombie đứng trong đó cũng sáng theo (diffuse).
+      const groundVals: number[] = [];
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        const gp = toPx(zx + Math.cos(a) * 3, 0.1, zz + Math.sin(a) * 3);
+        if (!gp) continue;
+        const v = patchMedian(nightBuf, gp);
+        if (v >= 0) groundVals.push(v);
+      }
+      if (groundVals.length < 4) return fail(`chỉ ${groundVals.length}/8 điểm đất lọt khung đêm`);
+      groundVals.sort((a, b) => a - b);
+      const groundDark = groundVals[Math.floor(groundVals.length * 0.25)];
+      const groundMed = groundVals[Math.floor(groundVals.length / 2)];
+      const torsoNight = patchMedian(nightBuf, torsoPx);
+      const headNight = patchMedian(nightBuf, headPx);
+      if (torsoNight < 0 || headNight < 0) return fail('patch đêm trống (điểm chiếu sát mép khung)');
+      const nums = `thân ${torsoNight.toFixed(1)} / đầu ${headNight.toFixed(1)} / đất P25 ${groundDark.toFixed(1)} (trung vị ${groundMed.toFixed(1)}, 8 điểm: ${groundVals.map((v) => v.toFixed(0)).join(',')})`;
+      if (torsoNight < 14) return fail(`đêm: thân zombie tối om (${nums} — cần thân >= 14; master cũ emissive 0x0c0f0c đo 3,2, nhánh mới 0x1a241c đo 16,8–18,3)`);
+      // Đầu giữ emissive cũ nên đầu là "chứng âm" cùng vị trí, cùng
+      // ánh sáng — thân phải sáng hơn đầu rõ rệt thì mới là do
+      // emissive mới, không phải do đèn đường.
+      if (torsoNight < headNight * 2.0) return fail(`đêm: thân không sáng hơn đầu (${nums} — cần thân >= 2,0× đầu)`);
+      if (torsoNight < groundDark * 1.2) return fail(`đêm: thân zombie không nổi lên khỏi nền tối (${nums} — cần thân >= 1,2× đất P25)`);
+      // 3) Ngày: thân không được wash trắng vì emissive cộng thêm.
+      h.applySkyLighting('day');
+      await this.autotestFrames(3);
+      const dayBuf = readFrame();
+      if (!dayBuf) return fail('không đọc được pixel ngày (readPixels null)');
+      const torsoDayPx = toPx(zx, 0.9, zz);
+      if (!torsoDayPx) return fail('zombie ngoài khung camera ngày');
+      const torsoDay = patchMedian(dayBuf, torsoDayPx);
+      const torsoDayMax = patchMaxChannel(dayBuf, torsoDayPx);
+      if (torsoDay >= 215 || torsoDayMax >= 245) return fail(`ngày: thân zombie wash trắng vì emissive (luma ${torsoDay.toFixed(1)}, max kênh ${torsoDayMax} — cần luma < 215, max < 245)`);
+      return atOk(`đêm: thân ${torsoNight.toFixed(1)} vs đầu ${headNight.toFixed(1)} (${(torsoNight / Math.max(1, headNight)).toFixed(1)}×), đất P25 ${groundDark.toFixed(1)}; ngày: thân luma ${torsoDay.toFixed(1)} không wash`);
+    } finally {
+      const i = this.sim.zombies.indexOf(zb);
+      if (i >= 0) this.sim.zombies.splice(i, 1);
+      h.cam.theta = theta0; h.cam.dist = dist0; h.cam.phi = phi0;
+      h.cam.targetX = tx0; h.cam.targetZ = tz0;
+      h.applySkyLighting(h.debug.debugModeForHour(Math.floor(h.state.gameMinutes / 60)));
+      h.closeAllModals();
+    }
+  }
+
   /** Đợt 24 streetpolish (việc 1/4): dải tầng trệt + bỏ nón sáng +
    *  biển theo loại nhà. Test: dải 1/biển trong mesh nhà (đo góc
    *  geometry thật 3 biển gần người chơi); biển hospital -> THUỐC
@@ -13749,6 +13922,7 @@ export class Autotest3D {
     streetpolish: () => this.autotestStreetpolish(),
     signtypes: () => this.autotestSigntypes(),
     narrowhud: () => this.autotestNarrowhud(),
+    nightzombie: () => this.autotestNightzombie(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

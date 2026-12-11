@@ -3081,19 +3081,26 @@ const zombieHeadMesh = new THREE.InstancedMesh(
 );
 const zombieBodyMesh = new THREE.InstancedMesh(
   new THREE.CapsuleGeometry(0.36, 0.82, 5, 8),
-  new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x0c0f0c }),
+  new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x1a241c }),
   MAX_ZOMBIES,
 );
 const zombieArmsMesh = new THREE.InstancedMesh(
   new THREE.BoxGeometry(0.66, 0.18, 0.5),
-  new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x0c0f0c }),
+  new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x1a241c }),
   MAX_ZOMBIES,
 );
 // Đợt 21 herostand — blob shadow dưới chân zombie: instance phụ của
 // head mesh (quả cầu dẹt = đĩa ellipse tối), index i + offset, +0
 // draw call (không thêm mesh). Head mesh = 2× slot (256 đầu + 256
-// bóng), thân/tay giữ 256 slot. Emissive 0x0c0f0c rất mờ chỉ để zombie
-// không chìm hẳn thành đen kịt lúc đêm (ban ngày không đáng kể).
+// bóng), thân/tay giữ 256 slot. Đợt 25 nightzombie — emissive chia
+// 2 mức: thân/tay 0x1a241c để zombie đọc được ban đêm (trước
+// 0x0c0f0c ~5% sáng, chìm hẳn vào nền tối — ảnh đêm đợt 24); ĐẦU
+// GIỮ 0x0c0f0c vì blob shadow dùng chung material đầu — nâng đầu
+// là đĩa bóng dưới chân cũng phát sáng thành vũng xanh trên đất.
+// Đầu tối chấp nhận được: thân (to nhất) + tay duỗi đã đọc ra hình
+// zombie; xác zombie (màu Z_DEAD, chung 3 mesh) cũng sáng nhẹ hơn
+// ban đêm, dễ tìm xác để lột đồ. Ban ngày emissive cộng đều nên
+// 0x1a241c đã đối chiếu ảnh ngày (không wash màu áo).
 const ZOMBIE_SHADOW_OFFSET = MAX_ZOMBIES;
 // Đợt 21 herostand — BUG CÓ SẴN (không phải do hướng này): zombie
 // không render trong chơi thật dù matrix/color đúng. Three.js tính

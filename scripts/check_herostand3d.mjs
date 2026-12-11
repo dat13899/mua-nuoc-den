@@ -71,8 +71,9 @@ check('zombie: thân/tay mặc màu áo theo phase (Math.floor vì debug-spawn d
   && main3d.includes('zombieBodyMesh.setColorAt(i, shirtCol)')
   && main3d.includes('zombieArmsMesh.setColorAt(i, shirtCol)')
   && main3d.includes('zombieHeadMesh.setColorAt(i, col)'), '');
-check('zombie: emissive rất mờ trên 3 material zombie (không chìm hẳn lúc đêm)',
-  (main3d.match(/new THREE\.MeshLambertMaterial\(\{ color: 0xffffff, emissive: 0x0c0f0c \}\)/g) ?? []).length === 3, '');
+check('zombie: emissive chia 2 mức (đợt 25 nightzombie): thân/tay 0x1a241c đọc được ban đêm, đầu giữ 0x0c0f0c vì blob shadow dùng chung material đầu',
+  (main3d.match(/new THREE\.MeshLambertMaterial\(\{ color: 0xffffff, emissive: 0x1a241c \}\)/g) ?? []).length === 2
+  && (main3d.match(/new THREE\.MeshLambertMaterial\(\{ color: 0xffffff, emissive: 0x0c0f0c \}\)/g) ?? []).length === 1, '');
 check('zombie: tắt frustum culling trên 3 mesh (BUG CÓ SẴN: boundingSphere cache r=0,3m ở gốc tọa độ từ lúc render menu, cả mesh bị cull khi gốc ra khỏi khung — zombie không render dù matrix đúng)',
   main3d.includes('zombieHeadMesh.frustumCulled = false;')
   && main3d.includes('zombieBodyMesh.frustumCulled = false;')
