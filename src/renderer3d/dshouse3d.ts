@@ -38,6 +38,7 @@
 // (chỉ chạy trong trình duyệt, khi cờ bật).
 
 import * as THREE from 'three';
+import { patchDsNightShader } from './dsnight3d';
 
 /** Bật bằng ?dshouse=1 lúc boot. Trong node (check) luôn false. */
 export const DSHOUSE_ENABLED: boolean =
@@ -271,6 +272,8 @@ function makeFurnBillboardMaterial(map: THREE.Texture): THREE.MeshBasicMaterial 
   const mat = new THREE.MeshBasicMaterial({ map, alphaTest: 0.5 });
   mat.customProgramCacheKey = () => 'dshouse-furn-billboard-v1';
   mat.onBeforeCompile = (shader) => {
+    // Đợt 30 dsnight: tint theo giờ (đêm về ~0,335 xám) — xem dsnight3d.ts.
+    patchDsNightShader(shader);
     shader.vertexShader = shader.vertexShader.replace(
       '#include <project_vertex>',
       [

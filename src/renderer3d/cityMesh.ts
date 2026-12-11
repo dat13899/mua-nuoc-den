@@ -14,6 +14,7 @@ import { insideAnyWater } from '../zombies';
 import { computeDoor, type DoorInfo } from '../interior';
 import { roofColorFor, wallColorFor } from '../render';
 import { createDstreeBillboards, DSTREE_ENABLED } from './dstree3d';
+import { setDsNightFactor } from './dsnight3d';
 import {
   createDshouseDecals,
   dsDoorDecalSize,
@@ -2980,6 +2981,10 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
     const v = Math.max(0, Math.min(1, f));
     litMat.opacity = v * 0.95;
     litMesh.visible = v > 0.02;
+    // Đợt 30 dsnight: cùng hệ số đêm, tint sprite cây/nội thất 2D
+    // (MeshBasicMaterial) về ~0,335 xám lúc đêm — xem dsnight3d.ts.
+    // Tường/decal Lambert đã theo sáng cảnh nên không động vào.
+    setDsNightFactor(v);
   };
 
   // 6) 3D Elevated Metro Viaducts (Cát Linh – Hà Đông!) + Surface Railways
