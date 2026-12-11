@@ -2273,7 +2273,10 @@ export class Autotest3D {
     // Đợt 28 — maplegend: màn hẹp ngắn (vw ≤ 900, vh ≤ 500), legend
     // dời sang trái + cụm cảm ứng ẩn ở map mode nên legend không
     // được đè #hud-tr (5 thanh trạng thái) và không được đè joystick.
-    if (innerWidth <= 900 && innerHeight <= 500) {
+    // Đợt 29 — legendwide: màn ngang touch 901–1020 × ≤500 cũng dời
+    // trái (cột trái trống nhờ gate đợt 28) nên assert y hệt.
+    const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    if ((innerWidth <= 900 && innerHeight <= 500) || (isTouch && innerHeight <= 500 && innerWidth <= 1020)) {
       const hudTr = document.getElementById('hud-tr');
       if (hudTr) {
         const lr = legend.getBoundingClientRect();
