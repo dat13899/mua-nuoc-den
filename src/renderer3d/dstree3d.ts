@@ -133,10 +133,26 @@ function loadDstreeTextures(): void {
  * = false (bài học đợt 21: boundingSphere của InstancedMesh bị cache rồi
  * cull sai). Sway nhẹ ±0,05 rad theo thời gian (uTime cập nhật ở
  * onBeforeRender, không cần chạm vòng animate của main3d).
+ *
+ * Đợt 32 treemap — nằm phẳng khi camera dốc: billboard đứng nhìn từ
+ * trên cao (map mode kéo phi xuống 0.24, góc nâng ~76°) xẹp thành vệt
+ * mỏng (chiều cao chiếu chỉ còn cos(góc nâng) ≈ 0,24). Shader tính
+ * sinElev = sin(góc nâng camera) = toCamFull.y / |toCamFull| rồi
+ * flatF = smoothstep(0.85, 0.95, sinElev): trục dọc quad xoay dần từ
+ * Y sang -fwdV (ngược hướng ngang tới camera) để sprite nằm phẳng
+ * trên mặt đất như tán nhìn từ trên xuống, nâng 0,15m chống z-fight
+ * với đất/bóng blob, sway tắt dần theo (1 - flatF). Chiều dài khi
+ * phẳng co từ chiều cao sprite về đúng chiều rộng tán (iscale.x) để
+ * mọi mẫu đều thành blob gần tròn như tán 3D nhìn từ trên (không thì
+ * cau/thông hẹp vẫn thành vệt dài). Góc chơi thường phi 0.66
+ * (sinElev ≈ 0,79) và map mặc định phi 0.64 (≈ 0,80) nằm dưới ngưỡng
+ * 0,85 nên KHÔNG đổi; chỉ góc dốc phi ≲ 0,55 mới phẳng dần. Pháp
+ * tuyến khi phẳng là rightV × (-fwdV) = +Y nên FrontSide không bị
+ * cull khi nhìn từ trên xuống.
  */
 function makeBillboardMaterial(map: THREE.Texture): THREE.MeshBasicMaterial {
   const mat = new THREE.MeshBasicMaterial({ map, alphaTest: 0.5 });
-  mat.customProgramCacheKey = () => 'dstree-billboard-v1';
+  mat.customProgramCacheKey = () => 'dstree-billboard-v2'; // đợt 32: thêm chế độ nằm phẳng khi camera dốc
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = { value: 0 };
     // Đợt 30 dsnight: tint theo giờ (đêm về ~0,335 xám) — xem dsnight3d.ts.
@@ -152,8 +168,8 @@ function makeBillboardMaterial(map: THREE.Texture): THREE.MeshBasicMaterial {
           '  ipos = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);',
           '  iscale = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));',
           '#endif',
-          'vec3 toCam = cameraPosition - ipos;',
-          'toCam.y = 0.0;',
+          'vec3 toCamFull = cameraPosition - ipos;',
+          'vec3 toCam = vec3(toCamFull.x, 0.0, toCamFull.z);',
           'float hLen = length(toCam);',
           // Mặt trước của quad (+Z local) phải hướng VỀ camera thì
           // FrontSide mới không cull: với X→rightV, Y→up thì pháp tuyến
@@ -161,10 +177,25 @@ function makeBillboardMaterial(map: THREE.Texture): THREE.MeshBasicMaterial {
           // (tx, 0, tz) thì rightV = (tz, 0, -tx). (Dấu ngược lại làm
           // toàn bộ billboard bị backface-cull → cây biến mất.)
           'vec3 rightV = hLen > 0.001 ? vec3(toCam.z / hLen, 0.0, -toCam.x / hLen) : vec3(1.0, 0.0, 0.0);',
+          // Đợt 32 treemap — nằm phẳng khi camera dốc (xem comment trên
+          // makeBillboardMaterial): sinElev = sin góc nâng của camera;
+          // flatF 0→1 khi sinElev 0.85→0.95. Trục dọc quad xoay từ Y
+          // sang -fwdV (ngược hướng ngang tới camera) để pháp tuyến
+          // khi phẳng là +Y (nhìn từ trên xuống vẫn thấy mặt trước).
+          'float sinElev = clamp(toCamFull.y / max(length(toCamFull), 0.001), 0.0, 1.0);',
+          'float flatF = smoothstep(0.85, 0.95, sinElev);',
+          'vec3 fwdV = hLen > 0.001 ? vec3(toCam.x / hLen, 0.0, toCam.z / hLen) : vec3(0.0, 0.0, 1.0);',
+          'vec3 vertV = mix(vec3(0.0, 1.0, 0.0), -fwdV, flatF);',
           // Sway: nghiêng ~±0,05 rad, biên độ tăng theo chiều cao, pha lệch
-          // theo vị trí để cây không đung đưa đồng bộ.
-          'float sway = sin(uTime * 0.9 + ipos.x * 0.35 + ipos.z * 0.27) * 0.05 * (position.y * iscale.y);',
-          'vec3 wp3 = ipos + rightV * (position.x * iscale.x + sway) + vec3(0.0, position.y * iscale.y, 0.0);',
+          // theo vị trí để cây không đung đưa đồng bộ. Tắt dần khi nằm
+          // phẳng (sway ngang vô nghĩa trên quad nằm đất).
+          'float sway = sin(uTime * 0.9 + ipos.x * 0.35 + ipos.z * 0.27) * 0.05 * (position.y * iscale.y) * (1.0 - flatF);',
+          // Nâng quad khi phẳng: world y = ipos.y + flatF*(0.15-ipos.y)
+          // = 0,15m khi phẳng hẳn (trừ sink −0,25 thì nâng bù), chống
+          // z-fight với mặt đất (y=0) và bóng blob (y=0,04). Chiều dài
+          // khi phẳng co về chiều rộng tán (iscale.x) để blob gần tròn
+          // như tán 3D nhìn từ trên xuống (cau/thông hẹp khỏi vệt dài).
+          'vec3 wp3 = ipos + rightV * (position.x * iscale.x + sway) + vertV * (position.y * mix(iscale.y, iscale.x, flatF)) + vec3(0.0, flatF * (0.15 - ipos.y), 0.0);',
           'vec4 mvPosition = viewMatrix * vec4(wp3, 1.0);',
           'gl_Position = projectionMatrix * mvPosition;',
         ].join('\n'),

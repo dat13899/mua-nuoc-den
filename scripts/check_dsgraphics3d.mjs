@@ -85,6 +85,13 @@ assert(DSHOUSE_DOOR_DECAL_OFF === 0.16, 'DSHOUSE_DOOR_DECAL_OFF must be 0.16 (co
 assert(dstreeSrc.includes('onBeforeCompile'), 'billboard must use onBeforeCompile for the Y-axis billboard vertex shader');
 assert(dstreeSrc.includes('alphaTest: 0.5'), 'billboard material must use alphaTest 0.5 (no transparent sorting issues)');
 assert(dstreeSrc.includes("group.name = 'dstree-billboards'"), "billboard group must be named 'dstree-billboards' (autotest hook)");
+// Đợt 32 treemap — nằm phẳng khi camera dốc (map mode kéo phi thấp):
+// shader phải tính sinElev từ hướng đầy đủ tới camera và blend trục
+// dọc quad từ Y sang -fwdV khi sinElev 0.85→0.95 (góc chơi thường
+// phi 0.66 / sinElev ~0,79 và map mặc định phi 0.64 / ~0,80 không đổi).
+assert(dstreeSrc.includes('float sinElev') && dstreeSrc.includes('smoothstep(0.85, 0.95, sinElev)'), 'billboard shader must flatten toward the ground when the camera looks steeply down (smoothstep(0.85, 0.95, sinElev))');
+assert(dstreeSrc.includes('vec3 vertV = mix(vec3(0.0, 1.0, 0.0), -fwdV, flatF)'), 'billboard vertical axis must blend from Y to -fwdV so the flat quad faces up (FrontSide visible from above)');
+assert(dstreeSrc.includes('mix(iscale.y, iscale.x, flatF)'), 'flat billboard length must shrink from sprite height to canopy width (round top-down blob, no long streak for narrow variants)');
 assert(dshouseSrc.includes('userData.dsSprite = true'), 'furniture sprite must be marked userData.dsSprite (autotest hook)');
 
 // ---------- 3) Wiring: cityMesh / interior3d chỉ dùng DS khi cờ bật ----------
