@@ -50,7 +50,9 @@ import { advanceColdForSleep, COLD3D, coldEventToast, coldHudText, feelsLikeCFor
 import { applyExerciseSession, carryBonusKgForStrength, EXERCISE3D, EXERCISES, exerciseBlocker, exerciseDef, freshExercise3d, isSore, meleeMultForStrength, registerExerciseSave, soreHudText, staminaMaxForFitness, type ExerciseId, type ExercisePlayer, type ExerciseSave, type ExerciseSaveHost } from './exercise3d';
 import { FUEL3D, defaultTankFor, fuelStationsForZone, registerFuelInteracts, registerFuelSave, stationPowered, tankFor, type FuelInteractHost, type FuelSaveHost } from './fuel3d';
 import { FIRE3D, applyDouse, fireCampfireWarnToast, fireHudText, fireMolotovToast, findHouseFire, isHouseBurnt, registerFireHourly, registerFireInteracts, registerFireSave, tryIgniteHouse, type FireHourlyHost, type FireInteractHost, type FireSaveHost, type HouseFire3D, type HouseFireStage } from './fire3d';
-import { registerTreeFireHourly, registerTreeFireSave, resolveLightningStrike, treeFireHudText, type LightningFireHost, type TreeFire3D, type TreeFireHourlyHost, type TreeFireSaveHost } from './lightningfire3d';
+import { nearestTree, registerTreeFireHourly, registerTreeFireSave, resolveLightningStrike, treeFireHudText, tryIgniteTree, type LightningFireHost, type TreeFire3D, type TreeFireHourlyHost, type TreeFireSaveHost } from './lightningfire3d';
+import { DSTREE_ENABLED } from './dstree3d';
+import { createDstreeTreeFireGroup } from './dstreefire3d';
 import { SKILLBOOKS3D, SKILLBOOK_SKILL_NAMES, applyReadingSession, freshSkillBooks3d, isSkillBookId, readingBlocker, registerSkillBooksSave, skillBookDef, skillBookProgressLabel, type SkillBooksSave, type SkillBooksSaveHost } from './skillbooks3d';
 import { BOILWATER3D, registerBoilWaterInteracts, taintedDrinkPoison3D, type BoilWaterInteractHost } from './boilwater3d';
 import { DRIED_EAT_3D, PRESERVE3D, canCraftDryingRack, canPlaceRackAt3D, newDryingRack3D, preserveHudText, rackCraftBlocker, rackListLine, rackSlotColor, registerPreserveHourly, registerPreserveInteracts, registerPreserveSave, saltedEat3D, type DryingRack3D, type PreserveHourlyHost, type PreserveInteractHost, type PreserveSaveHost } from './preserve3d';
@@ -5091,6 +5093,18 @@ const treeFireSmokeGeo = new THREE.CylinderGeometry(0.7, 1.3, 10, 8, 1, true);
 const treeFireSmokeMat = new THREE.MeshBasicMaterial({ color: 0x6b6f75, transparent: true, opacity: 0.3, side: THREE.DoubleSide });
 
 function addTreeFireVisual(f: TreeFire3D): void {
+  // Đợt 31 treefire: ?dstree=1 thì lửa cây là sprite 2D billboard
+  // (dstreefire3d.ts) khớp cây billboard; cờ tắt thì cone + cột khói
+  // 3D cũ y như trước. Đèn cam + refresh giữ nguyên cả hai nhánh.
+  if (DSTREE_ENABLED) {
+    const group = createDstreeTreeFireGroup(f);
+    treeFireGroup.add(group);
+    const flame = group.children.find((c) => (c as THREE.Mesh).userData?.dsFlame) as THREE.Mesh;
+    const smoke = group.children.find((c) => (c as THREE.Mesh).userData?.dsSmoke) as THREE.Mesh;
+    const light = group.children.find((c) => (c as THREE.PointLight).isPointLight) as THREE.PointLight;
+    treeFireVisuals.push({ fire: f, group, flame, smoke, light });
+    return;
+  }
   const group = new THREE.Group();
   const flame = new THREE.Mesh(treeFireFlameGeo, treeFireFlameMat);
   flame.position.y = 2.2;
@@ -15239,6 +15253,17 @@ const debugHost: DebugHost = {
   runHourlyTick,
   refreshCampfireVisuals,
   refreshStreetLabel,
+  /** Đợt 31 treefire (debug): đốt cây gần người chơi nhất (false khi
+   *  không có cây / cây đã cháy) — nút debug 🔥 để kiểm mắt lửa 2D. */
+  igniteNearestTree: () => {
+    if (gamePhase !== 'playing' || !currentMap) return false;
+    const near = nearestTree(cityResult?.trees ?? [], player.x, player.z);
+    if (!near) return false;
+    const f = tryIgniteTree(treeFires, state.zoneSlug, near.x, near.z, state.day, nowAbsMin());
+    if (!f) return false;
+    refreshTreeFireVisuals();
+    return true;
+  },
   nearbyBuildingIds,
   isPlayerBlocked,
   addItem,
@@ -15290,6 +15315,16 @@ const autotestHost: AutotestHost = {
   },
   houseFireStage: (bIdx) => findHouseFire(houseFires, state.zoneSlug, bIdx)?.stage ?? 'none',
   houseFireIntensity: (bIdx) => findHouseFire(houseFires, state.zoneSlug, bIdx)?.intensity ?? 0,
+  /** Đợt 31 treefire (lightningfire3d, test hook): bén lửa cho cây
+   *  tại (x, z) ở quận hiện tại (false khi cây đã cháy), đọc số cây
+   *  đang cháy (autotest `treefire` kiểm end-to-end). */
+  igniteTreeFire: (x: number, z: number) => {
+    const f = tryIgniteTree(treeFires, state.zoneSlug, x, z, state.day, nowAbsMin());
+    if (!f) return false;
+    refreshTreeFireVisuals();
+    return true;
+  },
+  treeFireCount: () => treeFires.filter((f) => f.zone === state.zoneSlug).length,
   /** Đợt 15 — băng đạn (reload3d, test hook): đặt đạn trong băng +
    *  trạng thái kẹt cho súng (false khi súng không có băng đạn /
    *  không trong túi), đọc trạng thái băng (autotest `reload`,

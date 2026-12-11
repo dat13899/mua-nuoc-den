@@ -74,6 +74,9 @@ export interface DebugHost {
   runHourlyTick(prevAbsMin: number, curHr: number): void;
   refreshCampfireVisuals(): void;
   refreshStreetLabel(): void;
+  /** Đợt 31 treefire: đốt cây gần người chơi nhất (false khi không có
+   *  cây / cây đã cháy) — nút debug 🔥 để kiểm mắt lửa 2D. */
+  igniteNearestTree(): boolean;
   nearbyBuildingIds(x: number, z: number, r?: number): number[];
   isPlayerBlocked(map: GameMap, x: number, z: number): boolean;
   addItem(id: string, qty?: number): boolean;
@@ -243,6 +246,14 @@ export class Debug3D {
     this.h.worldSim.tickFarmDays();
   }
 
+  /** Debug: đốt cây gần người chơi nhất (đợt 31 treefire — kiểm mắt
+   *  lửa 2D; cây cháy 3 giờ game rồi tắt như sét đánh). */
+  debugIgniteNearestTree(): void {
+    if (this.h.gamePhase !== 'playing' || !this.h.currentMap) { this.h.showToast('⚠️ Debug: bắt đầu chơi rồi mới đốt cây!'); return; }
+    if (this.h.igniteNearestTree()) this.h.showToast('🔥 Debug: đã đốt cây gần nhất — cháy 3 giờ game rồi tắt');
+    else this.h.showToast('⚠️ Debug: không đốt được cây gần nhất (không có cây / cây đã cháy)');
+  }
+
   /** Debug: spawn one walker ~5 m from the player, on walkable ground.
    *  Uses the same object shape as the zone spawn loop; the per-frame
    *  InstancedMesh update picks it up, so map dots see it too. */
@@ -375,6 +386,7 @@ export class Debug3D {
         <div class="dbg-row">
           <button type="button" class="dbg-btn" id="debug-spawn-zombie">Spawn zombie gần</button>
           <button type="button" class="dbg-btn" id="debug-clear-zombies">Xóa hết zombie</button>
+          <button type="button" class="dbg-btn" id="debug-burn-tree">🔥 Đốt cây gần nhất</button>
         </div>
         <div class="dbg-sec">🎒 Cho đồ</div>
         <div class="dbg-row">
@@ -463,6 +475,7 @@ export class Debug3D {
     panel.querySelector('#debug-enter-house')!.addEventListener('click', () => this.debugEnterNearestHouse());
     panel.querySelector('#debug-spawn-zombie')!.addEventListener('click', () => this.debugSpawnZombieNear());
     panel.querySelector('#debug-clear-zombies')!.addEventListener('click', () => this.debugClearZombies());
+    panel.querySelector('#debug-burn-tree')!.addEventListener('click', () => this.debugIgniteNearestTree());
     const speedBtns: [number, string][] = [[1, '#debug-speed-1'], [10, '#debug-speed-10'], [60, '#debug-speed-60']];
     for (const [spd, sel] of speedBtns) {
       const b = panel.querySelector(sel) as HTMLButtonElement;
