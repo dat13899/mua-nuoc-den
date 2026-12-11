@@ -67,6 +67,11 @@ check('index.html và 3d.html byte-identical', indexHtml === html3d, 'diverge');
 // Chỉ màn hẹp ngắn mới dời: portrait (390×844) legend phải không đè
 // #hud-tr (khe 15px) nên giữ nguyên; màn rộng >900px giữ phải (cột
 // trái còn tut/escape panel).
+// Đợt 29 legendwide — màn ngang touch 901–1020px × ≤500px cũng dời
+// sang trái: cột trái ở 932×430 touch đã trống nhờ gate đợt 28
+// (tut/escape đều ẩn khi touch + vh≤500 + vw≤1020) nên lý do giữ
+// phải ở >900px không còn đúng ở khoảng này. CSS thuần
+// (pointer: coarse) nên desktop không dính: 1396×450 giữ nguyên.
 // Thân dùng dvh (fallback vh) ở cả 2 rule để mobile URL bar
 // co/giãn không làm panel nhảy chiều cao.
 check('legend: đặt góc phải dưới HUD top-right, thân cuộn, mép trên ~407px (không đè #hud-tr)',
@@ -78,6 +83,8 @@ check('legend: z-index 21 cho legend + zoom (trên HUD 20, dưới prompt [E] 25
   && sliceBetween(indexHtml, '#map-zoom {', '#map-zoom button').includes('z-index: 21'), '');
 check('legend: màn hẹp ngắn (≤900px × ≤500px) dời sang trái (left: 12px, right: auto) — cột trái trống ở map mode (cụm cảm ứng ẩn + tut/escape ẩn)',
   indexHtml.includes('@media (max-width: 900px) and (max-height: 500px)') && indexHtml.includes('#map-legend { left: 12px; right: auto; }'), '');
+check('legend: màn ngang touch 901–1020px × ≤500px cũng dời sang trái (left: 12px, right: auto) — cột trái trống nhờ gate đợt 28, CSS thuần pointer: coarse nên desktop 1396×450 không dính',
+  indexHtml.includes('@media (max-width: 1020px) and (max-height: 500px) and (pointer: coarse)'), '');
 check('legend: thân dùng dvh (fallback vh) ở cả 2 rule — mobile URL bar co/giãn không làm panel nhảy chiều cao',
   indexHtml.includes('max-height: max(90px, calc(100dvh - 550px))') && indexHtml.includes('max-height: max(90px, calc(100dvh - 590px))'), '');
 check('map mode: ẩn cụm cảm ứng khi legend hiện (syncTouchClusterForMap theo mapOverlayShown, hiện lại theo thiết bị khi đóng map)',
@@ -142,6 +149,8 @@ check('autotest: maplegend kiểm hình học màn lùn (head trong viewport, ma
 check('autotest: maplegend kiểm màn hẹp (≤900×500) legend không đè #hud-tr + cụm cảm ứng ẩn + legend sang trái',
   autoSrc.includes('legend màn hẹp đè #hud-tr') && autoSrc.includes('map mode mà cụm cảm ứng vẫn hiện')
   && autoSrc.includes('legend màn hẹp vẫn ở cột phải'), '');
+check('autotest: maplegend mở rộng scope sang màn ngang touch 901–1020 (≤500px) — assert legend sang trái + không đè #hud-tr chạy cả ở 932×430',
+  sliceBetween(autoSrc, 'async autotestMaplegend()', 'async autotestPoimap()').includes('innerWidth <= 1020'), '');
 check('wiring: check_autotest3d liệt kê maplegend (maplegend là test thứ 43)',
   checkAutotest.includes("'maplegend'"), '');check('wiring: check_all đăng ký check_maplegend3d sau check_mapcenter3d',  checkAll.indexOf('check_maplegend3d.mjs') > checkAll.indexOf('check_mapcenter3d.mjs')  && checkAll.includes("'check_maplegend3d.mjs'"), '');
 
