@@ -24,6 +24,7 @@
 // setRainFactor, tán cây không emissive).
 // Run: node scripts/check_nightrain3d.mjs
 import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
+import { getCachedPlan, getPlansForBuild } from './check-plan-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -119,7 +120,7 @@ const nearest = (pts, x, z) => {
 };
 for (const zone of ZONES) {
   const map = loadZone(zone);
-  const street = planStreetDetails(map);
+  const street = getCachedPlan('street', zone);
   const lamps = street.props.filter((p) => p.kind === 'lamp');
   const puddles = planPuddles(map);
   check(`${zone}: đủ 1200 cột đèn`, lamps.length === 1200, String(lamps.length));
@@ -135,7 +136,7 @@ for (const zone of ZONES) {
   check(`${zone}: vũng phủ đường p50 < 230m`, pct(dp, 0.5) < 230, `${pct(dp, 0.5).toFixed(0)}m`);
   check(`${zone}: vũng phủ đường p90 < 750m`, pct(dp, 0.9) < 750, `${pct(dp, 0.9).toFixed(0)}m`);
   // Tỉ lệ cửa sáng tầng trệt cao hơn tầng trên (bias đợt 21).
-  const plan = planCityDetails(map);
+  const plan = getCachedPlan('city', zone);
   const gWin = plan.windows.filter((w) => w.floor === 0);
   const uWin = plan.windows.filter((w) => w.floor > 0);
   const gLit = plan.litWindows.filter((w) => w.floor === 0).length;
@@ -149,7 +150,7 @@ for (const zone of ZONES) {
 // Điểm chụp ảnh chẩn đoán 04/05 (spawn Hoàng Cầu): cũ đèn 449m/vũng 542m.
 {
   const map = loadZone('hoang-cau');
-  const street = planStreetDetails(map);
+  const street = getCachedPlan('street', 'hoang-cau');
   const lamps = street.props.filter((p) => p.kind === 'lamp');
   const puddles = planPuddles(map);
   const dl = nearest(lamps.map((p) => ({ x: p.x + p.ux * 1.3, z: p.z + p.uz * 1.3 })), -46, -23);
@@ -161,7 +162,7 @@ for (const zone of ZONES) {
 // ---------- 2. Build: setRainFactor tối màu đường thật ----------------------
 {
   const map = loadZone('hoang-cau');
-  const res = buildCity3D(map);
+  const res = buildCity3D(map, undefined, getPlansForBuild('hoang-cau'));
   let roadMat = null;
   let groundMat = null;
   res.group.traverse((o) => {
@@ -189,8 +190,8 @@ for (const zone of ZONES) {
   // MeshBasicMaterial transparent, tìm theo chất liệu sẽ nhầm sang
   // mesh chữ (HC: 10038 đỉnh thay vì 178848) — cùng bẫy shopsigns
   // đã sửa ở 5 chỗ khác (check_3d_city_assert...).
-  const plan = planCityDetails(map);
-  const street = planStreetDetails(map);
+  const plan = getCachedPlan('city', 'hoang-cau');
+  const street = getCachedPlan('street', 'hoang-cau');
   const lamps = street.props.filter((p) => p.kind === 'lamp').length;
   let litMesh = null;
   res.group.traverse((o) => {

@@ -24,6 +24,7 @@
 // Fail-on-old: FAILS on master d346f6e9 (no CITY_BAND_* consts, no
 // bands in shopFront, LAMP_GLOW_VERTS = 42, no shopKindForCat).
 import { buildSyncCached } from './check-bundle-cache.mjs';
+import { getPlansForBuild } from './check-plan-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -103,8 +104,9 @@ const SPOTS = [
 const foundSpots = new Set();
 for (const zone of Object.keys(BOUNDS)) {
   const map = loadZone(zone);
-  const details = planCityDetails(map);
-  const res = buildCity3D(map);
+  const plans = getPlansForBuild(zone);
+  const details = plans.city;
+  const res = buildCity3D(map, undefined, plans);
   const bound = BOUNDS[zone];
   // 4a) 1 dải / biển, gộp vào mesh nhà.
   assert(res.shopFront.bands === res.shopFront.signs,

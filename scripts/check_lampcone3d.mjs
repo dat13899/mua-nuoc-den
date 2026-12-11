@@ -30,6 +30,7 @@
 // 1,0, quạt vũng r=3,2m = đáy nón).
 // Run: node scripts/check_lampcone3d.mjs
 import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
+import { getPlansForBuild } from './check-plan-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -88,7 +89,7 @@ check('litMat không ghi depth (ánh sáng cộng, không che vật sau)',
 // ---------- 1. Build: đo thật trên geometry Hoàng Cầu -----------------------
 {
   const map = loadZone('hoang-cau');
-  const res = buildCity3D(map);
+  const res = buildCity3D(map, undefined, getPlansForBuild('hoang-cau'));
   let litMesh = null;
   res.group.traverse((o) => {
     if (o.isMesh && o.name === 'lit-windows') litMesh = o;
