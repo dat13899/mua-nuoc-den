@@ -5,15 +5,18 @@
 //   cương mờ giữa vũng (đáy nón 4 cạnh vs đĩa 8 cạnh) dù đã dim
 //   tới ~0,02–0,04 màu; biển theo hash nên bệnh viện treo được
 //   "BIA HƠI".
-// - Sau: dải tầng trệt (1 quad = 2 tris / biển, màu tường × 0,58,
-//   cao 0–2,9m, gộp vào mesh nhà, +0 draw call); nón sáng bỏ hẳn
+// - Sau: dải tầng trệt (1 quad = 2 tris / nhà, màu tường × 0,58,
+//   cao 0–2,9m, gộp vào mesh nhà, +0 draw call); đợt 26 bandall
+//   mở rộng dải cho MỌI nhà (trước chỉ nhà có biển) — xem
+//   check_bandall3d.mjs. Nón sáng bỏ hẳn
 //   (chỉ còn đĩa vũng phẳng + quầng đầu đèn) → −4.800 tris/quận
 //   (1.200 đèn × 4 tris); biển theo loại nhà (hospital → THUỐC
 //   TÂY, school → TẠP HÓA, còn lại giữ hash). Đợt 25 signtypes
 //   bỏ biển trên trường/chùa/cơ quan (shopKindForCat trả -1,
 //   gate ở planCityDetails) — xem check_signtypes3d.mjs.
-// - Ngân sách tris liên thông (dải 2 tris/biển − nón 4 tris/đèn):
-//   BM 397.382/400k — cả 4 quận đều vừa trần, KHÔNG nâng trần.
+// - Ngân sách tris liên thông (dải 2 tris/nhà − nón 4 tris/đèn):
+//   đợt 26 bandall: HC 411.499/450k, PC 914.925/1M, GH 523.708/550k,
+//   BM 396.622/400k — cả 4 quận đều vừa trần, KHÔNG nâng trần.
 // - Số test 129 (đánh lại từ 126 dự kiến; gộp cuối đợt 24
 //   lệch — pin đuôi dùng membership, xem check_autotest3d.mjs).
 // Pure-logic self-check (node, no browser): bundles
@@ -106,9 +109,9 @@ for (const zone of Object.keys(BOUNDS)) {
   const details = planCityDetails(map);
   const res = buildCity3D(map);
   const bound = BOUNDS[zone];
-  // 4a) 1 dải / biển, gộp vào mesh nhà.
-  assert(res.shopFront.bands === res.shopFront.signs,
-    `${zone}: bands (${res.shopFront.bands}) must equal signs (${res.shopFront.signs})`);
+  // 4a) Đợt 26 bandall: 1 dải / nhà (1 / cửa), gộp vào mesh nhà.
+  assert(res.shopFront.bands === details.doors.length,
+    `${zone}: bands (${res.shopFront.bands}) must equal houses/doors (${details.doors.length})`);
   assert(res.shopFront.bands > 0, `${zone}: must have at least 1 band (got ${res.shopFront.bands})`);
   // 4b) Ngân sách tris + draw call (trần đã kín, không nâng).
   assert(res.stats.triangles < bound.tris,

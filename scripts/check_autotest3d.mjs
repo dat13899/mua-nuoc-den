@@ -57,7 +57,7 @@ const EXPECTED_AUTOTESTS = [
   'charpanel', 'safezone', 'toastfix', 'warmhanoi', 'shopsigns', 'herostand', 'nightrain',
   'tutcombat', 'trunkloot', 'wildcull', 'lampcone', 'farmyield', 'interiorloot', 'hudbotfix',
   'botbtns', 'propband', 'smallfixes', 'streetpolish', 'trashloot', 'signtypes', 'narrowhud',
-  'nightzombie',
+  'nightzombie', 'bandall',
 ];
 assert(AUTOTEST_NAMES.length === EXPECTED_AUTOTESTS.length, `AUTOTEST_NAMES must list ${EXPECTED_AUTOTESTS.length} tests (got ${AUTOTEST_NAMES.length})`);
 for (const n of EXPECTED_AUTOTESTS) {
