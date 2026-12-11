@@ -1125,8 +1125,12 @@ export class Autotest3D {
     // đồ 2D xuất hiện, boot không cờ thì assert game mặc định không đổi
     // (không có mesh DS nào trong scene). Chạy 2 lần: 1 lần
     // ?dstree=1&dshouse=1, 1 lần không cờ.
-    const countDs = (): { billboards: number; wall: number; decals: number; furn: number } => {
+    // Đợt 31 việc 3: đếm decal theo từng loại (win/door/railing/sign)
+    // để khóa việc lan can + biển đã xác nhận bằng mắt — một loại bị
+    // rớt khỏi decalSpots là test đỏ ngay thay vì chỉ đếm tổng.
+    const countDs = (): { billboards: number; wall: number; decals: number; furn: number; kinds: { win: number; door: number; railing: number; sign: number } } => {
       let billboards = 0, wall = 0, decals = 0, furn = 0;
+      const kinds = { win: 0, door: 0, railing: 0, sign: 0 };
       this.h.scene.traverse((o) => {
         if (o.name === 'dstree-billboards') {
           o.traverse((c) => {
@@ -1141,12 +1145,17 @@ export class Autotest3D {
           if (src.includes('dswall-tile')) wall++;
           else if (src.includes('dswall-')) {
             const im = mesh as unknown as { isInstancedMesh?: boolean; count?: number };
-            decals += im.isInstancedMesh ? (im.count ?? 0) : 1;
+            const n = im.isInstancedMesh ? (im.count ?? 0) : 1;
+            decals += n;
+            if (src.includes('dswall-win.png')) kinds.win += n;
+            else if (src.includes('dswall-door.png')) kinds.door += n;
+            else if (src.includes('dswall-railing.png')) kinds.railing += n;
+            else if (src.includes('dswall-sign.png')) kinds.sign += n;
           }
         }
         if ((mesh as unknown as { userData?: { dsSprite?: boolean } }).userData?.dsSprite) furn++;
       });
-      return { billboards, wall, decals, furn };
+      return { billboards, wall, decals, furn, kinds };
     };
     if (!DSTREE_ENABLED && !DSHOUSE_ENABLED) {
       // Nhánh mặc định: cờ tắt, scene không được có mesh DS nào.
@@ -1166,6 +1175,15 @@ export class Autotest3D {
     }
     if (DSHOUSE_ENABLED && c.decals === 0) {
       return atFail('bật ?dshouse=1 mà không thấy decal tường nào (cửa sổ/cửa/lan can/biển vắng)');
+    }
+    if (DSHOUSE_ENABLED) {
+      // Đợt 31 việc 3: từng loại decal phải có mặt — lan can + biển đã
+      // xác nhận bằng mắt ở nhà bIdx 61 Hoàng Cầu (mặt tiền cửa/biển/
+      // lan can cùng tường, biển y 3.05, lan can y 4.23).
+      if (c.kinds.win === 0) return atFail('bật ?dshouse=1 mà không thấy decal cửa sổ nào (dswall-win vắng)');
+      if (c.kinds.door === 0) return atFail('bật ?dshouse=1 mà không thấy decal cửa nào (dswall-door vắng)');
+      if (c.kinds.railing === 0) return atFail('bật ?dshouse=1 mà không thấy decal lan can nào (dswall-railing vắng)');
+      if (c.kinds.sign === 0) return atFail('bật ?dshouse=1 mà không thấy decal biển nào (dswall-sign vắng)');
     }
     if (DSHOUSE_ENABLED) {
       // Sprite nội thất: vào nhà có đồ đã có sprite (tv/table/stove/
@@ -1189,7 +1207,7 @@ export class Autotest3D {
         if ((o as unknown as { userData?: { dsSprite?: boolean } }).userData?.dsSprite) sprites++;
       });
       if (sprites === 0) return atFail('bật ?dshouse=1 mà vào nhà không thấy sprite nội thất nào (userData.dsSprite vắng)');
-      return atOk(`?dstree=1&?dshouse=1: ${c.billboards} billboard cây + tường 2D + ${c.decals} decal + ${sprites} sprite nội thất trong nhà`);
+      return atOk(`?dstree=1&?dshouse=1: ${c.billboards} billboard cây + tường 2D + ${c.decals} decal (cửa sổ ${c.kinds.win} / cửa ${c.kinds.door} / lan can ${c.kinds.railing} / biển ${c.kinds.sign}) + ${sprites} sprite nội thất trong nhà`);
     }
     return atOk(`?dstree=1: ${c.billboards} billboard cây trong scene`);
   }
