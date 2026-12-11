@@ -41,7 +41,7 @@ import { DSTREE_FIRE_FILE, DSTREE_FIRE_FLAME_H } from './dstreefire3d';
 import { DSHOUSE_ENABLED, DS_FURN_SPRITE_KINDS } from './dshouse3d';
 import { PARKED_CAR_OFFSET } from './streetprops3d';
 import { SHOP_TYPES, SHOP_SIGNLESS_CATS, planShopFrontProps, shopKindForCat } from './shopsigns3d';
-import { planStreetSigns } from './streetsigns3d';
+import { planStreetSigns, signCellKey } from './streetsigns3d';
 import { MOON_DIR, NPC_PATROL_RADIUS, TRAFFIC_LAMP_DIM, TRAFFIC_LAMP_LIT, trafficLightPhase } from './streetlife3d';
 import type { Campfire3D } from './cooking3d';
 import type { InvStack } from './inventory3d';
@@ -11995,12 +11995,13 @@ export class Autotest3D {
     return atOk(`thú silhouette hiện ra: thỏ/hươu/nai con/xác thú geometry merged (288/324/288/216 vertex), matrix đứng đúng vị trí, gặm cỏ pitch 0,45 + ngủ roll π/2 đúng tư thế, frustumCulled=false cả 4 mesh`);
   }
 
-  /** Đợt 29 signbatch (việc 1/4): batch plate biển tên đường theo tên.
+  /** Đợt 29 signbatch (việc 1/4) + đợt 32 signsplit: batch plate biển
+   *  tên đường theo tên, rồi chia mỗi batch theo ô không gian 250m.
    *  Test: 4 quận — mỗi quận teleport spawn, đo live draw calls
    *  (renderer.info.render.calls) ở 2 pose (spawn dist 40 + overview
    *  dist 300), đếm renderable thật trong group biển: cột 1
-   *  InstancedMesh + plate 1 InstancedMesh/tên + shop-sign-text;
-   *  tổng instance plate == signs*4; tên biển vẫn đủ. Đo TRƯỚC rồi
+   *  InstancedMesh + plate 1 InstancedMesh/(tên, ô 250m) +
+   *  shop-sign-text; tổng instance plate == signs*4; tên biển vẫn đủ. Đo TRƯỚC rồi
    *  mới assert (trên master cũ fail vẫn đọc được số đo cả 4 quận
    *  trong message). Camera ra trước cột biển đầu tiên ở HC TRƯỚC
    *  khi assert — giữ khung để driver chụp ảnh kiểm mắt
@@ -12056,7 +12057,7 @@ export class Autotest3D {
     }
     // 1) Đo cả 4 quận trước (live calls + đếm renderable group biển).
     interface ZoneStat {
-      label: string; signs: number; names: number;
+      label: string; signs: number; names: number; plateMeshesExpected: number;
       liveSpawn: number; liveOver: number;
       renderables: number; poles: number; plateMeshes: number;
       plateInstances: number; otherMesh: number;
@@ -12072,7 +12073,18 @@ export class Autotest3D {
       this.h.debug.debugClearZombies();
       const signs = planStreetSigns(map);
       const distinct = new Set<string>();
-      for (const s of signs) for (const p of s.plates) distinct.add(p.name);
+      // Đợt 32 signsplit: plate chia theo (tên, ô 250m) — số mesh
+      // kỳ vọng = số cặp (tên, ô) khác nhau trong plan.
+      const cells = new Set<string>();
+      for (const s of signs) {
+        for (const p of s.plates) {
+          distinct.add(p.name);
+          const nx = Math.sin(p.yaw), nz = Math.cos(p.yaw);
+          for (const side of [1, -1]) {
+            cells.add(`${p.name}\n${signCellKey(s.x + nx * 0.012 * side, s.z + nz * 0.012 * side)}`);
+          }
+        }
+      }
       this.h.applySkyLighting(this.h.debug.debugModeForHour(12));
       // Pose spawn: dist 40 — góc chơi thường.
       this.h.cam.dist = 40; this.h.cam.phi = 1.0; this.h.cam.theta = 0.7;
@@ -12094,6 +12106,7 @@ export class Autotest3D {
       }
       stats.push({
         label: z.label, signs: signs.length, names: distinct.size,
+        plateMeshesExpected: cells.size,
         liveSpawn, liveOver,
         renderables: group.children.length, poles, plateMeshes,
         plateInstances, otherMesh,
@@ -12107,10 +12120,10 @@ export class Autotest3D {
     this.autotestResultEl().textContent += `${summary}\n`;
     for (const s of stats) {
       if (s.poles !== 1) return fail(`${s.label}: ${s.poles} cột InstancedMesh (mong đợi 1)\n${summary}`);
-      if (s.plateMeshes !== s.names) return fail(`${s.label}: ${s.plateMeshes} plate InstancedMesh (mong đợi ${s.names} tên — plate chưa batch theo tên)\n${summary}`);
+      if (s.plateMeshes !== s.plateMeshesExpected) return fail(`${s.label}: ${s.plateMeshes} plate InstancedMesh (mong đợi ${s.plateMeshesExpected} cặp (tên, ô 250m) — plate chưa chia theo ô)\n${summary}`);
       if (s.plateInstances !== s.signs * 4) return fail(`${s.label}: ${s.plateInstances} instance plate (mong đợi ${s.signs * 4} = 2 biển x 2 mặt x ${s.signs} cột)\n${summary}`);
       if (s.otherMesh !== 1) return fail(`${s.label}: ${s.otherMesh} mesh khác trong group biển (mong đợi 1 shop-sign-text)\n${summary}`);
-      if (s.renderables !== 1 + s.names + 1) return fail(`${s.label}: group ${s.renderables} renderable (mong đợi ${1 + s.names + 1} = 1 cột + ${s.names} plate + 1 shop-sign-text)\n${summary}`);
+      if (s.renderables !== 1 + s.plateMeshesExpected + 1) return fail(`${s.label}: group ${s.renderables} renderable (mong đợi ${1 + s.plateMeshesExpected + 1} = 1 cột + ${s.plateMeshesExpected} plate + 1 shop-sign-text)\n${summary}`);
     }
     return atOk(summary.split('\n').join('; '));
   }

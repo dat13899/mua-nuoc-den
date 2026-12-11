@@ -1,18 +1,24 @@
 // check_signbatch3d.mjs — đợt 29 việc 1/4: batch plate biển tên đường
-// theo tên (test 140).
-// - Trước: mỗi biển 2 mặt = 4 Mesh rời/cột (48 cột -> 192 Mesh/quận,
+// theo tên (test 140) + đợt 32 signsplit: chia mỗi batch theo ô 250m.
+// - Trước batch: mỗi biển 2 mặt = 4 Mesh rời/cột (48 cột -> 192 Mesh/quận,
 //   193 renderable kể cả cột) — mỗi Mesh là 1 real draw call khi
 //   vào frustum, drawCallsEst không bắt được (group biển chỉ là 1
 //   child của group thành phố).
-// - Sau: 1 InstancedMesh/tên đường (52-63 tên/quận), mỗi mặt biển =
-//   1 instance (vị trí + yaw + scale y hệt Mesh cũ) — renderable
-//   còn 1 cột + 52-63 plate + 1 shop-sign-text = 53-64/quận,
-//   tiết kiệm ~129-140 real draw call/quận, +0 tris.
+// - Sau batch theo tên: 1 InstancedMesh/tên đường (52-63 tên/quận),
+//   renderable còn 1 cột + 52-63 plate + 1 shop-sign-text = 53-64/quận
+//   — nhưng boundingSphere mỗi mesh phủ cả quận nên không bao giờ bị
+//   frustum-cull, live call ở góc chơi thường gần như không giảm.
+// - Sau signsplit: 1 InstancedMesh/(tên, ô 250m) (111-163/quận),
+//   renderable worst-case 1 + 111-163 + 1 = 113-165/quận (vẫn dưới
+//   193 trước batch), mỗi mesh chỉ phủ 1 ô nên ngoài frustum được
+//   cull; instance/texture không đổi.
 // Runtime check (node, no browser): bundle streetsigns3d qua esbuild,
 // verify instance matrix của từng mặt biển khớp plan (tọa độ/yaw/
-// scale), đếm renderable + instance, tính tiết kiệm thật trên map.
-// Fail-on-old (tĩnh, không cần Playwright): FAILS on master 23ee5cfd
-// (plate là Mesh rời, không có InstancedMesh theo tên).
+// scale), đếm renderable + instance, tính tiết kiệm thật trên map,
+// verify mọi instance trong 1 mesh cùng 1 ô + boundingSphere mesh
+// gọn trong ô (bán kính < 200m — nửa đường chéo ô 250m ≈ 177m).
+// Fail-on-old (tĩnh, không cần Playwright): FAILS on master d08c33e3
+// (plate là 1 InstancedMesh/tên, chưa chia theo ô).
 // Run: node scripts/check_signbatch3d.mjs
 import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
@@ -44,7 +50,7 @@ try {
   process.exit(1);
 }
 const m = await import(pathToFileURL(out).href);
-const { planStreetSigns, buildStreetSigns } = m;
+const { planStreetSigns, buildStreetSigns, signCellKey } = m;
 if (typeof planStreetSigns !== 'function' || typeof buildStreetSigns !== 'function') {
   console.log('FAIL: planStreetSigns/buildStreetSigns missing from streetsigns3d.ts');
   process.exit(1);
@@ -56,54 +62,79 @@ for (const zone of ZONES) {
   const signs = planStreetSigns(map);
   const distinct = new Set();
   for (const s of signs) for (const p of s.plates) distinct.add(p.name);
+  // Mặt biển kỳ vọng, gom theo (tên, ô 250m) — khóa mesh sau chia.
+  const expected = new Map();
+  for (const s of signs) {
+    for (const p of s.plates) {
+      const nx = Math.sin(p.yaw), nz = Math.cos(p.yaw);
+      for (const side of [1, -1]) {
+        const fx = s.x + nx * 0.012 * side, fz = s.z + nz * 0.012 * side;
+        const key = `${p.name}\n${signCellKey(fx, fz)}`;
+        const list = expected.get(key) ?? [];
+        list.push({
+          x: fx, y: p.y, z: fz,
+          yaw: side === 1 ? p.yaw : p.yaw + Math.PI, w: p.w, h: p.h,
+        });
+        expected.set(key, list);
+      }
+    }
+  }
+  const meshCount = expected.size;
 
   const built = buildStreetSigns(map);
   check(`${zone}: group biển tên 'street-signs'`, built.group.name === 'street-signs', built.group.name);
+  check(`${zone}: plateMeshCount == số cặp (tên, ô 250m)`,
+    built.plateMeshCount === meshCount, `${built.plateMeshCount} vs ${meshCount}`);
   // Build trực tiếp (không qua cityMesh) nên group chỉ có cột + plate,
   // chưa có mesh 'shop-sign-text' (cityMesh mới add sau).
   check(`${zone}: group có 1 cột + N plate InstancedMesh (không Mesh rời)`,
-    built.group.children.length === 1 + distinct.size
+    built.group.children.length === 1 + meshCount
     && built.group.children.every((c) => c.isInstancedMesh),
-    `${built.group.children.length} children, ${distinct.size} tên`);
+    `${built.group.children.length} children, ${meshCount} mesh (tên, ô)`);
   const poleMesh = built.group.children[0];
   check(`${zone}: cột là 1 InstancedMesh count == số cột`,
     poleMesh && poleMesh.isInstancedMesh && poleMesh.count === signs.length,
     poleMesh ? `count=${poleMesh.count}` : 'không có children[0]');
   const plateMeshes = built.group.children.slice(1);
-  check(`${zone}: ${distinct.size} plate InstancedMesh (1/tên)`,
-    plateMeshes.length === distinct.size, `${plateMeshes.length}`);
+  check(`${zone}: ${meshCount} plate InstancedMesh (1/(tên, ô 250m))`,
+    plateMeshes.length === meshCount, `${plateMeshes.length}`);
   let plateInstances = 0;
   for (const pm of plateMeshes) plateInstances += pm.count;
   check(`${zone}: tổng instance plate == signs*4 (${signs.length * 4})`,
     plateInstances === signs.length * 4, `${plateInstances}`);
   check(`${zone}: plateCount (instance) == signs*4`,
     built.plateCount === signs.length * 4, `${built.plateCount}`);
-  // Mỗi plate InstancedMesh dùng 1 material riêng (theo tên) + chung 1 geometry.
-  check(`${zone}: mỗi tên 1 material riêng (không dùng chung material)`,
+  // Mỗi tên 1 material riêng (dùng chung cho mọi mesh cùng tên trong
+  // các ô khác nhau); mỗi mesh dùng đúng material của tên mình.
+  check(`${zone}: mỗi tên 1 material riêng (mesh cùng tên share material)`,
     new Set(plateMeshes.map((pm) => pm.material)).size === distinct.size,
-    `${new Set(plateMeshes.map((pm) => pm.material)).size} material`);
+    `${new Set(plateMeshes.map((pm) => pm.material)).size} material, ${distinct.size} tên`);
   check(`${zone}: mọi plate InstancedMesh chung 1 PlaneGeometry`,
     new Set(plateMeshes.map((pm) => pm.geometry)).size === 1,
     `${new Set(plateMeshes.map((pm) => pm.geometry)).size} geometry`);
-  // Tiết kiệm thật: renderable trước 1 + 4*signs, sau 1 + distinct.
-  const saved = signs.length * 4 - distinct.size;
+  // Tiết kiệm thật vs trước batch: renderable trước 1 + 4*signs, sau
+  // 1 + số mesh (tên, ô) — vẫn ≥ 120/quận dù mesh tăng so với batch tên.
+  const saved = signs.length * 4 - meshCount;
   check(`${zone}: tiết kiệm ${saved} renderable/quận (>= 120)`, saved >= 120, `${saved}`);
+  // Mọi instance trong 1 mesh cùng 1 ô 250m (điều kiện để culling
+  // theo ô có tác dụng) + boundingSphere mesh gọn trong ô.
+  let cellBad = '';
+  let sphereBad = '';
+  for (const pm of plateMeshes) {
+    const arr = pm.instanceMatrix.array;
+    const cells = new Set();
+    for (let i = 0; i < pm.count; i++) {
+      cells.add(signCellKey(arr[i * 16 + 12], arr[i * 16 + 14]));
+    }
+    if (cells.size !== 1) { cellBad = `mesh count=${pm.count} trải ${cells.size} ô`; break; }
+    if (typeof pm.computeBoundingSphere === 'function') pm.computeBoundingSphere();
+    const r = pm.boundingSphere ? pm.boundingSphere.radius : NaN;
+    if (!(r < 200)) { sphereBad = `mesh count=${pm.count} boundingSphere r=${r}`; break; }
+  }
+  check(`${zone}: mọi instance trong 1 plate mesh cùng 1 ô 250m`, cellBad === '', cellBad);
+  check(`${zone}: boundingSphere mỗi plate mesh < 200m (gọn trong 1 ô)`, sphereBad === '', sphereBad);
   // Instance matrix từng mặt biển khớp plan (tọa độ/yaw/scale y hệt
   // Mesh cũ: offset ±0,012 theo pháp tuyến, yaw hoặc yaw+π, scale w/h).
-  const expected = new Map();
-  for (const s of signs) {
-    for (const p of s.plates) {
-      const nx = Math.sin(p.yaw), nz = Math.cos(p.yaw);
-      for (const side of [1, -1]) {
-        const list = expected.get(p.name) ?? [];
-        list.push({
-          x: s.x + nx * 0.012 * side, y: p.y, z: s.z + nz * 0.012 * side,
-          yaw: side === 1 ? p.yaw : p.yaw + Math.PI, w: p.w, h: p.h,
-        });
-        expected.set(p.name, list);
-      }
-    }
-  }
   let matrixBad = '';
   for (const pm of plateMeshes) {
     const arr = pm.instanceMatrix.array;
@@ -116,9 +147,10 @@ for (const zone of ZONES) {
         w: Math.hypot(e[0], e[2]), h: e[5],
       });
     }
-    // Tìm tên của mesh này: khớp tập instance với tập expected của 1 tên.
-    let matchedName = '';
-    for (const [name, list] of expected) {
+    // Tìm (tên, ô) của mesh này: khớp tập instance với tập expected
+    // của đúng 1 bucket (cùng số lượng + cùng tọa độ/yaw/scale).
+    let matchedKey = '';
+    for (const [key, list] of expected) {
       if (list.length !== got.length) continue;
       const used = new Array(list.length).fill(false);
       let okAll = true;
@@ -137,13 +169,13 @@ for (const zone of ZONES) {
         }
         if (!found) { okAll = false; break; }
       }
-      if (okAll) { matchedName = name; break; }
+      if (okAll) { matchedKey = key; break; }
     }
-    if (!matchedName) { matrixBad = `plate InstancedMesh count=${pm.count} không khớp matrix của tên nào`; break; }
+    if (!matchedKey) { matrixBad = `plate InstancedMesh count=${pm.count} không khớp matrix của (tên, ô) nào`; break; }
   }
   check(`${zone}: instance matrix mọi plate khớp plan (vị trí/yaw/scale)`, matrixBad === '', matrixBad);
   built.dispose();
-  console.log(` OK  ${zone}: ${signs.length} cột, ${distinct.size} tên, tiết kiệm ${saved} renderable`);
+  console.log(` OK  ${zone}: ${signs.length} cột, ${distinct.size} tên, ${meshCount} mesh (tên, ô), tiết kiệm ${saved} renderable`);
 }
 
 // --- Wiring: check_all + autotest + README --------------------------------
@@ -163,8 +195,8 @@ check('autotest signbatch: dispatch có signbatch',
   autoSrc.includes('signbatch: () => this.autotestSignbatch()'), 'no dispatch');
 check('autotest signbatch: đo renderer.info.render.calls thật (không tin drawCallsEst)',
   autoSrc.includes('async autotestSignbatch') && autoSrc.includes('renderer.info.render.calls'), 'no live-calls read');
-check('autotest signbatch: đếm plate InstancedMesh theo tên + instance == signs*4',
-  autoSrc.includes('async autotestSignbatch') && autoSrc.includes('plateMeshes !== s.names') && autoSrc.includes('plateInstances !== s.signs * 4'), 'no batch asserts');
+check('autotest signbatch: đếm plate InstancedMesh theo (tên, ô 250m) + instance == signs*4',
+  autoSrc.includes('async autotestSignbatch') && autoSrc.includes('plateMeshes !== s.plateMeshesExpected') && autoSrc.includes('plateInstances !== s.signs * 4'), 'no batch asserts');
 const readme = readFileSync('README.md', 'utf8');
 check('README: có mục batch plate biển tên đường', readme.includes('signbatch') && readme.includes('check_signbatch3d.mjs'), 'README not updated');
 
