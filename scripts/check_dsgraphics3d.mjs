@@ -188,6 +188,14 @@ assert(autotestSrc.includes("dstree-billboards"),
   'autotestDsgraphics must look for the dstree-billboards group in the scene');
 assert(autotestSrc.includes('dsSprite'),
   'autotestDsgraphics must look for furniture sprites (userData.dsSprite) inside a house');
+// Đợt 31 việc 3: khóa từng loại decal bằng mắt ở bIdx 61 — autotest
+// phải đếm riêng lan can + biển (không chỉ đếm tổng decal).
+assert(autotestSrc.includes('kinds.railing'), 'autotestDsgraphics must count railing decals separately (dswall-railing)');
+assert(autotestSrc.includes('kinds.sign'), 'autotestDsgraphics must count sign decals separately (dswall-sign)');
+assert(autotestSrc.includes('kinds.win') && autotestSrc.includes('kinds.door'),
+  'autotestDsgraphics must count window + door decals separately');
+assert(autotestSrc.includes('không thấy decal lan can nào'), 'autotestDsgraphics must fail when no railing decal is in the scene');
+assert(autotestSrc.includes('không thấy decal biển nào'), 'autotestDsgraphics must fail when no sign decal is in the scene');
 assert(expectedSrc.includes("'dsgraphics'"), "EXPECTED_AUTOTESTS must list 'dsgraphics'");
 
 // ---------- 8) Đăng ký check vào check_all ----------
