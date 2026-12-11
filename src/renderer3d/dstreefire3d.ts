@@ -4,6 +4,11 @@
 // cây 2D bật, để cây cháy khớp cây billboard (không còn mesh 3D lạc
 // lõng giữa rừng billboard). Mặc định TẮT — cờ tắt thì game y như cũ.
 //
+// Đợt 35 firegate — cổng flatF theo khoảng cách (copy treemapnear
+// đợt 34 của dstree3d.ts): lửa GẦN ở góc dốc không còn nằm bẹp
+// (giữ billboard đứng), chỉ lửa XA mới phẳng thành blob khi xem
+// map/overview. Xem shader dưới (flatF *= smoothstep(40, 50, ...)).
+//
 // Đợt 33 fireflat — nằm phẳng khi camera dốc (copy cơ chế treemap
 // đợt 32 của dstree3d.ts): sinElev = sin(góc nâng camera),
 // flatF = smoothstep(0.85, 0.95, sinElev) — trục dọc quad xoay dần
@@ -120,7 +125,7 @@ function makeFireBillboardMaterial(map: THREE.Texture, flicker: boolean): THREE.
   const mat = flicker
     ? new THREE.MeshBasicMaterial({ map, alphaTest: 0.5, depthTest: false })
     : new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.85, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
-  mat.customProgramCacheKey = () => (flicker ? 'dstree-fire-flame-v2' : 'dstree-fire-smoke-v2'); // đợt 33: thêm chế độ nằm phẳng khi camera dốc
+  mat.customProgramCacheKey = () => (flicker ? 'dstree-fire-flame-v3' : 'dstree-fire-smoke-v3'); // đợt 35: cổng flatF 40–50m theo khoảng cách (copy treemapnear đợt 34)
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = { value: 0 };
     shader.vertexShader = shader.vertexShader
@@ -164,8 +169,15 @@ function makeFireBillboardMaterial(map: THREE.Texture, flicker: boolean): THREE.
           // nên blob xám 3m làm nền cho blob lửa cam 1,64m ở trên.
           // Sway tắt dần theo (1 - flatF); flicker giữ nguyên nên
           // blob phẳng vẫn nhấp nháy (lửa) theo thời gian.
+// Đợt 35 firegate — cổng flatF theo khoảng cách (copy treemapnear
+// đợt 34 của dstree3d.ts): lửa/khói gần ở góc dốc (dist 20m, phi
+// 0,24) nằm bẹp đọc như lửa đổ trên cỏ, khác hẳn lửa đứng; ở xa
+// (map/overview dist ≥ 100m) blob phẳng đọc đúng như lửa nhìn từ
+// trên. Nên flatF nhân thêm smoothstep(40, 50, |toCamFull|): chỉ
+// phẳng khi lửa đủ xa camera, zoom gần giữ billboard đứng.
           'float sinElev = clamp(toCamFull.y / max(length(toCamFull), 0.001), 0.0, 1.0);',
           'float flatF = smoothstep(0.85, 0.95, sinElev);',
+          'flatF *= smoothstep(40.0, 50.0, length(toCamFull));',
           'vec3 fwdV = hLen > 0.001 ? vec3(toCam.x / hLen, 0.0, toCam.z / hLen) : vec3(0.0, 0.0, 1.0);',
           'vec3 vertV = mix(vec3(0.0, 1.0, 0.0), -fwdV, flatF);',
           'float sway = sin(uTime * 0.9 + ipos.x * 0.35 + ipos.z * 0.27) * 0.05 * (position.y * iscale.y) * (1.0 - flatF);',

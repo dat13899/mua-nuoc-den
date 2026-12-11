@@ -137,7 +137,13 @@ assert(fireSrc.includes('vec3 vertV = mix(vec3(0.0, 1.0, 0.0), -fwdV, flatF)'), 
 assert(fireSrc.includes('mix(iscale.y, iscale.x, flatF)'), 'flat fire/smoke length must shrink from sprite height to sprite width (round top-down blob, no long streak)');
 assert(fireSrc.includes('flatF * (0.15 - ipos.y)'), 'flat fire/smoke must lift to y=0.15 (no z-fight with the ground/blob shadow)');
 assert(fireSrc.includes('(1.0 - flatF)'), 'fire sway must fade out as the quad flattens');
-assert(fireSrc.includes("'dstree-fire-flame-v2'") && fireSrc.includes("'dstree-fire-smoke-v2'"), 'fire program cache keys must be bumped to v2 (shader changed)');
+// ---------- 6b) Đợt 35 firegate — cổng flatF theo khoảng cách ----------
+// Copy treemapnear đợt 34 (dstree3d.ts): lửa/khói gần (dist 20m,
+// phi 0,24) ở góc dốc nằm bẹp đọc như lửa đổ — nên flatF nhân thêm
+// smoothstep(40, 50, |toCamFull|): chỉ phẳng khi lửa đủ xa camera,
+// zoom gần giữ billboard đứng. Cache key bump v3 (shader đổi).
+assert(fireSrc.includes('flatF *= smoothstep(40.0, 50.0, length(toCamFull))'), 'fire/smoke flatF must be distance-gated (smoothstep(40, 50, |toCamFull|)) so near fire stays standing instead of flattening at a steep angle');
+assert(fireSrc.includes("'dstree-fire-flame-v3'") && fireSrc.includes("'dstree-fire-smoke-v3'"), 'fire program cache keys must be bumped to v3 (distance gate added)');
 
 // ---------- 7) Đăng ký check vào check_all ----------
 assert(checkAll.includes('check_treefire3d.mjs'), 'check_all.mjs must register check_treefire3d.mjs');
