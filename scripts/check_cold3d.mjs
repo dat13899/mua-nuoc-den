@@ -91,14 +91,14 @@ check('decay: ngủ gần lửa 16/giờ (gấp đôi)', m.coldExposureDecayPerH
 // --- 4. Mắc cảm lạnh ------------------------------------------------------
 {
   const s = m.freshCold3d();
-  const r = m.tickCold3d(s, 17, mkEnv({ wetness: 80, feelsLikeC: 15 }), neverCough);
+  const r = m.tickCold3d(s, 17, mkEnv({ feelsLikeC: 15 }), neverCough);
   check('catch: 17h ướt+lạnh -> cảm lạnh', s.stage === 'cold' && r.events.includes('caught'), `${s.stage} ${JSON.stringify(r.events)}`);
   check('catch: exposure về 60 lúc vừa mắc', s.exposure === 60, String(s.exposure));
   check('catch: giờ ốm bắt đầu đếm (1h)', s.sickHours === 1, String(s.sickHours));
   check('catch: sốt rút 0,5 máu trong giờ mắc', r.hpDelta === -0.5, String(r.hpDelta));
   check('catch: chưa ho khi rng=1', r.coughed === false, '');
   const s2 = m.freshCold3d();
-  const r2 = m.tickCold3d(s2, 16, mkEnv({ wetness: 80, feelsLikeC: 15 }), neverCough);
+  const r2 = m.tickCold3d(s2, 16, mkEnv({ feelsLikeC: 15 }), neverCough);
   check('catch: 16h chưa đủ (96 < 100)', s2.stage === 'none' && s2.exposure === 96 && !r2.events.includes('caught'), `${s2.stage} ${s2.exposure}`);
 }
 
@@ -130,10 +130,10 @@ check('decay: ngủ gần lửa 16/giờ (gấp đôi)', m.coldExposureDecayPerH
 // --- 7. Viêm phổi ------------------------------------------------------------
 {
   const s = { exposure: 85, stage: 'cold', stageStartMin: 0, sickHours: 23, coughSuppressUntilMin: 0 };
-  const r = m.tickCold3d(s, 1, mkEnv({ wetness: 80, feelsLikeC: 15 }), neverCough);
+  const r = m.tickCold3d(s, 1, mkEnv({ feelsLikeC: 15 }), neverCough);
   check('pneumonia: cảm 24h + exposure >= 80 -> viêm phổi', s.stage === 'pneumonia' && r.events.includes('pneumonia'), `${s.stage} ${JSON.stringify(r.events)}`);
   const s2 = { exposure: 70, stage: 'cold', stageStartMin: 0, sickHours: 23, coughSuppressUntilMin: 0 };
-  const r2 = m.tickCold3d(s2, 1, mkEnv({ wetness: 80, feelsLikeC: 15 }), neverCough);
+  const r2 = m.tickCold3d(s2, 1, mkEnv({ feelsLikeC: 15 }), neverCough);
   check('pneumonia: exposure < 80 thì chưa nặng lên', s2.stage === 'cold' && !r2.events.includes('pneumonia'), s2.stage);
   const s3 = { exposure: 84, stage: 'cold', stageStartMin: 0, sickHours: 23, coughSuppressUntilMin: 0 };
   const r3 = m.tickCold3d(s3, 1, mkEnv({ indoors: true }), neverCough);
@@ -176,7 +176,7 @@ check('toast cough: cảm nhắc ho + zombie', m.coldCoughToast('cold').includes
   const r = m.advanceColdForSleep(s, 6, mkEnv({ indoors: true, nowMin: 0 }), neverCough);
   check('sleep: 6h ngủ trong nhà khô -> khỏi (giảm gấp đôi)', s.stage === 'none' && r.events.includes('recovered'), `${s.stage} ${s.exposure}`);
   const s2 = m.freshCold3d();
-  m.advanceColdForSleep(s2, 8, mkEnv({ wetness: 80, feelsLikeC: 15, nowMin: 0 }), neverCough);
+  m.advanceColdForSleep(s2, 8, mkEnv({ feelsLikeC: 15, nowMin: 0 }), neverCough);
   check('sleep: 8h ngủ ướt+lạnh chỉ tích 24 (chậm một nửa), chưa cảm', s2.stage === 'none' && s2.exposure === 24, `${s2.stage} ${s2.exposure}`);
 }
 

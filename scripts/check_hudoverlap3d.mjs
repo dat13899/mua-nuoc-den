@@ -42,7 +42,7 @@ check('index.html và 3d.html byte-identical', html === html3d, html === html3d 
 check('màn ngắn: #hud-bot chặn max-width 340px (không thu nhỏ nút suông)',
   html.includes('#hud-bot { max-width: 340px; }'), '');
 check('màn ngắn: #hud-tr 232→220px (không còn rule 232px)',
-  html.includes('#hud-tr { width: 220px; max-height: calc(100vh - 20px); overflow-y: auto; gap: 5px; }')
+  html.includes('#hud-tr { width: 220px; max-height: calc(100vh - 20px); max-height: calc(100dvh - 20px); overflow-y: auto; gap: 5px; }')
   && !html.includes('#hud-tr { width: 232px;'), '');
 check('màn ngắn: nút bottom nhỏ lại — font 10.5px, padding 5px 4px, gap 4px, vẫn cao 30px',
   html.includes('.hud-btn { padding: 5px 4px; font-size: 10.5px; }')

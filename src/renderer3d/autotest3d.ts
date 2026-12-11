@@ -8000,6 +8000,9 @@ export class Autotest3D {
     await this.autotestFrames(2);
     document.getElementById('modal-loot')!.dataset.showcase = 'lootsort';
     await this.autotestSleep(5000);
+    // Hygiene: trả sort về 'added' cho test chạy sau (invSort dùng chung
+    // module-level, không reset game-side — sort ở lại là hành vi có chủ ý).
+    await setSort('added');
     this.h.closeAllModals();
     return atOk('modal loot sort đủ 4 lựa chọn; Nặng nhất/Tên/Loại/Thứ tự nhặt đúng thứ tự; sort chỉ đổi hiển thị (cache giữ nguyên); đổi tab lọc vẫn giữ sort; dùng chung sort với pane phải [I]');
   }
