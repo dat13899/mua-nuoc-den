@@ -24,6 +24,12 @@ import {
   type InteriorProp,
 } from './interiorprops3d';
 import { interiorPropKey } from './interiorloot3d';
+import {
+  createDsFurnSprite,
+  dsFurnSpriteSize,
+  DS_FURN_SPRITE_KINDS,
+  DSHOUSE_ENABLED,
+} from './dshouse3d';
 import type { CityWindow } from './cityMesh';
 import {
   FLOOR_HEIGHT_3D,
@@ -428,6 +434,20 @@ export class Interior3DManager {
     // 4) 3D Furniture & Lootable Containers
     interior.furniture.forEach((f, fIdx) => {
       const fh = FURN_HEIGHT[f.kind] ?? 0.9;
+      // PROTOTYPE ?dshouse=1 — đồ có sprite thì đổi sang billboard 2D
+      // (dshouse3d.ts): sprite đứng ở chân đồ, cao = chiều cao đồ thật
+      // (kệ thì rộng = bề rộng đồ thật). Đồ chưa có sprite — hoặc
+      // sprite tạo thất bại — giữ hộp 3D.
+      if (DSHOUSE_ENABLED && DS_FURN_SPRITE_KINDS.has(f.kind)) {
+        const { w, h } = dsFurnSpriteSize(f.kind, f, fh);
+        const sprite = createDsFurnSprite(f.kind, w, h);
+        if (sprite) {
+          sprite.position.set(f.x, 0.22, f.y);
+          group.add(sprite);
+          furnMeshes.set(fIdx, sprite);
+          return;
+        }
+      }
       const baseCol = FURN_COLOR[f.kind] ?? 0x8e6b48;
       const isLootable = Boolean(f.container);
       const searched = this.searchedFurn.has(`${bIdx}:${fIdx}`);
@@ -456,7 +476,13 @@ export class Interior3DManager {
     // vào 1 mesh 'interior-props' (+1 draw call, chỉ nhà đang vào
     // — không động mesh quận). Đợt 23: TRỪ món đã lấy (lootedProps)
     // — cùng đường build với rebuildPropsMesh.
-    const props = planInteriorProps(interior.furniture, interiorSeedForFloor(bIdx, f));
+    // PROTOTYPE ?dshouse=1 — bỏ đồ nhỏ trên mặt đồ đã thành sprite
+    // (table/shelf): sprite đã vẽ sẵn bát/hũ trên mặt, đồ 3D sẽ lơ
+    // lửng trước mặt phẳng sprite. Đồ 3D còn lại (desk/counter/bed)
+    // vẫn giữ đồ nhỏ. props đã lọc được lưu vào active nên rebuild
+    // sau này cũng nhất quán.
+    let props = planInteriorProps(interior.furniture, interiorSeedForFloor(bIdx, f));
+    if (DSHOUSE_ENABLED) props = props.filter((p) => !DS_FURN_SPRITE_KINDS.has(p.onKind));
     const propsMesh = buildInteriorPropsMesh(props, this.lootedProps, (idx) => interiorPropKey(this.activeZone, bIdx, f, idx));
     if (propsMesh) {
       group.add(propsMesh);
@@ -576,8 +602,14 @@ export class Interior3DManager {
       const m = this.active.furnMeshes.get(fIdx);
       if (m) {
         const mat = m.material as THREE.MeshLambertMaterial;
-        mat.color.setHex(0x6e6a64);
-        mat.emissive.setHex(0x000000);
+        // PROTOTYPE ?dshouse=1 — sprite dùng MeshBasicMaterial (không
+        // có emissive): chỉ dim màu xám, không chạm emissive.
+        if (m.userData.dsSprite) {
+          mat.color.setHex(0x8a8a8a);
+        } else {
+          mat.color.setHex(0x6e6a64);
+          mat.emissive.setHex(0x000000);
+        }
       }
     }
   }
@@ -592,8 +624,14 @@ export class Interior3DManager {
       if (m) {
         const f = this.active.interior.furniture[fIdx];
         const mat = m.material as THREE.MeshLambertMaterial;
-        mat.color.setHex(FURN_COLOR[f?.kind ?? ''] ?? 0x8e6b48);
-        mat.emissive.setHex(f?.container ? 0x2a2008 : 0x000000);
+        // PROTOTYPE ?dshouse=1 — sprite: trả màu về trắng (không tint),
+        // không có emissive để khôi phục.
+        if (m.userData.dsSprite) {
+          mat.color.setHex(0xffffff);
+        } else {
+          mat.color.setHex(FURN_COLOR[f?.kind ?? ''] ?? 0x8e6b48);
+          mat.emissive.setHex(f?.container ? 0x2a2008 : 0x000000);
+        }
       }
     }
   }
