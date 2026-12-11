@@ -19,6 +19,85 @@ import { onHour } from './clock3d';
 import { RADIO3D, heliWillFly, supplyDropWillHappen } from './radio3d';
 import { NPC_PATROL_SPEED, patrolTargetFor } from './streetlife3d';
 
+/** Đợt 28 animalsil: thú hoang silhouette — mỗi loài 1 merged geometry
+ *  từ nhiều hộp (thân + đầu + 4 chân + tai/sừng/đuôi), vẫn 1 material
+ *  + 1 InstancedMesh/loài, +0 draw call. Pivot ở tâm thân, bounding
+ *  box ≈ hộp cũ (đáy hộp = đáy cũ, chân chạm đất đúng như trước) nên
+ *  pose ngủ (roll π/2) / gặm cỏ (pitch 0,45) áp qua instance matrix
+ *  vẫn đúng, không chìm/nổi. Tai/sừng nhô cao hơn hộp cũ một chút là
+ *  có chủ ý (đặc điểm nhận dạng loài). Nối kiểu buildColoredPartsMesh
+ *  (interior3d.ts): box → applyMatrix4 → non-indexed.
+ *  Tris: 468 → 3.336 (+2.868, toàn scene, ngoài trần quận). */
+export interface AnimalSilhouettePart { w: number; h: number; d: number; x: number; y: number; z: number; tiltX?: number }
+export type AnimalSilhouetteKind = 'rabbit' | 'deer' | 'fawn' | 'carcass';
+export const ANIMAL_SILHOUETTE_PARTS: Record<AnimalSilhouetteKind, readonly AnimalSilhouettePart[]> = {
+  rabbit: [
+    { w: 0.34, h: 0.26, d: 0.42, x: 0, y: 0.02, z: -0.04 }, // thân
+    { w: 0.20, h: 0.18, d: 0.18, x: 0, y: 0.08, z: 0.20 }, // đầu
+    { w: 0.05, h: 0.16, d: 0.05, x: -0.06, y: 0.22, z: 0.20 }, // tai trái
+    { w: 0.05, h: 0.16, d: 0.05, x: 0.06, y: 0.22, z: 0.20 }, // tai phải
+    { w: 0.08, h: 0.12, d: 0.08, x: -0.10, y: -0.12, z: 0.14 }, // chân trước trái
+    { w: 0.08, h: 0.12, d: 0.08, x: 0.10, y: -0.12, z: 0.14 }, // chân trước phải
+    { w: 0.08, h: 0.12, d: 0.08, x: -0.10, y: -0.12, z: -0.14 }, // chân sau trái
+    { w: 0.08, h: 0.12, d: 0.08, x: 0.10, y: -0.12, z: -0.14 }, // chân sau phải
+  ],
+  deer: [
+    { w: 0.60, h: 0.60, d: 1.10, x: 0, y: 0.18, z: -0.05 }, // thân
+    { w: 0.30, h: 0.30, d: 0.34, x: 0, y: 0.30, z: 0.55 }, // đầu
+    { w: 0.12, h: 0.42, d: 0.12, x: -0.20, y: -0.31, z: 0.38 }, // chân trước trái
+    { w: 0.12, h: 0.42, d: 0.12, x: 0.20, y: -0.31, z: 0.38 }, // chân trước phải
+    { w: 0.12, h: 0.42, d: 0.12, x: -0.20, y: -0.31, z: -0.38 }, // chân sau trái
+    { w: 0.12, h: 0.42, d: 0.12, x: 0.20, y: -0.31, z: -0.38 }, // chân sau phải
+    { w: 0.06, h: 0.30, d: 0.06, x: -0.10, y: 0.52, z: 0.52, tiltX: -0.30 }, // sừng trái (ngả sau)
+    { w: 0.06, h: 0.30, d: 0.06, x: 0.10, y: 0.52, z: 0.52, tiltX: -0.30 }, // sừng phải
+    { w: 0.10, h: 0.12, d: 0.14, x: 0, y: 0.22, z: -0.62 }, // đuôi
+  ],
+  fawn: [
+    { w: 0.38, h: 0.36, d: 0.62, x: 0, y: 0.08, z: -0.03 }, // thân
+    { w: 0.22, h: 0.22, d: 0.24, x: 0, y: 0.16, z: 0.30 }, // đầu
+    { w: 0.05, h: 0.12, d: 0.05, x: -0.07, y: 0.28, z: 0.30 }, // tai trái
+    { w: 0.05, h: 0.12, d: 0.05, x: 0.07, y: 0.28, z: 0.30 }, // tai phải
+    { w: 0.09, h: 0.22, d: 0.09, x: -0.12, y: -0.19, z: 0.20 },
+    { w: 0.09, h: 0.22, d: 0.09, x: 0.12, y: -0.19, z: 0.20 },
+    { w: 0.09, h: 0.22, d: 0.09, x: -0.12, y: -0.19, z: -0.20 },
+    { w: 0.09, h: 0.22, d: 0.09, x: 0.12, y: -0.19, z: -0.20 },
+  ],
+  carcass: [
+    { w: 0.50, h: 0.30, d: 0.70, x: 0, y: 0, z: -0.05 }, // thân nằm ngang (dày = hộp cũ, scale y 0,55 của instance bẹp xuống như trước)
+    { w: 0.24, h: 0.18, d: 0.28, x: 0, y: 0.02, z: 0.36 }, // đầu lệch bên
+    { w: 0.08, h: 0.10, d: 0.30, x: -0.24, y: -0.02, z: 0.10 }, // chân xòe trái trước
+    { w: 0.08, h: 0.10, d: 0.30, x: 0.24, y: -0.02, z: 0.10 }, // chân xòe phải trước
+    { w: 0.08, h: 0.10, d: 0.30, x: -0.24, y: -0.02, z: -0.10 }, // chân xòe trái sau
+    { w: 0.08, h: 0.10, d: 0.30, x: 0.24, y: -0.02, z: -0.10 }, // chân xòe phải sau
+  ],
+};
+export function buildAnimalGeometry(kind: AnimalSilhouetteKind): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const m = new THREE.Matrix4();
+  const tmp = new THREE.Matrix4();
+  for (const p of ANIMAL_SILHOUETTE_PARTS[kind]) {
+    const geo = new THREE.BoxGeometry(p.w, p.h, p.d);
+    tmp.makeRotationX(p.tiltX ?? 0);
+    m.makeTranslation(p.x, p.y, p.z);
+    m.multiply(tmp);
+    geo.applyMatrix4(m);
+    const nonIndexed = geo.toNonIndexed();
+    geo.dispose();
+    const pos = nonIndexed.getAttribute('position') as THREE.BufferAttribute;
+    const nor = nonIndexed.getAttribute('normal') as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+      normals.push(nor.getX(i), nor.getY(i), nor.getZ(i));
+    }
+    nonIndexed.dispose();
+  }
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  merged.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  return merged;
+}
+
 /** Live-animal runtime state (pure fields from animals3d.ts). */
 export type Animal3D = Animal3DState;
 
@@ -114,7 +193,7 @@ export class LivingWorld3D {
   constructor(private readonly scene: THREE.Scene) {
     this.scene.add(this.worldGroup);
 
-    const rGeo = new THREE.BoxGeometry(0.45, 0.36, 0.6);
+    const rGeo = buildAnimalGeometry('rabbit');
     const rMat = new THREE.MeshLambertMaterial({ color: 0xb89c78 });
     this.rabbitMesh = new THREE.InstancedMesh(rGeo, rMat, this.MAX_RABBITS);
     this.rabbitMesh.castShadow = true;
@@ -126,7 +205,7 @@ export class LivingWorld3D {
     this.rabbitMesh.frustumCulled = false;
     this.scene.add(this.rabbitMesh);
 
-    const dGeo = new THREE.BoxGeometry(0.68, 1.05, 1.45);
+    const dGeo = buildAnimalGeometry('deer');
     const dMat = new THREE.MeshLambertMaterial({ color: 0x9c6b3c });
     this.deerMesh = new THREE.InstancedMesh(dGeo, dMat, this.MAX_DEER);
     this.deerMesh.castShadow = true;
@@ -134,7 +213,7 @@ export class LivingWorld3D {
     this.scene.add(this.deerMesh);
 
     // loop6-animals: fawns are small deer (same brown, half scale).
-    const fGeo = new THREE.BoxGeometry(0.45, 0.6, 0.85);
+    const fGeo = buildAnimalGeometry('fawn');
     const fMat = new THREE.MeshLambertMaterial({ color: 0xb0824f });
     this.fawnMesh = new THREE.InstancedMesh(fGeo, fMat, this.MAX_FAWNS);
     this.fawnMesh.castShadow = true;
@@ -142,7 +221,7 @@ export class LivingWorld3D {
     this.scene.add(this.fawnMesh);
 
     // loop6-animals: carcasses lie flat (dark red-brown box).
-    const cGeo = new THREE.BoxGeometry(0.6, 0.3, 1.0);
+    const cGeo = buildAnimalGeometry('carcass');
     const cMat = new THREE.MeshLambertMaterial({ color: 0x6b2d1e });
     this.carcassMesh = new THREE.InstancedMesh(cGeo, cMat, this.MAX_CARCASSES);
     this.carcassMesh.castShadow = true;

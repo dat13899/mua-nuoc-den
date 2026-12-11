@@ -229,6 +229,7 @@ export const AUTOTEST_NAMES = [
   'dishloot',
   'computedoor',
   'stallloot',
+  'animalsil',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -11565,6 +11566,163 @@ export class Autotest3D {
     return atOk(`thú/xác/máu hiện ra: thỏ+hươu+nai con+xác thú matrix đúng vị trí spawn, máu gần điểm văng, frustumCulled=false cả 5 mesh`);
   }
 
+  /** Đợt 28 việc 4/4 — thú hoang silhouette (test 139): thỏ/hươu/nai
+   *  con/xác thú không còn là hộp nâu đơn — merged geometry thân+đầu+
+   *  4 chân+tai/sừng/đuôi, vẫn 1 InstancedMesh/loài, +0 draw call.
+   *  Verify: vertex count + bbox đáy trên geometry thật (đáy = đáy hộp
+   *  cũ, chân chạm đất), matrix đứng đúng vị trí spawn, tư thế gặm cỏ
+   *  (pitch 0,45) + ngủ (roll π/2) đọc từ matrix thật — Y-basis của
+   *  Euler XYZ (0.45, yaw, 0) là (0, cos0.45, sin0.45); roll π/2 thì
+   *  Y-basis nằm ngang (a[5]≈0). */
+  async autotestAnimalsil(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    // 1) Pin culling — ghi lại chứ không fail ngay (như wildcull).
+    const meshes = this.sim.worldMgr.animalMeshes;
+    const cullBad: string[] = [];
+    if (meshes.rabbit.frustumCulled) cullBad.push('rabbitMesh');
+    if (meshes.deer.frustumCulled) cullBad.push('deerMesh');
+    if (meshes.fawn.frustumCulled) cullBad.push('fawnMesh');
+    if (meshes.carcass.frustumCulled) cullBad.push('carcassMesh');
+    if (meshes.rabbit.count !== 9 || meshes.deer.count !== 6 || meshes.fawn.count !== 4 || meshes.carcass.count !== 20) {
+      return fail(`số slot thú: thỏ ${meshes.rabbit.count}/hươu ${meshes.deer.count}/nai ${meshes.fawn.count}/xác ${meshes.carcass.count}, mong đợi 9/6/4/20`);
+    }
+    // 2) Geometry silhouette đo thật: vertex count + bbox đáy.
+    const geoCheck = (label: string, mesh: THREE.InstancedMesh, verts: number, bottomY: number, topMax: number): string | null => {
+      const pos = mesh.geometry.attributes.position as THREE.BufferAttribute;
+      if (pos.count !== verts) return `${label} geometry ${pos.count} vertex, mong đợi ${verts} (${verts / 36} hộp merged)`;
+      let minY = Infinity, maxY = -Infinity;
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i);
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+      if (Math.abs(minY - bottomY) > 0.01) return `${label} đáy geometry y=${minY.toFixed(2)}, mong đợi ${bottomY} (chân chạm đất như hộp cũ)`;
+      if (maxY > topMax) return `${label} đỉnh geometry y=${maxY.toFixed(2)}, vượt ${topMax}`;
+      return null;
+    };
+    const geoErr = geoCheck('thỏ', meshes.rabbit, 288, -0.18, 0.33)
+      ?? geoCheck('hươu', meshes.deer, 324, -0.52, 0.70)
+      ?? geoCheck('nai con', meshes.fawn, 288, -0.30, 0.37)
+      ?? geoCheck('xác thú', meshes.carcass, 216, -0.15, 0.18);
+    if (geoErr) return fail(geoErr);
+    // 3) Fresh start, spawn đúng 1 con mỗi loại + 1 xác quanh người chơi
+    // (cùng bố cục wildcull để ảnh trước/sau so sánh được).
+    await this.autotestFreshStart();
+    const wm = this.sim.worldMgr;
+    wm.animals.length = 0;
+    wm.carcasses.length = 0;
+    const px = this.sim.player.x, pz = this.sim.player.z;
+    const spots = {
+      rabbit: { x: px + 5, z: pz + 3 },
+      deer: { x: px - 5, z: pz + 4 },
+      fawn: { x: px + 3, z: pz - 5 },
+      carcass: { x: px - 3, z: pz - 4 },
+    };
+    const rabbit = wm.spawnAnimal('rabbit', spots.rabbit.x, spots.rabbit.z);
+    const deer = wm.spawnAnimal('deer', spots.deer.x, spots.deer.z);
+    const fawn = wm.spawnAnimal('fawn', spots.fawn.x, spots.fawn.z);
+    if (!rabbit || !deer || !fawn) return fail('spawn thú thất bại (cap?)');
+    wm.carcasses.push({ id: 999001, kind: 'deer', x: spots.carcass.x, z: spots.carcass.z, bornDay: 1 });
+    h.cam.dist = 42;
+    h.cam.phi = 0.66;
+    h.cam.targetX = px;
+    h.cam.targetZ = pz;
+    const matAt = (mesh: THREE.InstancedMesh): Float32Array => mesh.instanceMatrix.array as Float32Array;
+    const posAt = (a: Float32Array, i: number): [number, number, number] => [a[i * 16 + 12], a[i * 16 + 13], a[i * 16 + 14]];
+    try {
+      await this.autotestFrames(3);
+      // 4) Matrix đứng đúng vị trí spawn (y theo tư thế đứng).
+      const checkSpot = (label: string, mesh: THREE.InstancedMesh, spot: { x: number; z: number }, yLo: number, yHi: number): string | null => {
+        const p = posAt(matAt(mesh), 0);
+        if (Math.hypot(p[0] - spot.x, p[2] - spot.z) > 3 || p[1] < yLo || p[1] > yHi) {
+          return `${label} matrix ở (${p[0].toFixed(1)},${p[1].toFixed(2)},${p[2].toFixed(1)}), mong đợi gần (${spot.x.toFixed(1)},${spot.z.toFixed(1)}) y ${yLo}–${yHi}`;
+        }
+        return null;
+      };
+      const spotErr = checkSpot('thỏ', meshes.rabbit, spots.rabbit, 0.1, 0.8)
+        ?? checkSpot('hươu', meshes.deer, spots.deer, 0.25, 0.8)
+        ?? checkSpot('nai con', meshes.fawn, spots.fawn, 0.15, 0.6)
+        ?? checkSpot('xác thú', meshes.carcass, spots.carcass, 0.05, 0.3);
+      if (spotErr) return fail(spotErr);
+      // 5) Tư thế gặm cỏ + ngủ đọc từ matrix thật. Dời người chơi xa
+      // 40m để không dọa thú (fleeRadius hươu 12m, gặm cỏ -2m) rồi
+      // cho cả bầy bình tĩnh lại NGAY: lúc spawn người chơi đứng 5-6m
+      // nên nai con đã chạy (fleeRadius 8m) và còi báo động bầy của nó
+      // làm hươu cũng chạy theo — ép graze ngay thì tick sau đã thành
+      // flee. Không đợi calmTimeSec bằng đồng hồ thật (SwiftShader
+      // chạy chậm, 3,5s thật < 1s game) mà reset thẳng state về
+      // wander + xóa fleeThreat: update() dựng alarms từ thú đang
+      // chạy nên khung sau không còn còi báo động nào dọa hươu nữa.
+      const farX = px + 40, farZ = pz + 40;
+      this.sim.player.x = farX; this.sim.player.z = farZ;
+      this.h.playerGroup.position.set(farX, 0, farZ);
+      for (const a of wm.animals) {
+        a.state = 'wander'; a.fleeThreat = undefined; a.fleeT = 0; a.calmT = 99; a.retarget = 0;
+      }
+      // Gặm cỏ (ban ngày giữ được): deer.state='graze', grazeT=999.
+      // Euler XYZ (0.45, yaw, 0) → Y-basis (a[4..6]) = (0, cos0.45,
+      // sin0.45) ≈ (0, 0.90, 0.435); y = baseY-0.12 = 0.48.
+      deer.state = 'graze'; deer.grazeT = 999;
+      await this.autotestFrames(3);
+      const g = matAt(meshes.deer);
+      const gp = posAt(g, 0);
+      if (Math.abs(gp[1] - 0.48) > 0.1 || Math.abs(g[5] - Math.cos(0.45)) > 0.05 || Math.abs(g[6] - Math.sin(0.45)) > 0.05) {
+        return fail(`hươu gặm cỏ matrix sai: y=${gp[1].toFixed(2)} (mong 0.48), Y-basis=(${g[4].toFixed(2)},${g[5].toFixed(2)},${g[6].toFixed(2)}) (mong (0, 0.90, 0.435))`);
+      }
+      // Ngủ (chỉ giữ được ban đêm): đặt giờ 23:00 rồi fawn.state='sleep'.
+      // Euler XYZ (0, yaw, π/2) → Y-basis nằm ngang: a[5]≈0,
+      // hypot(a[4],a[6])≈1; y = 0.22.
+      this.h.debug.debugSetTime(23);
+      fawn.state = 'sleep'; fawn.sleepT = 999;
+      await this.autotestFrames(3);
+      const s = matAt(meshes.fawn);
+      const sp = posAt(s, 0);
+      if (Math.abs(sp[1] - 0.22) > 0.08 || Math.abs(s[5]) > 0.1 || Math.hypot(s[4], s[6]) < 0.9) {
+        return fail(`nai con ngủ matrix sai: y=${sp[1].toFixed(2)} (mong 0.22), Y-basis=(${s[4].toFixed(2)},${s[5].toFixed(2)},${s[6].toFixed(2)}) (mong nằm ngang)`);
+      }
+      // Trả giờ về ban ngày + người chơi về gần thú để showcase sáng.
+      this.h.debug.debugSetTime(9);
+      this.sim.player.x = px; this.sim.player.z = pz;
+      this.h.playerGroup.position.set(px, 0, pz);
+      // 6) Showcase kiểm mắt 60s như wildcull: giữ thú gần người chơi
+      // (chúng lang thang nên kéo lại mỗi vòng). Hai pha, mỗi pha ghi
+      // marker để driver chụp: pha rộng dist 42 (cả 4 thú) rồi pha cận
+      // cảnh cam dí vào hươu dist 12 (zoom bằng bánh xe không dí được
+      // vào thú — cam target vẫn là người chơi nên thú trôi ra mép).
+      const el = this.autotestResultEl();
+      const pinSpots = () => {
+        rabbit.x = spots.rabbit.x; rabbit.z = spots.rabbit.z;
+        deer.x = spots.deer.x; deer.z = spots.deer.z;
+        fawn.x = spots.fawn.x; fawn.z = spots.fawn.z;
+      };
+      el.textContent = (el.textContent ?? '') + 'animalsil showcase đang chạy (thú silhouette quanh người chơi)…\n';
+      const t0 = Date.now();
+      while (Date.now() - t0 < 20000) { pinSpots(); await this.autotestSleep(300); }
+      // Dí cam vào hươu: gán lại mỗi vòng vì render loop ở chế độ
+      // follow kéo targetX/Z về người chơi mỗi frame (main3d ~14932).
+      // Ghi trị cam vào marker để ảnh tự chẩn đoán (dist có giữ 12?).
+      const pinCam = () => {
+        this.h.cam.targetX = spots.deer.x; this.h.cam.targetZ = spots.deer.z;
+        this.h.cam.dist = 12; this.h.cam.phi = 0.9;
+      };
+      pinCam();
+      el.textContent = (el.textContent ?? '') + `animalsil closeup đang chạy (hươu cận cảnh, cam dist=${this.h.cam.dist} target=(${this.h.cam.targetX.toFixed(1)},${this.h.cam.targetZ.toFixed(1)}))…\n`;
+      while (Date.now() - t0 < 60000) { pinSpots(); pinCam(); await this.autotestSleep(300); }
+    } finally {
+      for (const a of [rabbit, deer, fawn]) {
+        const i = wm.animals.indexOf(a);
+        if (i >= 0) wm.animals.splice(i, 1);
+      }
+      const ci = wm.carcasses.findIndex((c) => c.id === 999001);
+      if (ci >= 0) wm.carcasses.splice(ci, 1);
+      h.closeAllModals();
+    }
+    // 7) Kết quả: fail nếu mesh nào còn cull (dù matrix đúng).
+    if (cullBad.length > 0) return fail(`${cullBad.join(', ')} còn frustumCulled=true (thú bị cull, không vẽ)`);
+    return atOk(`thú silhouette hiện ra: thỏ/hươu/nai con/xác thú geometry merged (288/324/288/216 vertex), matrix đứng đúng vị trí, gặm cỏ pitch 0,45 + ngủ roll π/2 đúng tư thế, frustumCulled=false cả 4 mesh`);
+  }
+
   /** Đợt 22 việc 2/4 — nón sáng đèn đường ban đêm KHÔNG còn là kim tự
    *  tháp trắng đặc: lit mesh additive + depthWrite false (ánh sáng
    *  cộng lên nền đêm), đỉnh nón GẦN TẮT qua vertex color (0.04),
@@ -14347,6 +14505,7 @@ export class Autotest3D {
     trunkloot: () => this.autotestTrunkloot(),
     trashloot: () => this.autotestTrashloot(),
     stallloot: () => this.autotestStallloot(),
+    animalsil: () => this.autotestAnimalsil(),
     wildcull: () => this.autotestWildcull(),
     lampcone: () => this.autotestLampcone(),
     farmyield: () => this.autotestFarmyield(),
