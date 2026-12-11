@@ -27,6 +27,7 @@ try {
 const m = await import(pathToFileURL(out).href);
 const {
   STREETSIGN_MAX_PER_ZONE, STREETSIGN_MIN_SPACING_M,
+  STREETSIGN_CELL_M, signCellKey,
   planStreetSigns, buildStreetSigns, splitStreetName,
   drawStreetSignFace, drawPoleBands,
   distToSegment, pointInPoly, insideAnyWater,
@@ -37,6 +38,8 @@ if (typeof planStreetSigns !== 'function' || typeof buildStreetSigns !== 'functi
 }
 assert(STREETSIGN_MAX_PER_ZONE === 96, `cap is 96/zone (got ${STREETSIGN_MAX_PER_ZONE})`);
 assert(STREETSIGN_MIN_SPACING_M === 40, `min spacing is 40m (got ${STREETSIGN_MIN_SPACING_M})`);
+assert(STREETSIGN_CELL_M === 250, `plate cell is 250m (got ${STREETSIGN_CELL_M})`);
+assert(signCellKey(0, 0) === '0,0' && signCellKey(249.9, 499.9) === '0,1' && signCellKey(250, 250) === '1,1', 'signCellKey floor 250m');
 
 // ---------- splitStreetName ----------
 assert(JSON.stringify(splitStreetName('Phố Nguyễn Đình Thi')) === JSON.stringify({ prefix: 'PHỐ', rest: 'NGUYỄN ĐÌNH THI' }), 'split "Phố Nguyễn Đình Thi"');
@@ -194,11 +197,24 @@ for (const zone of ZONES) {
   // (không còn Mesh rời), plateCount đếm instance, group chỉ còn
   // 1 cột + N plate InstancedMesh (xem check_signbatch3d.mjs để
   // verify matrix từng instance).
+  // Đợt 32 signsplit: mỗi (tên, ô 250m) là 1 InstancedMesh riêng
+  // (boundingSphere chỉ phủ 1 ô → frustum culling lại có tác dụng).
   const built = buildStreetSigns(map);
   assert(built.signs.length === signs.length, `${zone}: build returns the same ${signs.length} signs as the plan`);
   assert(built.poleCount === signs.length, `${zone}: 1 shared pole mesh per sign (${built.poleCount})`);
   assert(built.plateCount === signs.length * 4, `${zone}: 2 plates x 2 faces per sign (${built.plateCount} instances)`);
-  assert(built.group.children.length === distinctNames.size + 1, `${zone}: group has poles + 1 InstancedMesh per name (${built.group.children.length} children, ${distinctNames.size} names)`);
+  // Số mesh plate kỳ vọng = số cặp (tên, ô 250m) khác nhau trong plan.
+  const cellKeys = new Set();
+  for (const s of signs) {
+    for (const p of s.plates) {
+      const nx = Math.sin(p.yaw), nz = Math.cos(p.yaw);
+      for (const side of [1, -1]) {
+        cellKeys.add(`${p.name}\n${signCellKey(s.x + nx * 0.012 * side, s.z + nz * 0.012 * side)}`);
+      }
+    }
+  }
+  assert(built.plateMeshCount === cellKeys.size, `${zone}: plateMeshCount == số cặp (tên, ô 250m) (${built.plateMeshCount} vs ${cellKeys.size})`);
+  assert(built.group.children.length === cellKeys.size + 1, `${zone}: group has poles + 1 InstancedMesh per (name, 250m cell) (${built.group.children.length} children, ${cellKeys.size} meshes)`);
   assert(built.textureNames.length === distinctNames.size,
     `${zone}: 1 texture per distinct name (${built.textureNames.length} textures for ${distinctNames.size} names)`);
   assert(new Set(built.textureNames).size === built.textureNames.length, `${zone}: no duplicate sign textures`);

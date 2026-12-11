@@ -38,9 +38,20 @@ import { distToSegment, pointInPoly, polyBBox } from '../iso';
 import { insideAnyWater } from '../zombies';
 
 /** Tối đa cột biển tên đường mỗi quận (cap chống nặng máy — đợt 29
- *  signbatch nâng 48 -> 96 sau khi batch plate theo tên: renderable
- *  biển/quận vẫn dưới mức cũ 193 dù cột tăng gấp đôi). */
+ *  signbatch nâng 48 -> 96 sau khi batch plate theo tên; đợt 32
+ *  signsplit chia plate theo ô 250m nên renderable worst-case/quận
+ *  là 113-165, vẫn dưới mức cũ 193 dù cột tăng gấp đôi). */
 export const STREETSIGN_MAX_PER_ZONE = 96;
+/** Cạnh ô không gian chia mesh plate (đợt 32 signsplit): 1
+ *  InstancedMesh chỉ chứa các mặt biển cùng tên trong cùng 1 ô
+ *  250m — boundingSphere mỗi mesh chỉ phủ 1 ô nên frustum culling
+ *  có tác dụng trở lại (kiểu lưới cell của createBuildingIndex
+ *  trong spatial3d.ts, chỉ khác cỡ ô). */
+export const STREETSIGN_CELL_M = 250;
+/** Khóa ô chứa điểm (x, z) trên lưới STREETSIGN_CELL_M. */
+export function signCellKey(x: number, z: number): string {
+  return `${Math.floor(x / STREETSIGN_CELL_M)},${Math.floor(z / STREETSIGN_CELL_M)}`;
+}
 /** Khoảng cách tối thiểu giữa 2 cột biển (rải đều khắp quận). */
 export const STREETSIGN_MIN_SPACING_M = 40;
 /** Chiều cao cột (m) — ngoài đời ~3m, biển trên ngang tầm mắt. */
@@ -91,6 +102,9 @@ export interface StreetSignBuildResult {
   textureNames: string[];
   poleCount: number;
   plateCount: number;
+  /** Số InstancedMesh plate sau khi chia theo (tên, ô 250m)
+   *  (đợt 32 signsplit) — group.children.length === 1 + plateMeshCount. */
+  plateMeshCount: number;
   /** Giải phóng các CanvasTexture (gọi khi loadZone dỡ group cũ). */
   dispose: () => void;
 }
@@ -424,6 +438,16 @@ export function buildStreetSigns(map: GameMap): StreetSignBuildResult {
   // boundingSphere của InstancedMesh theo toàn bộ instance nên mesh
   // không bị cull oan (cột InstancedMesh sẵn có cũng vậy — đã chạy
   // đúng từ trước, khác họ bug boundingSphere cache đợt 21).
+  // Chia theo ô (đợt 32 signsplit): batch theo tên phủ cả quận nên
+  // boundingSphere mỗi mesh phủ cả quận → không bao giờ bị frustum-
+  // cull, lúc nào cũng vẽ (audit đợt 31 §1: GH tăng call ở spawn
+  // sau batch chính vì vậy). Nên mỗi (tên, ô 250m) là 1 InstancedMesh
+  // riêng — boundingSphere chỉ phủ 1 ô, mesh ngoài frustum được cull
+  // như Mesh rời ngày xưa; số instance/texture không đổi, chỉ tăng
+  // số mesh worst-case (111-163/quận, renderable 113-165, vẫn dưới
+  // 193 trước batch). Mặt biển nào cũng nằm gọn trong 1 ô (2 mặt
+  // của 1 biển chỉ lệch nhau 0,024m — trừ khi đúng vạch biên ô thì
+  // 2 mặt rơi 2 mesh khác nhau, vẫn đúng vị trí).
   const plateGeo = new THREE.PlaneGeometry(1, 1);
   const matByName = new Map<string, THREE.MeshBasicMaterial>();
   const getMat = (name: string): THREE.MeshBasicMaterial => {
@@ -443,12 +467,14 @@ export function buildStreetSigns(map: GameMap): StreetSignBuildResult {
   let plateCount = 0;
   for (const s of signs) {
     for (const p of s.plates) {
-      let b = batches.get(p.name);
-      if (!b) { b = { mat: getMat(p.name), faces: [] }; batches.set(p.name, b); }
       const nx = Math.sin(p.yaw), nz = Math.cos(p.yaw); // mặt trước
       for (const side of [1, -1]) {
+        const fx = s.x + nx * 0.012 * side, fz = s.z + nz * 0.012 * side;
+        const key = `${p.name}\n${signCellKey(fx, fz)}`;
+        let b = batches.get(key);
+        if (!b) { b = { mat: getMat(p.name), faces: [] }; batches.set(key, b); }
         b.faces.push({
-          x: s.x + nx * 0.012 * side, y: p.y, z: s.z + nz * 0.012 * side,
+          x: fx, y: p.y, z: fz,
           yaw: side === 1 ? p.yaw : p.yaw + Math.PI, w: p.w, h: p.h,
         });
         plateCount++;
@@ -475,6 +501,7 @@ export function buildStreetSigns(map: GameMap): StreetSignBuildResult {
     textureNames,
     poleCount: signs.length,
     plateCount,
+    plateMeshCount: batches.size,
     dispose: () => { for (const t of textures) t.dispose(); },
   };
 }
