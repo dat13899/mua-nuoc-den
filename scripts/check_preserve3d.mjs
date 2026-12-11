@@ -73,8 +73,8 @@ check('preserve3d: chỉ import type từ cooking3d (không cycle runtime)',
 check('consts: giá 4 ván + 2 dây, Mộc 1, +25 XP, 4 ô, tầm 2,8m',
   m.PRESERVE3D.craftPlanks === 4 && m.PRESERVE3D.craftRope === 2 && m.PRESERVE3D.craftLevel === 1
   && m.PRESERVE3D.craftXp === 25 && m.PRESERVE3D.rackSlots === 4 && m.PRESERVE3D.rackReach === 2.8, JSON.stringify(m.PRESERVE3D));
-check('consts: nắng 06-20, mưa -5%/giờ, phá 03:00 8%/16% trong 30m, ướp +15 XP',
-  m.PRESERVE3D.sunStartHour === 6 && m.PRESERVE3D.sunEndHour === 20 && m.PRESERVE3D.rewetPerHour === 5
+check('consts: nắng 06-20, phá 03:00 8%/16% trong 30m, ướp +15 XP',
+  m.PRESERVE3D.sunStartHour === 6 && m.PRESERVE3D.sunEndHour === 20
   && m.PRESERVE3D.raidHour === 3 && m.PRESERVE3D.raidChance === 0.08 && m.PRESERVE3D.raidChanceNearZombie === 0.16
   && m.PRESERVE3D.raidZombieRadius === 30 && m.PRESERVE3D.saltXp === 15, '');
 
@@ -99,39 +99,35 @@ check('spoil: thịt/cá đã muối hạn 4 ngày (gấp đôi tươi 2 ngày)'
   && m.SPOIL_DAYS_3D.raw_meat === 2 && m.SPOIL_DAYS_3D.fish === 2, '');
 
 // --- 3. Nắng + tốc độ khô ------------------------------------------------------
-check('sunny: 06-19 nắng, 05/20 đêm, mưa thì không nắng',
-  m.isSunnyHour(6, false) && m.isSunnyHour(12, false) && m.isSunnyHour(19, false)
-  && !m.isSunnyHour(5, false) && !m.isSunnyHour(20, false) && !m.isSunnyHour(12, true) && !m.isSunnyHour(0, false), '');
+check('sunny: 06-19 nắng, 05/20 đêm',
+  m.isSunnyHour(6) && m.isSunnyHour(12) && m.isSunnyHour(19)
+  && !m.isSunnyHour(5) && !m.isSunnyHour(20) && !m.isSunnyHour(0), '');
 check('rate: rau 100/24, cá muối 100/48, thịt muối 100/72',
   Math.abs(m.dryRatePerHour('cabbage') - 100 / 24) < 1e-9
   && Math.abs(m.dryRatePerHour('salted_fish') - 100 / 48) < 1e-9
   && Math.abs(m.dryRatePerHour('salted_meat') - 100 / 72) < 1e-9
   && m.dryRatePerHour('raw_meat') === 0, '');
 
-// --- 4. Tick giờ: khô / ướt lại / ban đêm --------------------------------------
+// --- 4. Tick giờ: khô / ban đêm --------------------------------------
 {
   const rack = m.newDryingRack3D(0, 0, 'hoang-cau');
   rack.slots.push({ foodId: 'cabbage', progress: 0 }, { foodId: 'salted_meat', progress: 0 });
-  const f1 = m.tickRackHour(rack, 12, false);
+  const f1 = m.tickRackHour(rack, 12);
   check('tick: 1 giờ nắng rau +100/24, thịt +100/72, chưa xong món nào',
     Math.abs(rack.slots[0].progress - 100 / 24) < 1e-9 && Math.abs(rack.slots[1].progress - 100 / 72) < 1e-9 && f1.length === 0,
     JSON.stringify(rack.slots.map((s) => s.progress)));
-  const f2 = m.tickRackHour(rack, 2, false);
+  const f2 = m.tickRackHour(rack, 2);
   check('tick: 02:00 ban đêm không khô thêm', Math.abs(rack.slots[0].progress - 100 / 24) < 1e-9 && f2.length === 0, '');
-  rack.slots[0].progress = 50;
-  m.tickRackHour(rack, 12, true);
-  check('tick: 1 giờ mưa ướt lại -5% (rau 50 -> 45, thịt kẹp >= 0)',
-    rack.slots[0].progress === 45 && rack.slots[1].progress >= 0, JSON.stringify(rack.slots.map((s) => s.progress)));
   rack.slots[0].progress = 99;
-  const f3 = m.tickRackHour(rack, 12, false);
+  const f3 = m.tickRackHour(rack, 12);
   check('tick: vượt 100 kẹp 100 + báo vừa khô xong 1 lần',
     rack.slots[0].progress === 100 && f3.length === 1 && f3[0] === 'cabbage', JSON.stringify(f3));
-  const f4 = m.tickRackHour(rack, 13, false);
+  const f4 = m.tickRackHour(rack, 13);
   check('tick: món đã khô xong không báo lại giờ sau', f4.length === 0, JSON.stringify(f4));
   const racks = [m.newDryingRack3D(0, 0, 'hoang-cau'), m.newDryingRack3D(5, 5, 'pho-co')];
   racks[0].slots.push({ foodId: 'berries', progress: 99 });
   racks[1].slots.push({ foodId: 'berries', progress: 99 });
-  const r = m.tickRacksHour(racks, 'hoang-cau', 12, false);
+  const r = m.tickRacksHour(racks, 'hoang-cau', 12);
   check('tickRacksHour: chỉ tick giá cùng quận',
     r.finished.length === 1 && racks[0].slots[0].progress === 100 && racks[1].slots[0].progress === 99, JSON.stringify(r));
 }
@@ -174,7 +170,6 @@ check('rate: rau 100/24, cá muối 100/48, thịt muối 100/72',
   const host = {
     racks: () => [rack],
     zone: () => 'hoang-cau',
-    raining: () => false,
     zombiesNear: () => 0,
     rng: () => 0.5,
   };
@@ -187,13 +182,13 @@ check('rate: rau 100/24, cá muối 100/48, thịt muối 100/72',
   const rack2 = m.newDryingRack3D(0, 0, 'hoang-cau');
   rack2.slots.push({ foodId: 'berries', progress: 10 });
   const r3 = m.tickPreserveHourly({
-    racks: () => [rack2], zone: () => 'hoang-cau', raining: () => false,
+    racks: () => [rack2], zone: () => 'hoang-cau',
     zombiesNear: () => 2, rng: () => 0.1,
   }, 1, 3);
   check('hourly: có zombie gần (16%) thì rng 0,1 vẫn phá',
     r3.raided.length === 1 && rack2.slots.length === 0, JSON.stringify(r3));
   const r4 = m.tickPreserveHourly({
-    racks: () => [rack2], zone: () => 'hoang-cau', raining: () => false,
+    racks: () => [rack2], zone: () => 'hoang-cau',
     zombiesNear: () => 0, rng: () => 0.1,
   }, 1, 3);
   check('hourly: giá trống lúc 03:00 thì không phá', r4.raided.length === 0, JSON.stringify(r4));
@@ -220,7 +215,7 @@ check('eat: thịt muối thiu +5 và ngộ độc chắc +50',
 {
   const world = {
     inBounds: () => true, isWater: () => false, isInsideBuilding: () => false,
-    roadEdgeDist: () => 5, builtNear: () => false, barrelNear: () => false, rackNear: () => false,
+    roadEdgeDist: () => 5, builtNear: () => false, rackNear: () => false,
   };
   check('place: đất trống ngoài trời -> ok', m.canPlaceRackAt3D(0, 0, world).ok, '');
   check('place: trong nhà -> từ chối (cần nắng)',
@@ -229,7 +224,6 @@ check('eat: thịt muối thiu +5 và ngộ độc chắc +50',
   check('place: trên nước -> từ chối', !m.canPlaceRackAt3D(0, 0, { ...world, isWater: () => true }).ok, '');
   check('place: trên đường -> từ chối', !m.canPlaceRackAt3D(0, 0, { ...world, roadEdgeDist: () => 0 }).ok, '');
   check('place: sát giá khác -> từ chối', !m.canPlaceRackAt3D(0, 0, { ...world, rackNear: () => true }).ok, '');
-  check('place: sát thùng mưa -> từ chối', !m.canPlaceRackAt3D(0, 0, { ...world, barrelNear: () => true }).ok, '');
   check('craft: đủ 4 ván + 2 dây + Mộc 1 -> ok',
     m.canCraftDryingRack(4, 2, 1).ok && m.canCraftDryingRack(9, 9, 5).ok, '');
   check('craft: thiếu cấp -> báo đúng cấp',
@@ -330,7 +324,7 @@ check('eat: thịt muối thiu +5 và ngộ độc chắc +50',
   rack.slots.push({ foodId: 'cabbage', progress: 99 });
   const toasts = [];
   const host = {
-    racks: () => [rack], zone: () => 'hoang-cau', raining: () => false,
+    racks: () => [rack], zone: () => 'hoang-cau',
     zombiesNear: () => 0, rng: () => 0.5,
   };
   const base = { day: 1, hour: 12, prevAbsMin: 720, nowAbsMin: 780, zoneSlug: 'hoang-cau', px: 0, pz: 0,
@@ -511,10 +505,10 @@ check('wiring: check_clock3d pin preserve sau blackmarket, trước zombiepop',
 check('wiring: check_save3d pin preserve cuối fragment',
   checkSave.includes("'skillbooks', 'market', 'blackmarket', 'preserve'") || checkSave.includes("'market', 'blackmarket', 'preserve'"), '');
 check('wiring: check_prompt3d có drying-rack 86', checkPrompt.includes("['drying-rack', 86]"), '');
-check('wiring: check_content3d pin 207 món', checkContent.includes('207'), '');
+check('wiring: check_content3d pin 205 món', checkContent.includes('205'), '');
 check('wiring: check_autotest3d pin 30 test', checkAutotest.includes('30'), '');
-check('wiring: README 207 món + 38 công thức + mục phơi khô',
-  readme.includes('207 món') && readme.includes('38 công thức') && readme.includes('phơi khô'), '');
+check('wiring: README 205 món + 37 công thức + mục phơi khô',
+  readme.includes('205 món') && readme.includes('37 công thức') && readme.includes('phơi khô'), '');
 
 console.log(`\npreserve3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

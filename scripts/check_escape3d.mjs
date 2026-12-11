@@ -218,8 +218,7 @@ assert(escapeHordeSize(9999) <= ESCAPE3D.hordeMax, 'escape horde must never exce
   s.listening = true;
   s.lastSlot = 0;
   const ctx = {
-    hasRadio: true, batteryCount: 5, day: 5, hour: 6, raining: false,
-    rainToday: false, rainTomorrow: false, herd: null, zombiesNear100: 0,
+    hasRadio: true, batteryCount: 5, day: 5, hour: 6, herd: null, zombiesNear100: 0,
     questPending: false, escapePending: true, escapeText: '🚁 TEST ESCAPE',
   };
   assert(pickBroadcastKind(s, 5, 1, false, { escapePending: true }) === 'escape',

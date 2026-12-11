@@ -65,8 +65,7 @@ const mockWorld = {
   isInsideBuilding: (x, z) => x > -50 && x < -20 && Math.abs(z) < 15,
 };
 const baseCtx = (over = {}) => ({
-  hasRadio: true, batteryCount: 5, day: 3, hour: 6, raining: false,
-  rainToday: false, rainTomorrow: false, herd: null, zombiesNear100: 2,
+  hasRadio: true, batteryCount: 5, day: 3, hour: 6, herd: null, zombiesNear100: 2,
   supplyDropArea: 'Hoàng Cầu – Đống Đa', ...over,
 });
 

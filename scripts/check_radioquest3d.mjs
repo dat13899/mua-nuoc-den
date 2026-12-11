@@ -71,8 +71,7 @@ function openQuestOnDay(day) {
   return s;
 }
 const baseCtx = (over = {}) => ({
-  hasRadio: true, batteryCount: 5, day: 3, hour: 6, raining: false,
-  rainToday: false, rainTomorrow: false, herd: null, zombiesNear100: 2,
+  hasRadio: true, batteryCount: 5, day: 3, hour: 6, herd: null, zombiesNear100: 2,
   ...over,
 });
 const mkListening = (slotAbsMin = 0) => {

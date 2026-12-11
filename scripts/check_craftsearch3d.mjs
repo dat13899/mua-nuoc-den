@@ -59,13 +59,13 @@ check('norm: đ/Đ -> d (Đun Sôi -> dun soi)',
 check('norm: Phở Gà -> pho ga', m.normSearchVi('Phở Gà') === 'pho ga', m.normSearchVi('Phở Gà'));
 check('norm: chuỗi rỗng giữ rỗng', m.normSearchVi('  ') === '  ', JSON.stringify(m.normSearchVi('  ')));
 
-// --- 2. Phân nhóm 38 công thức [C] -----------------------------------------
+// --- 2. Phân nhóm 37 công thức [C] -----------------------------------------
 check('CRAFT_CATS: 6 tab (Tất cả/Vũ khí/Xây dựng/Y tế/Dụng cụ/Khác)',
   m.CRAFT_CATS.map((c) => c.id).join(',') === 'all,weapon,build,med,tool,other', JSON.stringify(m.CRAFT_CATS));
 const craftExpect = {
   molotov: 'weapon', spear: 'weapon', upgrade: 'weapon', bow: 'weapon', arrow: 'weapon',
   bowstring: 'weapon', bone_knife: 'weapon',
-  wall: 'build', generator: 'build', campfire: 'build', rain_barrel: 'build',
+  wall: 'build', generator: 'build', campfire: 'build',
   drying_rack: 'build', chicken_coop: 'build', spike_pit: 'build', electric_fence: 'build', nailboard: 'build',
   bandage: 'med', tape_bandage: 'med', thread_bandage: 'med',
   herbal_painkiller: 'med', herbal_bandage: 'med', fever_tea: 'med', herbal_poison: 'med',
@@ -73,8 +73,8 @@ const craftExpect = {
   trap_snare: 'other', trap_bird: 'other', salted_meat: 'other', salted_fish: 'other',
   bone_glue: 'other', leather_pouch: 'other', leather_vest: 'other', hide_armor: 'other', sheet_rope: 'other',
 };
-check('craftCatOf: đủ 38 công thức đúng nhóm',
-  Object.keys(craftExpect).length === 38
+check('craftCatOf: đủ 37 công thức đúng nhóm',
+  Object.keys(craftExpect).length === 37
   && Object.entries(craftExpect).every(([id, cat]) => m.craftCatOf(id) === cat),
   Object.entries(craftExpect).filter(([id, cat]) => m.craftCatOf(id) !== cat).map(([id]) => id).join(','));
 check('craftCatOf: id lạ -> other (không rớt khỏi tab Tất cả)',

@@ -7,7 +7,7 @@
 // ở góc phải trên (trong #hud-tr, dưới các bar), tối đa 2 hàng, ô
 // nặng (bad) xếp trước, ô tốt (good) xếp sau. Màu đúng Zomboid:
 //   good (xanh lá) = trạng thái tốt / đồ đang phát huy tác dụng
-//   info (xanh dương) = thông tin trung tính (đang câu cá, ướt lạnh)
+//   info (xanh dương) = thông tin trung tính (đang câu cá, lạnh)
 //   warn (vàng) = cảnh báo, cần xử lý sớm
 //   bad (đỏ) = nguy hiểm, xử lý ngay
 // Ô good nhỏ hơn + mờ hơn (28px, opacity .7); ô warn/bad 32px.
@@ -49,7 +49,7 @@ export interface MoodleCellDef {
   critical?: boolean;
 }
 
-/** Mọi id moodle hiện có trong game (30) — check node assert main3d
+/** Mọi id moodle hiện có trong game (28) — check node assert main3d
  *  dùng đủ từng id, không thêm/bớt trạng thái khi đổi hiển thị.
  *  UI đợt 7: 3 moodle xe đã bỏ hẳn (trùng 100% car-dash — xem main3d).
  *  UI đợt 8: thêm 'low-hp' (HP < 25, bad + critical).
@@ -77,8 +77,6 @@ export const MOODLE_IDS: readonly string[] = [
   'knox-terminal',
   'door-bang',
   'poison',
-  'wet-cold',
-  'raincoat',
   'leather-pouch',
   'leather-vest',
   'worn',
@@ -118,13 +116,6 @@ export function fatigueSev(fatigue: number): MoodleSev | null {
 export function poisonSev(poison: number): MoodleSev | null {
   if (poison >= 30) return 'bad';
   if (poison > 5) return 'warn';
-  return null;
-}
-// Ướt (thang 0..100): hiện khi > 50 (đúng trigger cũ); xanh dương
-// khi ướt, vàng khi ướt sũng >= 85 (rất dễ cảm lạnh).
-export function wetSev(wetness: number): MoodleSev | null {
-  if (wetness >= 85) return 'warn';
-  if (wetness > 50) return 'info';
   return null;
 }
 // Knox theo stage (xem knoxStage trong med3d): buồn nôn vàng,

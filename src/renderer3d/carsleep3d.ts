@@ -23,8 +23,8 @@
 //     riêng nhịp ngủ này — Vải không bị tốn).
 //   - Gate mới (ngoài gate zombie 8m có sẵn, chặt hơn brief 5m nên
 //     giữ nguyên 8m): xe đang chạy (speed > 0 / đang lái), đói/khát
-//     nặng (food/water ≤ 10 — ngủ tiếp sẽ kiệt sức), mưa to (mưa +
-//     bão trong ngày) + thân xe < 30% (xe dột).
+//     nặng (food/water ≤ 10 — ngủ tiếp sẽ kiệt sức), bão trong ngày
+//     + thân xe < 30% (xe dột).
 //   - Save: số đêm đã ngủ trong xe (`carNights`) sống trong field
 //     `sleep` có sẵn (sleep3d.ts) — optional, save cũ thiếu thì 0,
 //     KHÔNG bump version, KHÔNG thêm fragment mới.
@@ -33,7 +33,7 @@
  *  Vehicle3D trong vehicles3d.ts — không import runtime). */
 export interface CarSleepVehicle {
   kind: 'car' | 'motorbike' | 'bicycle';
-  /** Tình trạng thân xe 0–100 (carparts: < 30 = dột/vỡ cửa). */
+  /** Tình trạng thân xe 0–100 (carparts: < 30 = vỡ cửa). */
   body: number;
   engine: number;
   tires: number;
@@ -52,8 +52,6 @@ export const CARSLEEP3D = {
    *  sức — ngủ 8h sẽ chạm 0 và mất máu). */
   hungerGate: 10,
   thirstGate: 10,
-  /** Thân xe dưới mức này thì xe dột khi mưa to. */
-  leakBodyMax: 30,
   /** Zombie trong 8m đập cửa xe: 25%/giờ mỗi con. */
   bangRadiusM: 8,
   bangPerZombiePerHour: 0.25,
@@ -71,10 +69,6 @@ export const CARSLEEP3D = {
 export interface CarSleepEnv {
   /** Đang lái một xe nào đó. */
   driving: boolean;
-  /** Trời đang mưa. */
-  raining: boolean;
-  /** Hôm nay có bão (mưa to — siege3d.stormWillHappen). */
-  stormToday: boolean;
   /** Đói 0..100 (state.food). */
   food: number;
   /** Khát 0..100 (state.water). */
@@ -91,7 +85,7 @@ export function isCarSleepDead(v: Pick<CarSleepVehicle, 'body' | 'engine' | 'tir
 
 /** Lý do KHÔNG ngủ được trong xe này (null = ngủ được). Thứ tự
  *  kiểm: loại xe → đang lái → xe chết → chìa khóa → xe chạy →
- *  zombie gần → đói/khát → mưa dột. */
+ *  zombie gần → đói/khát. */
 export function carSleepBlocker(v: CarSleepVehicle, env: CarSleepEnv): string | null {
   if (v.kind !== 'car') return '🛌 Chỉ ngủ được trong ô tô — xe máy/xe đạp không có chỗ ngủ!';
   if (env.driving) return '🛌 Xuống xe rồi ngủ — không ngủ được khi đang lái!';
@@ -101,9 +95,6 @@ export function carSleepBlocker(v: CarSleepVehicle, env: CarSleepEnv): string | 
   if (env.zombieNear) return '⚠️ Có zombie gần đây — không thể ngủ!';
   if (env.food <= CARSLEEP3D.hungerGate) return '🍽️ Đói quá — ăn gì đó đã rồi ngủ (đói ≤ 10, ngủ tiếp sẽ kiệt sức)!';
   if (env.water <= CARSLEEP3D.thirstGate) return '💧 Khát quá — uống gì đó đã rồi ngủ (khát ≤ 10, ngủ tiếp sẽ kiệt sức)!';
-  if (env.raining && env.stormToday && v.body < CARSLEEP3D.leakBodyMax) {
-    return '🌧️ Mưa to + thân xe thủng (< 30%) — xe dột, không ngủ được!';
-  }
   return null;
 }
 

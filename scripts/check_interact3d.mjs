@@ -212,7 +212,6 @@ check('wire: registerAllInteracts registers entries from feature modules only (0
   main3d.includes('registerGeneratorInteracts();') &&
   main3d.includes('registerSupplyCrateInteracts();') &&
   main3d.includes('registerFishingInteracts();') &&
-  main3d.includes('registerRainBarrelInteracts();') &&
   main3d.includes('registerButcherInteracts();') &&
   main3d.includes('registerCampfireInteracts();') &&
   main3d.includes('registerFarmInteracts();') &&
@@ -242,7 +241,6 @@ check('wire: registerAllInteracts registers entries from feature modules only (0
   readFileSync('src/renderer3d/generator3d.ts', 'utf8').includes("id: 'generator', priority: 35") &&
   readFileSync('src/renderer3d/supplydrop3d.ts', 'utf8').includes("id: 'supply-crate', priority: 45") &&
   readFileSync('src/renderer3d/farming3d.ts', 'utf8').includes("id: 'fishing-reel', priority: 60") &&
-  readFileSync('src/renderer3d/rainbarrel3d.ts', 'utf8').includes("id: 'rain-barrel', priority: 85") &&
   readFileSync('src/renderer3d/animals3d.ts', 'utf8').includes("id: 'butcher', priority: 88") &&
   readFileSync('src/renderer3d/cooking3d.ts', 'utf8').includes("id: 'campfire', priority: 89") &&
   readFileSync('src/renderer3d/farming3d.ts', 'utf8').includes("id: 'farm', priority: 90") &&

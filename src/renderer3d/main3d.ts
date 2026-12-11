@@ -13,7 +13,7 @@ import { DOOR_REACH, distToBoundary, distToDoorOpening, isFurnitureBlocked, isWa
 import { MAP_FINGERPRINT, checkMapFp } from '../mapFingerprint';
 import { insideAnyWater } from '../zombies';
 import { ZONES, findZonePortals, type ZoneId } from '../zones';
-import { buildCity3D, updatePuddleWetness, type City3DBuildResult } from './cityMesh';
+import { buildCity3D, type City3DBuildResult } from './cityMesh';
 import { FURN_LABEL_VI, Interior3DManager, buildingDisplayName, registerLootedPropsSave, registerSearchedFurnSave, type LootedPropsSaveHost, type SearchedFurnSaveHost } from './interior3d';
 import {
   buildingFloorCount3D, clampFloor,
@@ -36,10 +36,6 @@ import {
   registerForageInteracts, registerTrapInteracts, registerTrapSave, toxicMushroomEat3D, trapAnimalById3D,
   trapAnimalBonus3D, TRAP_KIND_NAME_3D,
   TRAPS3D, type ForageInteractHost, type Trap3D, type TrapInteractHost, type TrapSaveHost } from './forage3d';
-import {
-  RAINBARREL3D, barrelsForZone, canCraftRainBarrel,
-  canPlaceBarrelAt3D,
-  newRainBarrel3D, registerRainBarrelInteracts, registerRainBarrelSave, type RainBarrel3D, type RainBarrelInteractHost, type RainBarrelSaveHost } from './rainbarrel3d';
 import { projectZombieDots } from './mapDots';
 import { projectDots } from './mapDots';
 import { POI_MAP_MAX_DOTS, poisForMap } from './poimap3d';
@@ -55,7 +51,7 @@ import { FUEL3D, defaultTankFor, fuelStationsForZone, registerFuelInteracts, reg
 import { FIRE3D, applyDouse, fireCampfireWarnToast, fireHudText, fireMolotovToast, findHouseFire, isHouseBurnt, registerFireHourly, registerFireInteracts, registerFireSave, tryIgniteHouse, type FireHourlyHost, type FireInteractHost, type FireSaveHost, type HouseFire3D, type HouseFireStage } from './fire3d';
 import { registerTreeFireHourly, registerTreeFireSave, resolveLightningStrike, treeFireHudText, type LightningFireHost, type TreeFire3D, type TreeFireHourlyHost, type TreeFireSaveHost } from './lightningfire3d';
 import { SKILLBOOKS3D, SKILLBOOK_SKILL_NAMES, applyReadingSession, freshSkillBooks3d, isSkillBookId, readingBlocker, registerSkillBooksSave, skillBookDef, skillBookProgressLabel, type SkillBooksSave, type SkillBooksSaveHost } from './skillbooks3d';
-import { BOILWATER3D, barrelTaint, registerBoilWaterInteracts, taintedDrinkPoison3D, taintLabel, type BoilWaterInteractHost } from './boilwater3d';
+import { BOILWATER3D, registerBoilWaterInteracts, taintedDrinkPoison3D, type BoilWaterInteractHost } from './boilwater3d';
 import { DRIED_EAT_3D, PRESERVE3D, canCraftDryingRack, canPlaceRackAt3D, newDryingRack3D, preserveHudText, rackCraftBlocker, rackListLine, rackSlotColor, registerPreserveHourly, registerPreserveInteracts, registerPreserveSave, saltedEat3D, type DryingRack3D, type PreserveHourlyHost, type PreserveInteractHost, type PreserveSaveHost } from './preserve3d';
 // Đợt 6-herbal: thuốc thảo dược — chế từ cây hái (xem herbal3d.ts).
 import { HERBAL3D, HERBAL_RECIPES, bumpHerbalRemediesCrafted, canCraftHerbalRecipe, getHerbalRemediesCrafted, herbalCraftBlocker, herbalRecipeById, registerHerbalSave, setHerbalRemediesCrafted, type HerbalSaveHost } from './herbal3d';
@@ -92,12 +88,12 @@ import { grantStarterKit, UNIVERSAL_START, Inventory3D, type InventoryHost, type
 import { Combat3D, type CombatHost } from './combat3d';
 // loop12-A3: quần áo & giáp chống cắn mặc theo slot (pure module) —
  // mở rộng mới của đợt này, không phải vanilla (xem clothing3d.ts).
-import { CLOTHING3D, clothingSlotOf, clothingWarmBonusC, clothingWetBlock, freshClothing, isClothingId, registerClothingSave, repairClothingItem, unwearClothing, wearClothing, wornPanelRows, CLOTHING_SLOT_NAME, type ClothingSaveHost, type ClothingSlot, type ClothingWorn } from './clothing3d';
+import { CLOTHING3D, clothingSlotOf, clothingWarmBonusC, freshClothing, isClothingId, registerClothingSave, repairClothingItem, unwearClothing, wearClothing, wornPanelRows, CLOTHING_SLOT_NAME, type ClothingSaveHost, type ClothingSlot, type ClothingWorn } from './clothing3d';
 // charlook: ngoại hình dân thường kiểu Zomboid (màu da/tóc/áo/quần
 // chọn ở màn tạo nhân vật + vũ khí cận chiến đeo sau lưng).
 import { APPEARANCE_DEFAULTS, APPEARANCE_LABELS, APPEARANCE_OPTIONS, pickBackWeaponId, registerAppearanceSave, type Appearance, type AppearanceSaveHost } from './charlook3d';
 // loop10-feedback: text phản hồi chính xác cho nút chế / toast / cảnh báo nặng túi (pure module).
-import { hideCraftBlocker, missingItemsBlocker, overweightAddText, rainBarrelBlocker, shortBlocker } from './craftFeedback3d';
+import { hideCraftBlocker, missingItemsBlocker, overweightAddText, shortBlocker } from './craftFeedback3d';
 // loop7-seasonal: lịch game (ngày 1 = 1/1/2026) + mùa Hà Nội + Tết.
 import { gameDateForDay, isHumidSeasonDay, isTetDay, seasonLabelForDay, SEASONAL3D, weekdayVi } from './seasonal3d';
 import { absoluteGameMinutes, addWound3d, antibioticsActive, bandageWound, bandageWorstBleedingWound, BODY_PART_NAME3D, cureKnoxWithSerum, deserializeMedical3d, disinfectWorstWound, disinfectWound, freshMedical3d, isBleeding, isBandageDirty, isWoundInfected, knoxHoursLeft, knoxStage, KNOX_STAGE_NAME, removeBandage, serializeMedical3d, startAntibiotics, tickMedical3d, WOUND_NAME3D, woundSummary, type KnoxStage } from './medical3d';
@@ -198,7 +194,7 @@ import { isXpFloatSkill, pushXpFloat, xpFloatFrame, xpFloatText, XPFB_LIFETIME_M
 import {
   fatigueSev, hungerSev, knoxSev, MOODLE_SEV_LABEL, MOODLE_SEV_RANK,
   moodleCellHtml, moodleMoreLabel, moodleRowsForViewport,
-  moodleShownMax, moodleVisibleMax, poisonSev, thirstSev, wetSev,
+  moodleShownMax, moodleVisibleMax, poisonSev, thirstSev,
   type MoodleCellDef, type MoodleSev,
 } from './moodles3d';
 // UI đợt 9 — chip thú đồng hành trên HUD kiểu Zomboid (xem
@@ -268,7 +264,7 @@ import type { Sim } from './sim3d';
 import { WorldSim, type WorldSimHost } from './worldSim3d';
 import {
   RADIO3D, RADIO_ITEMS, buildForecast, filterRadioLogEntries, freshRadio3d, nearestHerd,
-  RADIO_FILTER_ORDER, RADIO_KIND_LABEL, rainWillFall, registerPoliceRadioInteracts, registerRadioHourly, registerRadioSave,
+  RADIO_FILTER_ORDER, RADIO_KIND_LABEL, registerPoliceRadioInteracts, registerRadioHourly, registerRadioSave,
   type Forecast3D, type PoliceRadioInteractHost, type PoliceRadioSpot, type RadioHourlyHost, type RadioLogFilter, type RadioSaveHost,
 } from './radio3d';
 import {
@@ -505,9 +501,6 @@ const ITEMS: Record<string, ItemDef> = {
   stone: { id: 'stone', name: '🪨 Đá', weight: 0.5, kind: 'mat', desc: 'Đá nhặt trong công viên' },
   trap_snare: { id: 'trap_snare', name: '🪤 Bẫy thỏ', weight: 0.6, kind: 'mat', desc: 'Bẫy đã chế — đặt ngoài trời gần cỏ [E] để bắt thỏ/chuột' },
   trap_bird: { id: 'trap_bird', name: '🪤 Bẫy chim', weight: 0.5, kind: 'mat', desc: 'Bẫy đã chế — đặt ngoài trời gần cỏ [E] để bắt chim' },
-  // loop6-rainbarrel: thùng hứng nước mưa đã chế — đặt ngoài trời
-  // [E] để hứng mưa (100 đơn vị = 10 chai); uống/tưới từ thùng [E].
-  rain_barrel: { id: 'rain_barrel', name: '🛢️ Thùng chứa nước mưa', weight: 2.0, kind: 'mat', desc: 'Thùng đã chế — đặt ngoài trời [E] để hứng nước mưa (tối đa 100 đơn vị = 10 chai)' },
   // Đợt 5-chicken: nuôi gà lấy trứng — trứng ăn sống/luộc được,
   // gà sống mua/thuần rồi thả nuôi, chuồng chế [C] rồi đặt [E].
   egg: { id: 'egg', name: '🥚 Trứng gà', weight: 0.06, kind: 'food', desc: 'Trứng gà tươi — ăn sống +12 Đói, luộc [K] thành Trứng luộc +25 Đói; hỏng sau 7 ngày' },
@@ -541,25 +534,25 @@ const ITEMS: Record<string, ItemDef> = {
   leather_pouch: { id: 'leather_pouch', name: '🎒 Bao da', weight: 0.4, kind: 'mat', desc: 'Mang trong túi: sức chứa +4 kg (không cần mặc)' },
   leather_vest: { id: 'leather_vest', name: '🦺 Áo da thô', weight: 1.2, kind: 'mat', desc: 'Mang trong túi: zombie cắn nhẹ hơn 30% (10 → 7 máu)' },
   // loop12-A3: quần áo mặc được theo slot Đầu/Thân/Tay/Chân (xem
-  // clothing3d.ts) — mặc trong túi [I], đỡ cắn theo vùng, giữ ấm +
-  // chống ướt, có độ bền + vá được. Giáp da thú CHỈ chế được [C]
+  // clothing3d.ts) — mặc trong túi [I], đỡ cắn theo vùng, giữ ấm,
+  // có độ bền + vá được. Giáp da thú CHỈ chế được [C]
   // (2 Da hươu + 2 Gân thú + 1 Chỉ), không lục ra.
-  moto_helmet: { id: 'moto_helmet', name: '🪖 Mũ bảo hiểm', weight: 1.0, kind: 'mat', desc: 'Mặc (Đầu): đỡ cắn 15% mọi vùng, ấm +1°C, chống ướt 10%' },
+  moto_helmet: { id: 'moto_helmet', name: '🪖 Mũ bảo hiểm', weight: 1.0, kind: 'mat', desc: 'Mặc (Đầu): đỡ cắn 15% mọi vùng, ấm +1°C' },
   winter_beanie: { id: 'winter_beanie', name: '🧶 Mũ len', weight: 0.1, kind: 'mat', desc: 'Mặc (Đầu): ấm +2°C' },
-  winter_jacket: { id: 'winter_jacket', name: '🧥 Áo khoác đông', weight: 1.2, kind: 'mat', desc: 'Mặc (Thân): đỡ cắn 25% thân/tay, ấm +4°C, chống ướt 20%' },
-  leather_jacket: { id: 'leather_jacket', name: '🧥 Áo khoác da', weight: 1.5, kind: 'mat', desc: 'Mặc (Thân): đỡ cắn 35% thân/tay, ấm +2°C, chống ướt 30%' },
+  winter_jacket: { id: 'winter_jacket', name: '🧥 Áo khoác đông', weight: 1.2, kind: 'mat', desc: 'Mặc (Thân): đỡ cắn 25% thân/tay, ấm +4°C' },
+  leather_jacket: { id: 'leather_jacket', name: '🧥 Áo khoác da', weight: 1.5, kind: 'mat', desc: 'Mặc (Thân): đỡ cắn 35% thân/tay, ấm +2°C' },
   hide_armor: { id: 'hide_armor', name: '🛡️ Giáp da thú', weight: 2.0, kind: 'mat', desc: 'Mặc (Thân): đỡ cắn 55% thân/tay, ấm +2°C — chỉ chế được [C]' },
   // Dây thừng ga (sheet rope B42): chế [C] từ 1 Vải, gắn cửa sổ tầng
   // trên để leo lên/xuống (xem sheetrope3d.ts) — 1 dây/tầng.
   sheet_rope: { id: 'sheet_rope', name: '🧶 Dây thừng ga', weight: 0.5, kind: 'mat', desc: 'Dây thừng buộc từ vải — gắn vào cửa sổ tầng trên để leo lên/xuống [E] (1 dây/tầng, cần Búa + 1 Đinh)' },
   work_gloves: { id: 'work_gloves', name: '🧤 Găng tay lao động', weight: 0.2, kind: 'mat', desc: 'Mặc (Tay): đỡ cắn 20% tay (khi không mặc áo), ấm +1°C' },
-  military_boots: { id: 'military_boots', name: '🥾 Ủng quân đội', weight: 1.0, kind: 'mat', desc: 'Mặc (Chân): đỡ cắn 30% chân, ấm +1°C, chống ướt 30%' },
+  military_boots: { id: 'military_boots', name: '🥾 Ủng quân đội', weight: 1.0, kind: 'mat', desc: 'Mặc (Chân): đỡ cắn 30% chân, ấm +1°C' },
   cabbage: { id: 'cabbage', name: '🥬 Bắp cải', weight: 0.4, kind: 'food', desc: '+30 Đói, +4 Máu' },
   carrot: { id: 'carrot', name: '🥕 Cà rốt', weight: 0.3, kind: 'food', desc: '+30 Đói, +4 Máu' },
   potato: { id: 'potato', name: '🥔 Khoai tây', weight: 0.4, kind: 'food', desc: '+30 Đói, +4 Máu' },
   tomato: { id: 'tomato', name: '🍅 Cà chua', weight: 0.3, kind: 'food', desc: '+30 Đói, +4 Máu' },
   water_bottle: { id: 'water_bottle', name: '💧 Chai nước suối', weight: 0.5, kind: 'water', desc: '+45 Khát, +25 Thể lực' },
-  // Đợt 4-boilwater: chai nước bẩn (múc từ thùng mưa/hồ) — uống
+  // Đợt 4-boilwater: chai nước bẩn (múc từ hồ) — uống
   // sống 50% ngộ độc +30 (xem boilwater3d.ts); đun sôi ở lửa
   // trại/bếp [K] thành chai nước suối sạch.
   dirty_water: { id: 'dirty_water', name: '💧 Nước bẩn', weight: 0.5, kind: 'water', desc: 'Uống sống 50% ngộ độc — đun sôi ở lửa trại/bếp [K] mới an toàn' },
@@ -738,14 +731,12 @@ const ITEMS: Record<string, ItemDef> = {
   fever_tea: { id: 'fever_tea', name: '🍵 Trà hạ sốt', weight: 0.2, kind: 'med', desc: 'Chữa khỏi cảm lạnh (không chữa viêm phổi)' },
   herbal_poison: { id: 'herbal_poison', name: '☠️ Thuốc độc thảo dược', weight: 0.1, kind: 'med', desc: 'ĐỪNG UỐNG — uống vào +40 ngộ độc!' },
   vitamins: { id: 'vitamins', name: '💊 Vitamin', weight: 0.1, kind: 'med', desc: '+10 Máu, +20 Thể lực' },
-  // loop7-seasonal: +4 món (63 -> 67). Bánh chưng/mứt Tết chỉ lục
-  // được trong tuần Tết (ngày 45–55); áo mưa lục được quanh năm,
-  // nhiều nhất mùa mưa; lì xì mở ra 1–2 món nhỏ. Ô/dù KHÔNG thêm:
-  // áo mưa đã gánh vai trò chống ướt (ô chỉ che kém hơn mà trùng
-  // công dụng) — lì xì là món Tết đặc trưng hơn nên giữ trong 4 món.
+  // loop7-seasonal: +3 món (63 -> 66). Bánh chưng/mứt Tết chỉ lục
+  // được trong tuần Tết (ngày 45–55); lì xì mở ra 1–2 món nhỏ.
+  // Ô/dù KHÔNG thêm (ô chỉ che kém hơn mà trùng công dụng) — lì xì
+  // là món Tết đặc trưng hơn nên giữ trong 3 món.
   banh_chung: { id: 'banh_chung', name: '🍚 Bánh chưng', weight: 0.8, kind: 'food', desc: '+40 Đói, +4 Máu — hỏng sau 4 ngày (chỉ có dịp Tết)' },
   mut_tet: { id: 'mut_tet', name: '🍬 Mứt Tết', weight: 0.2, kind: 'food', desc: '+15 Đói, +2 Máu — đồ khô, để lâu được (chỉ có dịp Tết)' },
-  raincoat: { id: 'raincoat', name: '🌧️ Áo mưa', weight: 0.6, kind: 'mat', desc: 'Mang trong túi: đi mưa ướt chậm hơn 70% (không cần mặc)' },
   li_xi: { id: 'li_xi', name: '🧧 Bao lì xì', weight: 0.05, kind: 'mat', desc: 'Dùng trong túi: mở ra 1–2 món nhỏ ngẫu nhiên (chỉ có dịp Tết)' },
   // Đợt 5-preserve: muối + giá phơi + đồ muối/khô — ướp muối rồi
   // phơi khô ngoài nắng thì không hỏng nữa (xem preserve3d.ts).
@@ -3254,10 +3245,6 @@ let selectedAppearance: Appearance = { ...APPEARANCE_DEFAULTS };
 
 let currentMap: GameMap | null = null;
 let cityResult: City3DBuildResult | null = null;
-/** loop12-lights — độ ướt vũng nước mưa toàn cục (mưa là thời tiết
- *  chung cả quận nên giữ nguyên khi đổi quận, chỉ reset khi nhân vật
- *  mới). Đơn vị [0, 1], chạy theo PHÚT GAME trong animate(). */
-let puddleWet = 0;
 let labelNodes: { el: HTMLDivElement; lm: City3DBuildResult['landmarks'][number] }[] = [];
 /** Pooled red-dot divs for the map view (M): one per zombie slot
  *  (MAX_ZOMBIES), created once at boot and reused across zone loads.
@@ -4380,28 +4367,17 @@ function refreshTrapVisuals(): void {
  *  của đúng quận thương nhân đang đứng — map quận khác không có
  *  landmark đó (fallback kind sẽ chỉ nhầm chợ khác). */
 
-// --- Rain barrels (loop6-rainbarrel) --------------------------------------
-// Barrels live in a plain array + save (field `rainBarrels`, no
-// SAVE_VERSION bump — old saves load with no barrels). Like traps
-// (and unlike fxMgr generators pre-loop3) the array is NEVER wiped
-// by loadZone/clearAll, so a barrel survives teleports; rain is
-// global per day, so barrels in other zones keep filling while the
-// player is away. barrelVersion bumps on any level change so the
-// prompt [E] refreshes.
-let rainBarrels: RainBarrel3D[] = [];
-let barrelVersion = 0;
-
 // --- Drying racks (đợt 5-preserve) ----------------------------------------
 // Giá phơi sống trong plain array + save (field `dryingRacks`, no
 // SAVE_VERSION bump — old saves load with no racks), cùng mẫu với
-// thùng mưa: array KHÔNG bị loadZone xóa, giá theo quận.
+// bẫy thú: array KHÔNG bị loadZone xóa, giá theo quận.
 let dryingRacks: DryingRack3D[] = [];
 let rackVersion = 0;
 
 // --- Bẫy phòng thủ (đợt 6-traps2) -----------------------------------------
 // Hố gai + hàng rào điện sống trong plain array + save (fragment
 // `traps2`, không bump SAVE_VERSION — save cũ thiếu field thì bắt
-// đầu từ 0), cùng mẫu thùng mưa/giá phơi: array KHÔNG bị loadZone
+// đầu từ 0), cùng mẫu giá phơi/bẫy thú: array KHÔNG bị loadZone
 // xóa, bẫy theo quận. Hố gai tối đa 6 toàn thế giới.
 let spikePits: SpikePit3D[] = [];
 let electricFences: ElectricFence3D[] = [];
@@ -4447,15 +4423,6 @@ function refreshTetLanterns(): void {
   scene.add(group);
   tetLanterns = group;
 }
-/** Absolute game-minutes of the last rain-fill tick (see
- *  WorldSim.tickRainBarrelsHere in worldSim3d.ts). */
-let barrelLastAbsMin = 0;
-const barrelGroup = new THREE.Group();
-scene.add(barrelGroup);
-const barrelBodyMat = new THREE.MeshLambertMaterial({ color: 0x7a5230 });
-const barrelRimMat = new THREE.MeshLambertMaterial({ color: 0x5d3d22 });
-const barrelWaterMat = new THREE.MeshLambertMaterial({ color: 0x3d7ab8 });
-
 // Đợt 5-preserve: giá phơi — 2 cột gỗ + 2 thanh ngang, món đang
 // phơi treo thành hộp nhỏ màu theo món trên thanh ngang trên.
 const rackGroup = new THREE.Group();
@@ -4468,7 +4435,7 @@ function rackSlotMat(color: number): THREE.MeshLambertMaterial {
   return m;
 }
 
-/** Giá trong quận hiện tại (chỉ render quận này, như thùng mưa). */
+/** Giá trong quận hiện tại (chỉ render quận này). */
 function racksHere(): DryingRack3D[] {
   return dryingRacks.filter((r) => (r.zone ?? state.zoneSlug) === state.zoneSlug);
 }
@@ -4502,35 +4469,6 @@ function refreshRackVisuals(): void {
   }
 }
 
-/** Barrels placed in the current zone (other zones' barrels keep
- *  filling while the player is away, but only render here). */
-function barrelsHere(): RainBarrel3D[] {
-  return barrelsForZone(rainBarrels, state.zoneSlug);
-}
-
-function refreshBarrelVisuals(): void {
-  barrelGroup.clear();
-  for (const b of barrelsHere()) {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.48, 1.0, 12), barrelBodyMat);
-    body.position.y = 0.5;
-    body.castShadow = true;
-    g.add(body);
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.57, 0.57, 0.08, 12), barrelRimMat);
-    rim.position.y = 0.98;
-    g.add(rim);
-    if (b.water > 0) {
-      // Water surface rises with the level (0.15 empty -> 0.9 full).
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.48, 12), barrelWaterMat);
-      disc.rotation.x = -Math.PI / 2;
-      disc.position.y = 0.15 + 0.75 * (b.water / RAINBARREL3D.capacity);
-      g.add(disc);
-    }
-    g.position.set(b.x, 0, b.z);
-    barrelGroup.add(g);
-  }
-}
-
 /** Nearest item in a list to the player within maxD (M2): the
  *  three nearest* helpers shared this loop, so one generic now
  *  serves all three — each keeps its own signature + default
@@ -4542,10 +4480,6 @@ function nearestToPlayer<T extends { x: number; z: number }>(items: readonly T[]
     if (d < bd) { bd = d; best = it; }
   }
   return best;
-}
-
-function nearestBarrel(maxD: number = RAINBARREL3D.reach): RainBarrel3D | null {
-  return nearestToPlayer(barrelsHere(), maxD);
 }
 
 /** Đợt 5-preserve: giá gần người chơi nhất trong tầm [E]. */
@@ -4621,24 +4555,23 @@ function refreshTrap2Visuals(): void {
   }
 }
 
-/** The shared placement-world adapter for rain barrels, traps
- *  and farm plots (M1): the three adapters were line-identical
- *  except the final `*Near` field, so one object now serves all
- *  three pure placement checks (canPlaceBarrelAt3D /
- *  canPlaceTrapAt3D / canDigAt3D) — the extra fields are ignored
+/** The shared placement-world adapter for traps
+ *  and farm plots (M1): the adapters were line-identical
+ *  except the final `*Near` field, so one object now serves
+ *  the pure placement checks (canPlaceTrapAt3D /
+ *  canDigAt3D) — the extra fields are ignored
  *  by each interface (structural typing). builtNear blocks walls
  *  + generators + campfires for all three: farmWorld used to miss
  *  the campfire clause only because it predates campfires
  *  (farming 7f7dca3 17:39 < cooking 113c234 19:49, same day) — an
  *  oversight, not a rule, so plots now block near campfires too. */
-function placementWorld(): { isWater(x: number, z: number): boolean; isInsideBuilding(x: number, z: number): boolean; roadEdgeDist(x: number, z: number): number; builtNear(x: number, z: number, r: number): boolean; barrelNear(x: number, z: number, r: number): boolean; trapNear(x: number, z: number, r: number): boolean; plotNear(x: number, z: number, r: number): boolean; rackNear(x: number, z: number, r: number): boolean; pitNear(x: number, z: number, r: number): boolean; fenceNear(x: number, z: number, r: number): boolean; inBounds(x: number, z: number): boolean } {
+function placementWorld(): { isWater(x: number, z: number): boolean; isInsideBuilding(x: number, z: number): boolean; roadEdgeDist(x: number, z: number): number; builtNear(x: number, z: number, r: number): boolean; trapNear(x: number, z: number, r: number): boolean; plotNear(x: number, z: number, r: number): boolean; rackNear(x: number, z: number, r: number): boolean; pitNear(x: number, z: number, r: number): boolean; fenceNear(x: number, z: number, r: number): boolean; inBounds(x: number, z: number): boolean } {
   const map = currentMap!;
   return {
     isWater: (x, z) => insideAnyWater(map, x, z),
     isInsideBuilding: (x, z) => hitBuildingFast(map, x, z),
     roadEdgeDist: (x, z) => nearestRoadEdgeDist(x, z),
     builtNear: (x, z, r) => fxMgr.walls.some((w) => Math.hypot(w.x - x, w.z - z) < r + 1.2) || fxMgr.generators.some((g) => Math.hypot(g.x - x, g.z - z) < r + 1.2) || campfires.some((f) => Math.hypot(f.x - x, f.z - z) < r + 1.2),
-    barrelNear: (x, z, r) => rainBarrels.some((b) => Math.hypot(b.x - x, b.z - z) < r),
     rackNear: (x, z, r) => dryingRacks.some((rk) => Math.hypot(rk.x - x, rk.z - z) < r),
     trapNear: (x, z, r) => forageTraps.some((t) => Math.hypot(t.x - x, t.z - z) < r),
     plotNear: (x, z, r) => farmPlots.some((p) => Math.hypot(p.x - x, p.z - z) < r),
@@ -5398,7 +5331,6 @@ const sim: Sim = {
   get coops() { return coops; },
   get farmPlots() { return farmPlots; },
   get forageTraps() { return forageTraps; },
-  get rainBarrels() { return rainBarrels; },
   get dryingRacks() { return dryingRacks; },
   get spikePits() { return spikePits; },
   get electricFences() { return electricFences; },
@@ -5413,21 +5345,16 @@ const sim: Sim = {
   zombieSim,
   zombieIndex,
   worldMgr,
-  fxMgr,
   interiorMgr,
   coopMgr,
   get farmLastDay() { return farmLastDay; },
   set farmLastDay(d: number) { farmLastDay = d; },
   get trapLastDay() { return trapLastDay; },
   set trapLastDay(d: number) { trapLastDay = d; },
-  get barrelLastAbsMin() { return barrelLastAbsMin; },
-  set barrelLastAbsMin(v: number) { barrelLastAbsMin = v; },
   get farmVersion() { return farmVersion; },
   set farmVersion(v: number) { farmVersion = v; },
   get trapVersion() { return trapVersion; },
   set trapVersion(v: number) { trapVersion = v; },
-  get barrelVersion() { return barrelVersion; },
-  set barrelVersion(v: number) { barrelVersion = v; },
   get rackVersion() { return rackVersion; },
   set rackVersion(v: number) { rackVersion = v; },
   get dogVersion() { return dogVersion; },
@@ -5457,7 +5384,6 @@ const worldSimHost: WorldSimHost = {
   spawnTracer,
   refreshPlotMeshes,
   refreshTrapVisuals,
-  refreshBarrelVisuals,
   playBark,
   playHurt,
   playMeow,
@@ -6159,13 +6085,6 @@ function useInventoryItem(id: string): void {
     }
     playLootChime(); renderInventoryModal(); syncHud(); return;
   }
-  // loop7-seasonal: áo mưa là đồ thụ động — cứ mang trong túi là
-  // đi mưa ướt chậm hơn 70% (xem tickDeepSurvival), dùng chỉ để
-  // nhắc lại chứ không tốn món.
-  if (id === 'raincoat') {
-    showToast('🌧️ Áo mưa — cứ mang trong túi, đi mưa sẽ ướt chậm hơn 70% (không cần mặc).');
-    renderInventoryModal(); syncHud(); return;
-  }
   // Đợt 16 — moodstats: hút thuốc giải stress kiểu vanilla (3D chưa
   // có trait Smoker nên ai hút cũng được giảm nhẹ: Stress −5, Buồn
   // bã −2, Chán −2; 1 điếu mỗi lần). Thuốc lá kind 'mat' nên không
@@ -6668,7 +6587,7 @@ function renderPetChips(): void {
 
 // UI đợt 13 — chip môi trường màn hẹp kiểu Zomboid (hudenv): dòng
 // #hud-env đầy đủ bị ẩn hẳn ở 2 breakpoint màn hẹp nên trên màn hẹp
-// chỉ hiện chip gọn KHI BẤT THƯỜNG (Ướt / thân nhiệt lệch / Điện
+// chỉ hiện chip gọn KHI BẤT THƯỜNG (thân nhiệt lệch / Điện
 // CẮT / Nước CẮT / cảm lạnh / đau cơ / cháy / giá phơi). Sig-cache
 // như renderPetChips để không churn DOM mỗi khung hình; chỉ bật
 // class has-alert — KHÔNG set style.display trực tiếp để media
@@ -6676,7 +6595,7 @@ function renderPetChips(): void {
 let lastEnvAlertSig = '\0';
 function renderEnvAlertChips(): void {
   const chips = envAlertChips({
-    wetness: deep.wetness, tempC: deep.tempC,
+    tempC: deep.tempC,
     powerCut: !deep.powerOn, waterCut: !deep.waterGridOn,
     coldText: coldHudText(coldState),
     soreText: soreHudText(exerciseState, nowAbsMin()),
@@ -7636,7 +7555,7 @@ function renderHealthModal(): void {
   const bars = healthBarDefs({
     hp: state.hp, maxHp: state.maxHp, food: state.food, water: state.water,
     fatigue: deep.fatigue, stamina: state.stamina, staminaMax: staminaMax(),
-    tempC: deep.tempC, wetness: deep.wetness,
+    tempC: deep.tempC,
   });
   const rows: string[] = [];
   rows.push(`<div class="hp-wrap"><div class="hp-diagram">`
@@ -8191,22 +8110,14 @@ function renderCraftModal(): void {
     // thiếu — KHÔNG tự bịa thêm cổng cấp (đó là đổi logic gameplay).
     { id: 'trap_snare', name: '🪤 Bẫy thỏ', req: '2 Cành cây + 1 Dây thừng · Cần Sinh tồn 1', ok: countItem('branch') >= 2 && countItem('rope') >= 1, blocker: miss([{ id: 'branch', qty: 2 }, { id: 'rope', qty: 1 }]), xp: 15, xpSkill: 'survival' },
     { id: 'trap_bird', name: '🪤 Bẫy chim', req: '1 Cành cây + 1 Chỉ · Cần Sinh tồn 1', ok: countItem('branch') >= 1 && countItem('thread') >= 1, blocker: miss([{ id: 'branch', qty: 1 }, { id: 'thread', qty: 1 }]), xp: 15, xpSkill: 'survival' },
-    // loop6-rainbarrel: thùng hứng nước mưa — vanilla B42 barrel
-    // (Mộc 5, 6 ván + 5 đinh + bạt) thu gọn cho 3D: 4 ván + 4 đinh
-    // + 1 vải làm lớp lót, cần Mộc 3, +50 XP. Chế xong cầm ra
-    // ngoài trời [E] đặt (chỉ ngoài trời mới hứng được mưa).
-    // loop10-feedback: đây chính là bug gốc — đủ đồ mà thiếu cấp
-    // Mộc 3 thì nút phải nói "Cần Mộc 3 (đang …)", không
-    // được nói "Thiếu đồ".
-    { id: 'rain_barrel', name: '🛢️ Thùng chứa nước mưa', req: '4 Ván gỗ + 4 Đinh + 1 Vải · Cần Mộc 3', ok: canCraftRainBarrel(countItem('plank'), countItem('nails'), countItem('cloth'), deep.skills.carpentry.level).ok, blocker: rainBarrelBlocker(countItem('plank'), countItem('nails'), countItem('cloth'), deep.skills.carpentry.level), xp: 50, xpSkill: 'carpentry' },
     // Đợt 5-preserve: giá phơi + ướp muối thịt/cá — ướp muối trước
     // rồi treo lên giá phơi ngoài nắng (xem preserve3d.ts: thịt/cá
     // tươi KHÔNG phơi thẳng được, bắt buộc ướp muối trước).
     { id: 'drying_rack', name: '☀️ Giá phơi', req: '4 Ván gỗ + 2 Dây thừng · Cần Mộc 1', ok: canCraftDryingRack(countItem('plank'), countItem('rope'), deep.skills.carpentry.level).ok, blocker: rackCraftBlocker(countItem('plank'), countItem('rope'), deep.skills.carpentry.level), xp: 25, xpSkill: 'carpentry' },
     { id: 'salted_meat', name: '🧂 Ướp muối Thịt tươi', req: '1 Thịt tươi + 1 Muối', ok: countItem('raw_meat') >= 1 && countItem('salt') >= 1, blocker: miss([{ id: 'raw_meat', qty: 1 }, { id: 'salt', qty: 1 }]), xp: 15, xpSkill: 'cooking' },
     { id: 'salted_fish', name: '🧂 Ướp muối Cá tươi', req: '1 Cá tươi + 1 Muối', ok: countItem('fish') >= 1 && countItem('salt') >= 1, blocker: miss([{ id: 'fish', qty: 1 }, { id: 'salt', qty: 1 }]), xp: 15, xpSkill: 'cooking' },
-    // Đợt 5-chicken: chuồng gà — rẻ hơn thùng mưa (6 ván + 6 đinh,
-    // không cần vải, Mộc 2) để làm sớm được; chế xong cầm ra
+    // Đợt 5-chicken: chuồng gà — 6 ván + 6 đinh (không cần vải,
+    // Mộc 2) để làm sớm được; chế xong cầm ra
     // ngoài trời [E] đặt (chỉ ngoài trời mới nuôi gà được).
     { id: 'chicken_coop', name: '🛖 Chuồng gà', req: '6 Ván gỗ + 6 Đinh · Cần Mộc 2', ok: canCraftChickenCoop(countItem('plank'), countItem('nails'), deep.skills.carpentry.level).ok, blocker: chickenCoopBlocker(countItem('plank'), countItem('nails'), deep.skills.carpentry.level), xp: 40, xpSkill: 'carpentry' },
     // Đợt 6-herbal: thuốc thảo dược — chế từ cây hái, cần Y tế 1/2
@@ -8243,21 +8154,11 @@ function renderCraftModal(): void {
       const status = t.caught ? `✅ đã dính ${trapAnimalById3D(t.caught).name} — về thu hoạch!` : t.bait ? `🎯 có mồi (${t.bait === 'worm' ? 'Giun' : 'Quả dại'})` : '⚪ chưa có mồi';
       return `<div class="inv-row"><div><b>${TRAP_KIND_NAME_3D[t.kind]}</b><small>${status} · ${dist}</small></div></div>`;
     }).join('');
-  // loop6-rainbarrel: danh sách thùng đã đặt (mức nước, vị trí) —
-  // đặt trên cùng modal chế tạo như bẫy, cập nhật mỗi lần mở [C].
-  const barrelListHtml = rainBarrels.length === 0
-    ? '<div style="color:#8fa0b0;font-size:12.5px;padding:6px 0 10px;">🛢️ Chưa đặt thùng mưa nào — chế thùng ở dưới, ra ngoài trời đặt [E]; trời mưa tự đầy (tối đa 100 đơn vị = 10 chai), đứng gần bấm [E] để uống hoặc tưới luống.</div>'
-    : `<div style="font-weight:700;margin:6px 0 2px;">🛢️ Thùng mưa đã đặt (${rainBarrels.length})</div>` + rainBarrels.map((b) => {
-      const here = (b.zone ?? state.zoneSlug) === state.zoneSlug;
-      const dist = here ? `cách ~${Math.round(Math.hypot(b.x - player.x, b.z - player.z))} m` : `ở quận ${b.zone}`;
-      const status = b.water <= 0 ? '⚪ trống — chờ trời mưa' : `💧 ${Math.floor(b.water)}/${RAINBARREL3D.capacity} đơn vị (${Math.floor(b.water / RAINBARREL3D.unitsPerBottle)} chai) · nước ${taintLabel(barrelTaint(b))}${barrelTaint(b) >= BOILWATER3D.cleanBelow ? ' — đun sôi [K] mới uống được' : ''}`;
-      return `<div class="inv-row"><div><b>Thùng chứa nước mưa</b><small>${status} · ${dist}${here && fxMgr.raining ? ' · 🌧️ đang hứng mưa' : ''}</small></div></div>`;
-    }).join('');
   // Đợt 5-preserve: danh sách giá phơi đã đặt (tiến độ khô, vị
   // trí) — đặt trên cùng modal chế tạo như bẫy/thùng, cập nhật
   // mỗi lần mở [C].
   const rackListHtml = dryingRacks.length === 0
-    ? '<div style="color:#8fa0b0;font-size:12.5px;padding:6px 0 10px;">☀️ Chưa đặt giá phơi nào — chế giá ở dưới, ra ngoài trời đặt [E]; treo Thịt/Cá đã muối, rau củ, quả dại hoặc nấm lên phơi nắng (rau/quả/nấm 24 giờ nắng, cá muối 48, thịt muối 72 — mưa làm ướt lại, coi chừng thú phá ban đêm).</div>'
+    ? '<div style="color:#8fa0b0;font-size:12.5px;padding:6px 0 10px;">☀️ Chưa đặt giá phơi nào — chế giá ở dưới, ra ngoài trời đặt [E]; treo Thịt/Cá đã muối, rau củ, quả dại hoặc nấm lên phơi nắng (rau/quả/nấm 24 giờ nắng, cá muối 48, thịt muối 72 — coi chừng thú phá ban đêm).</div>'
     : `<div style="font-weight:700;margin:6px 0 2px;">☀️ Giá phơi đã đặt (${dryingRacks.length})</div>` + dryingRacks.map((r) => {
       return `<div class="inv-row"><div><b>Giá phơi</b><small>${rackListLine(r, player.x, player.z, state.zoneSlug, (id) => ITEMS[id]?.name)}</small></div></div>`;
     }).join('');
@@ -8292,7 +8193,7 @@ function renderCraftModal(): void {
         const fav = favRecipeIds.includes(r.id);
         return `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${r.req} · ${craftXpLabel(r.xp, r.xpSkill)}</small></div><button class="sm-btn craft-fav${fav ? ' on' : ''}" data-fav="${r.id}" title="${fav ? 'Bỏ yêu thích' : 'Yêu thích công thức này'}">${fav ? '★' : '☆'}</button><button class="sm-btn ${r.ok ? 'ok' : ''}" data-craft="${r.id}">${r.ok ? 'Chế tạo' : shortBlocker(r.blocker ?? 'Thiếu đồ')}</button></div>`;
       }).join('');
-  el.innerHTML = trapListHtml + barrelListHtml + rackListHtml + herbalLineHtml + trap2ListHtml + recipesHtml;
+  el.innerHTML = trapListHtml + rackListHtml + herbalLineHtml + trap2ListHtml + recipesHtml;
   // UI đợt 8 — nút ☆/★ favorite từng công thức: bấm là đổi ★, lưu
   // save ngay (fragment `craftfilter`), render lại để công thức đã
   // ★ nhảy lên đầu. Nút này khác nút Chế tạo (data-craft) nên không
@@ -8372,15 +8273,6 @@ function renderCraftModal(): void {
         removeItem('branch', 2); removeItem('rope', 1); addItem('trap_snare', 1); addXp('survival', 15); showToast('🪤 Chế tạo +1 Bẫy thỏ! Ra công viên [E] đặt bẫy, rồi đặt mồi Giun/Quả dại.');
       } else if (id === 'trap_bird' && countItem('branch') >= 1 && countItem('thread') >= 1) {
         removeItem('branch', 1); removeItem('thread', 1); addItem('trap_bird', 1); addXp('survival', 15); showToast('🪤 Chế tạo +1 Bẫy chim! Ra công viên [E] đặt bẫy, rồi đặt mồi Giun/Quả dại.');
-      } else if (id === 'rain_barrel' && canCraftRainBarrel(countItem('plank'), countItem('nails'), countItem('cloth'), deep.skills.carpentry.level).ok) {
-        removeItem('plank', RAINBARREL3D.craftPlanks); removeItem('nails', RAINBARREL3D.craftNails); removeItem('cloth', RAINBARREL3D.craftCloth);
-        if (!addItem('rain_barrel', 1)) {
-          // Túi đầy sau khi đã trừ nguyên liệu: hoàn lại đủ đồ.
-          addItem('plank', RAINBARREL3D.craftPlanks); addItem('nails', RAINBARREL3D.craftNails); addItem('cloth', RAINBARREL3D.craftCloth);
-          showToast('⚠️ Túi quá nặng — không cầm nổi thùng! Dọn chỗ rồi chế lại (đã hoàn nguyên liệu).');
-          return;
-        }
-        carpentryXp(RAINBARREL3D.craftXp); showToast('🛢️ Chế tạo +1 Thùng chứa nước mưa! Ra ngoài trời [E] đặt thùng — trời mưa sẽ tự đầy (tối đa 100 đơn vị = 10 chai).');
       } else if (id === 'drying_rack' && canCraftDryingRack(countItem('plank'), countItem('rope'), deep.skills.carpentry.level).ok) {
         removeItem('plank', PRESERVE3D.craftPlanks); removeItem('rope', PRESERVE3D.craftRope);
         if (!addItem('drying_rack', 1)) {
@@ -8451,7 +8343,7 @@ function renderCraftModal(): void {
         // loop9-hidecraft: 7 công thức da/gân/xương (hidecraft3d.ts) —
         // trừ nguyên liệu theo nhóm đã chọn (bao da ưu tiên da hươu
         // khi có, không thì 2 da thỏ), cộng XP Chế tạo, thành phẩm
-        // vào túi (túi đầy thì hoàn nguyên liệu như thùng mưa).
+        // vào túi (túi đầy thì hoàn nguyên liệu như bẫy thú).
         const recipe = findHideCraftRecipe(id)!;
         const chk = canCraftHideRecipe(recipe, (x) => countItem(x), deep.skills.crafting.level);
         if (!chk.ok || !chk.picks) { showToast(blockerById.get(id) ?? 'Không đủ nguyên liệu trong túi!'); return; }
@@ -8763,7 +8655,7 @@ function nightmareCtxNow(): { knox: boolean; bleeding: boolean; infectedWound: b
 /** Mở modal chọn giờ ngủ. Gate cũ giữ nguyên: trong nhà thì
  *  zombie <12m không ngủ được; trong xe thì <8m không ngủ được.
  *  Đợt 6-carsleep: ngủ xe còn qua carSleepBlocker (xe máy/xe đạp,
- *  xe đang chạy, đói/khát nặng, mưa to + xe dột). */
+ *  xe đang chạy, đói/khát nặng, bão + xe dột). */
 function openSleepModal(): void {
   if (state.dead) return;
   if (drivingVehicle) return showToast('🛌 Xuống xe rồi ngủ — không ngủ được khi đang lái!');
@@ -8775,8 +8667,6 @@ function openSleepModal(): void {
     const v = nearestSleepVehicle();
     const reason = v ? carSleepBlocker(v, {
       driving: !!drivingVehicle,
-      raining: fxMgr.raining,
-      stormToday: stormWillHappen(state.day),
       food: state.food,
       water: state.water,
       zombieNear,
@@ -8848,13 +8738,11 @@ function confirmSleep(): void {
   const gate = found.spot === 'vehicle' ? SLEEP_VEHICLE_GATE_M : SLEEP_HOUSE_GATE_M;
   const zombieNear = !!nearestLiveZombieWithin(gate);
   // Đợt 6-carsleep: kiểm lại gate xe lúc bấm Ngủ (zombie có thể vừa
-  // tới, trời có thể vừa đổ mưa) — cùng luật với openSleepModal.
+  // tới, bão có thể vừa nổi) — cùng luật với openSleepModal.
   const carV = found.spot === 'vehicle' ? nearestSleepVehicle() : null;
   if (found.spot === 'vehicle') {
     const reason = carV ? carSleepBlocker(carV, {
       driving: !!drivingVehicle,
-      raining: fxMgr.raining,
-      stormToday: stormWillHappen(state.day),
       food: state.food,
       water: state.water,
       zombieNear,
@@ -8898,13 +8786,12 @@ function confirmSleep(): void {
   if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
   if (advanceMedical(r.sleptMinutes)) { triggerGameOver('☣️ Chết vì nhiễm Knox trong lúc ngủ'); return; }
   // Cảm lạnh theo giờ ngủ THỰC (ngủ không chạy runHourlyTick):
-  // ngủ ấm/khô chữa cảm (tích chậm một nửa, giảm nhanh gấp đôi);
-  // ngủ ướt/lạnh thì vẫn tích phơi nhiễm (chậm một nửa).
+  // ngủ ấm chữa cảm (tích chậm một nửa, giảm nhanh gấp đôi);
+  // ngủ lạnh thì vẫn tích phơi nhiễm (chậm một nửa).
   {
     const coldSleep = advanceColdForSleep(coldState, r.sleptMinutes / 60, {
-      wetness: deep.wetness,
       bodyTempC: deep.tempC,
-      feelsLikeC: feelsLikeCForDay(state.day, fxMgr.raining, stormWillHappen(state.day)),
+      feelsLikeC: feelsLikeCForDay(state.day, stormWillHappen(state.day)),
       nearHeat: nearHeatNow(),
       // Đợt 6-carsleep: ngủ xe lạnh hơn trong nhà — trừ khi có chăn
       // (1 Vải trong túi, không tốn): ấm như trong nhà cho riêng
@@ -9136,7 +9023,7 @@ function nearestCat(): CatState | undefined {
 // --- Chickens + coops (đợt 5) -------------------------------------------
 // Gà: mesh hộp trắng/mào đỏ tự dựng (không asset mới), nhỏ hơn mèo.
 // Chuồng: hộp gỗ thấp + mái nghiêng + hàng rào thấp (nhận ra ngay là
-// chuồng nuôi, không lẫn thùng mưa / bẫy).
+// chuồng nuôi, không lẫn bẫy).
 
 function makeChickenMesh(): THREE.Group {
   const g = new THREE.Group();
@@ -10742,46 +10629,12 @@ const forageHost: ForageInteractHost = {
   driving: () => !!drivingVehicle,
 };
 
-/** S6c2: host thùng mưa cho entry 'rain-barrel' (rainbarrel3d.ts)
- *  — bind 1 lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
-const barrelHost: RainBarrelInteractHost = {
-  nearestBarrel: () => nearestBarrel(),
-  blockedByContainerOrDoor: () => !!currentMap && !!(findNearestIndoorContainer() || findNearestDoor(currentMap)),
-  nearestPlot: (maxD) => nearestPlot(maxD),
-  digSpot: () => farmDigSpot(),
-  placeCheck: (x, z) => canPlaceBarrelAt3D(x, z, placementWorld()),
-  placeBarrel: (x, z) => {
-    rainBarrels.push(newRainBarrel3D(x, z, state.zoneSlug));
-    barrelVersion++;
-    refreshBarrelVisuals();
-  },
-  barrelChanged: () => { barrelVersion++; refreshBarrelVisuals(); },
-  plotChanged: () => { farmVersion++; refreshPlotMeshes(); },
-  drink: (thirst, stamina) => {
-    state.water = Math.min(100, state.water + thirst);
-    state.stamina = Math.min(staminaMax(), state.stamina + stamina);
-  },
-  // Đợt 4-boilwater: uống nước thùng bẩn sống cộng ngộ độc (đúng
-  // hệ deep.poison; kháng sinh không chữa ngộ độc).
-  poison: (n) => { deep.poison = Math.min(100, deep.poison + n); },
-  tut: (n) => completeTut(n),
-  removeItem: (id, qty) => removeItem(id, qty),
-  addSurvivalXp: (n) => addXp('survival', n),
-  chime: () => playLootChime(),
-  toast: (msg) => showToast(msg),
-  persist: () => { syncHud(); saveGame(true); },
-  blocked: () => !currentMap || state.dead || !!drivingVehicle,
-  zoneSlug: () => state.zoneSlug,
-};
-
-/** Đợt 4-boilwater: host múc nước cho 2 entry 'barrel-fill' +
- *  'scoop-water' (boilwater3d.ts) — bind 1 lần ở đây, gắn vào
+/** Đợt 4-boilwater: host múc nước cho entry 'scoop-water'
+ *  (boilwater3d.ts) — bind 1 lần ở đây, gắn vào
  *  InteractCtx qua buildInteractCtx(). */
 const boilWaterHost: BoilWaterInteractHost = {
-  nearestBarrel: () => nearestBarrel(),
   isNearWater: () => isNearWater(),
   addItem: (id, qty) => addItem(id, qty),
-  barrelChanged: () => { barrelVersion++; refreshBarrelVisuals(); },
   addSurvivalXp: (n) => addXp('survival', n),
   chime: () => playLootChime(),
   toast: (msg) => showToast(msg),
@@ -10967,7 +10820,6 @@ function buildInteractCtx(): InteractCtx {
     fish: fishingHost,
     farm: farmHost,
     forage: forageHost,
-    barrel: barrelHost,
     butcher: butcherHost,
     campfire: campfireHost,
     corpse: corpseHost,
@@ -10989,8 +10841,6 @@ function buildInteractCtx(): InteractCtx {
 // hậu tố Hourly để khỏi đụng host [E] cùng tên (escapeHost/dogHost).
 const skyHourlyHost: SkyHourlyHost = {
   setSky: (mode) => applySkyLighting(mode),
-  setRaining: (b) => fxMgr.setRaining(b),
-  setStorm: (b) => fxMgr.setStorm(b),
   flashLightning: (x, z) => fxMgr.flashLightning(x, z),
   zombies: () => zombies,
   redirectZombie: (i, x, z) => zombieAi.redirectZombie(i, zombies[i], x, z),
@@ -11049,12 +10899,10 @@ const radioHourlyHost: RadioHourlyHost = {
   alertZombies: (x, z, r) => combat.alert(x, z, r),
   herdTargets: () => [0, 1, 2, 3, 4, 5].map((i) => zombieAi.herdTarget(i)),
   zombiesNear100: () => zombieIndex.queryRadius(player.x, player.z, 100).length,
-  raining: () => fxMgr.raining,
   zoneName: () => ZONES[SLUG_TO_ZONE[state.zoneSlug] ?? 'hoang_cau'].name,
   siegeTomorrow: () => siegeWillHappen(state.day + 1),
   stormTomorrow: () => stormWillHappen(state.day + 1),
-  // Dự báo thời tiết 24h: lịch thật của ngày hiện tại (mưa/bão/
-  // công thành) — radio3d chỉ đọc, không tính lịch bão/công thành.
+  // Dự báo thời tiết 24h: lịch thật của ngày hiện tại (bão/công thành)
   forecast: (): Forecast3D => buildForecast(state.day, stormWillHappen(state.day), stormWillHappen(state.day + 1), siegeWillHappen(state.day)),
   // Đợt 4 — chợ phiên: câu nhắc chợ cuối tuần cho bản tin 'forecast'
   // (null khi không phải tối thứ Sáu / sáng cuối tuần).
@@ -11083,7 +10931,6 @@ const survivorHourlyHost: SurvivorHourlyHost = {
   survivor: () => survivor,
   herd: () => nearestHerd(player.x, player.z, [0, 1, 2, 3, 4, 5].map((i) => zombieAi.herdTarget(i))),
   zombiesNear100: () => zombieIndex.queryRadius(player.x, player.z, 100).length,
-  rainTomorrow: () => rainWillFall(state.day + 1),
   stormTomorrow: () => stormWillHappen(state.day + 1),
   siegeTonight: () => siegeWillHappen(state.day),
   meetupDist: () => {
@@ -11119,9 +10966,7 @@ function nearHeatNow(): boolean {
 
 const coldHourlyHost: ColdHourlyHost = {
   cold: () => coldState,
-  wetness: () => deep.wetness,
   bodyTempC: () => deep.tempC,
-  raining: () => fxMgr.raining,
   stormToday: () => stormWillHappen(state.day),
   nearHeat: () => nearHeatNow(),
   indoors: () => state.currentBuilding >= 0,
@@ -11152,7 +10997,6 @@ function onHouseBurntOut(zone: string, bIdx: number): void {
 const fireHourlyHost: FireHourlyHost = {
   fires: () => houseFires,
   zone: () => state.zoneSlug,
-  raining: () => fxMgr.raining,
   stormToday: () => stormWillHappen(state.day),
   litCampfires: () => campfiresHere().filter((f) => f.fuel > 0),
   houses: () => currentMap ? currentMap.buildings.map((b, i) => {
@@ -11178,7 +11022,6 @@ const fireHourlyHost: FireHourlyHost = {
  *  lại plan, plan 1–2 giây/lần). */
 const lightningFireHost: LightningFireHost = {
   zone: () => state.zoneSlug,
-  raining: () => fxMgr.raining,
   fires: () => houseFires,
   houseFloors: (bIdx) => currentMap ? buildingFloorCount3D(currentMap.buildings[bIdx]) : 1,
   nearestHouseDist: (x, z) => nearestHouseBoundaryDist(x, z),
@@ -11195,7 +11038,6 @@ const lightningFireHost: LightningFireHost = {
 
 const treeFireHourlyHost: TreeFireHourlyHost = {
   zone: () => state.zoneSlug,
-  raining: () => fxMgr.raining,
   trees: () => cityResult?.trees ?? [],
   treeFires: () => treeFires,
   alert: (x, z, r) => combat.alert(x, z, r),
@@ -11209,7 +11051,6 @@ const marketHourlyHost: MarketHourlyHost = {
 const preserveHourlyHost: PreserveHourlyHost = {
   racks: () => dryingRacks,
   zone: () => state.zoneSlug,
-  raining: () => fxMgr.raining,
   zombiesNear: (x, z, r) => zombieIndex.queryRadius(x, z, r).length,
   afterTick: () => { rackVersion++; refreshRackVisuals(); },
 };
@@ -11396,18 +11237,11 @@ function registerAllInteracts(): void {
   // [E] near a trap collects / baits / picks it up; holding a
   // crafted trap places it here. After the vehicle on purpose.
   registerTrapInteracts();
-  // 8b) Rain barrel (loop6-rainbarrel): [E] near a barrel drinks /
-  // waters a plot from it; holding a crafted barrel places it here.
-  // After traps, before butchering/farming — the prompt chain shows
-  // the barrel prompt after the trap prompt and before the plot
-  // prompt, so [E] must agree.
-  // S6c2: entry sống trong rainbarrel3d.ts (registerRainBarrelInteracts).
-  registerRainBarrelInteracts();
-  // Đợt 4-boilwater: múc chai nước từ thùng (Shift+[E]) + múc nước
-  // hồ ở bờ nước — entry sống trong boilwater3d.ts.
+  // Đợt 4-boilwater: múc nước hồ ở bờ nước — entry sống trong
+  // boilwater3d.ts.
   registerBoilWaterInteracts();
-  // Đợt 5-preserve: giá phơi — ngay sau thùng mưa (cùng họ placed
-  // ngoài trời, priority 86 sau rain-barrel 85, trước fire-douse
+  // Đợt 5-preserve: giá phơi — ngay sau bẫy (cùng họ placed
+  // ngoài trời, priority 86, trước fire-douse
   // 87). Entry sống trong preserve3d.ts (registerPreserveInteracts).
   registerPreserveInteracts();
   // Đợt 6-traps2: bẫy phòng thủ — ngay sau giá phơi (cùng họ placed
@@ -11415,7 +11249,7 @@ function registerAllInteracts(): void {
   // 91, trước forage 95). Entry sống trong traps23d.ts.
   registerTraps2Interacts();
   // 8c) Butchering (loop6-animals): [E] near a carcass butchers it
-  // (needs a sharp blade). After the rain barrel on purpose — the
+  // (needs a sharp blade). After the trap on purpose — the
   // prompt chain shows the carcass prompt before the farm/forage
   // prompt, so [E] must agree.
   // S6c2: entry sống trong animals3d.ts (registerButcherInteracts).
@@ -11424,7 +11258,7 @@ function registerAllInteracts(): void {
   // the farm / forage / fishing terrain actions — a fire 1m away
   // beats digging a plot at the same spot (autotest e-priority
   // FAIL: prompt said "Đào luống" next to a dead fire). It still
-  // sits AFTER vehicle/trap/barrel/butcher, so the loop4-e-hijack
+  // sits AFTER vehicle/trap/butcher, so the loop4-e-hijack
   // fix stands: a dead fire never swallows [E] from a vehicle or
   // any other placed object, only from terrain actions.
   // S6c2: entry sống trong cooking3d.ts (registerCampfireInteracts).
@@ -11493,7 +11327,7 @@ registerHourlyCallbacks();
 // = thứ tự restore cũ trong loadZone (core → barricades → searchedFurn →
 // loot → walls → generators → world flags → npcBarter → farm → traps →
 // vehicles → cooking → radio → trader → quest → escape → sleep → siege →
-// clothing → supplyDrops → corpses → alarms → animals → dogs → rainBarrels;
+// clothing → supplyDrops → corpses → alarms → animals → dogs;
 // zombieMeta riêng phase 'pre-spawn', trước khi loadZone spawn zombie).
 // Host = getter đọc state sống lúc gọi + setter ghi vào `let` của main3d
 // (mẫu *HourlyHost của S7). Tên field save + version v5 + cờ zoneLoading
@@ -11574,7 +11408,7 @@ const preserveSaveHost: PreserveSaveHost = {
 /** Đợt 6-traps2: save host bẫy phòng thủ (fragment `traps2`) —
  *  hố gai + hàng rào điện + nextTrap2Id (riêng với nextTrapId
  *  của bẫy thú). Sau restore thì refresh visual (loadZone gọi
- *  refreshTrap2Visuals ở cuối, như rack/barrel). */
+ *  refreshTrap2Visuals ở cuối, như rack). */
 const traps2SaveHost: Traps2SaveHost = {
   pits: () => spikePits,
   setPits: (p) => { spikePits = p; },
@@ -11792,10 +11626,6 @@ const hotbarSaveHost: HotbarSaveHost = {
     return !!d && isHotbarAssignableKind(d.kind);
   },
 };
-const rainBarrelSaveHost: RainBarrelSaveHost = {
-  barrels: () => rainBarrels,
-  setBarrels: (b) => { rainBarrels = b; },
-};
 const zombiePopSaveHost: ZombiePopSaveHost = {
   pop: () => zombiePop,
   setPop: (p) => { zombiePop = p; },
@@ -11842,7 +11672,6 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     dogs: dogSaveHost,
     cats: catSaveHost,
     chickens: chickenSaveHost,
-    rainBarrels: rainBarrelSaveHost,
     zombiePop: zombiePopSaveHost,
     cold: coldSaveHost,
     survivor: survivorSaveHost,
@@ -11950,7 +11779,6 @@ function registerAllSaveFragments(): void {
   registerDogSave();
   registerCatSave();
   registerChickenSave();
-  registerRainBarrelSave();
   registerSheetRopeSave();
   registerColdSave();
   registerFuelSave();
@@ -12191,7 +12019,7 @@ function renderVehicleModal(): void {
   const deadParts = (['engine', 'body', 'tires'] as const).filter((p) => v[p] <= 0).map((p) => VEHICLE_PART_LABEL[p]);
   // Đợt 6-carsleep: nút Ngủ trong xe (chỉ ô tô — xe máy/xe đạp không
   // có chỗ ngủ). Xe chết hẳn / không chìa thì disable kèm lý do
-  // (các gate còn lại — zombie gần, đói/khát, mưa dột — do
+  // (các gate còn lại — zombie gần, đói/khát, bão — do
   // openSleepModal báo bằng toast khi bấm).
   const sleepBtnHtml = v.kind !== 'car' ? ''
     : isVehicleDead(v)
@@ -12455,7 +12283,7 @@ function syncHud(): void {
   // loop7-seasonal: đồng hồ hiện thêm thứ + ngày/tháng dương lịch
   // (ngày 1 = 1/1/2026, thứ Năm) + số ngày sinh tồn, vd "Thứ Năm,
   // 1/1 · Ngày 1 | 09:00"; tuần Tết thêm "· 🧧 Tết" (dòng thời tiết
-  // dưới đã có "Mùa Nồm/Mưa/Lạnh" nên không lặp nhãn mùa thường).
+  // dưới đã có "Mùa Nồm/Nóng/Lạnh" nên không lặp nhãn mùa thường).
   // UI đợt 2 — đồng hồ HUD chuẩn Zomboid: người chơi luôn biết thứ
   // trong tuần và mình sống được bao lâu.
   // UI đợt 3 — dòng Tết 1 dòng trên desktop: tuần Tết gắn class .tet
@@ -12495,13 +12323,13 @@ function syncHud(): void {
   // loop7-siege: HUD đọc được bão + đêm công thành đang diễn ra.
   const stormNow = stormWillHappen(state.day);
   const siegeNow = siegeNightOngoing(siege.day, state.day, Math.floor(state.gameMinutes / 60));
-  hudWeather.textContent = `Thời tiết: ${stormNow ? '🌪️ Siêu bão Bắc Bộ' : fxMgr.raining ? 'Mưa rào' : 'Trời quang'} ${season.ambientC}°C · Mùa ${season.name}${siegeNow ? ' · 🧟 Đêm công thành' : ''}`;
+  hudWeather.textContent = `Thời tiết: ${stormNow ? '🌪️ Siêu bão Bắc Bộ' : 'Trời quang'} ${season.ambientC}°C · Mùa ${season.name}${siegeNow ? ' · 🧟 Đêm công thành' : ''}`;
   // Power source: lưới điện quận còn (power3d, ngày cắt riêng từng
   // quận), máy phát đang chạy sau đó (deep.powerOn), không thì lửa
   // trại gần đó. Máy phát khô / không có lửa thì điện CẮT.
   const genPower = fxMgr.generators.some((g) => g.fuel.running && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius);
   const powerTxt = !deep.powerOn ? 'CẮT' : gridOn(powerGrid, state.zoneSlug, state.day) ? 'CÓ' : genPower ? 'Máy phát' : 'Lửa';
-  hudEnv.textContent = `Ướt ${Math.round(deep.wetness)}% · Thân nhiệt ${deep.tempC.toFixed(1)}°C · Điện: ${powerTxt} · Nước: ${deep.waterGridOn ? 'CÓ' : 'CẮT'}${coldHudText(coldState) ? ` · ${coldHudText(coldState)}` : ''}${soreHudText(exerciseState, nowAbsMin()) ? ` · ${soreHudText(exerciseState, nowAbsMin())}` : ''}${fireHudText(houseFires, state.zoneSlug) ? ` · ${fireHudText(houseFires, state.zoneSlug)}` : ''}${treeFireHudText(treeFires, state.zoneSlug) ? ` · ${treeFireHudText(treeFires, state.zoneSlug)}` : ''}${preserveHudText(dryingRacks, state.zoneSlug) ? ` · ${preserveHudText(dryingRacks, state.zoneSlug)}` : ''}`;
+  hudEnv.textContent = `Thân nhiệt ${deep.tempC.toFixed(1)}°C · Điện: ${powerTxt} · Nước: ${deep.waterGridOn ? 'CÓ' : 'CẮT'}${coldHudText(coldState) ? ` · ${coldHudText(coldState)}` : ''}${soreHudText(exerciseState, nowAbsMin()) ? ` · ${soreHudText(exerciseState, nowAbsMin())}` : ''}${fireHudText(houseFires, state.zoneSlug) ? ` · ${fireHudText(houseFires, state.zoneSlug)}` : ''}${treeFireHudText(treeFires, state.zoneSlug) ? ` · ${treeFireHudText(treeFires, state.zoneSlug)}` : ''}${preserveHudText(dryingRacks, state.zoneSlug) ? ` · ${preserveHudText(dryingRacks, state.zoneSlug)}` : ''}`;
   // Đợt 20 — toastfix: dòng #hud-env cắt "…" (ellipsis) nên hover phải
   // đọc được phần cắt — title = toàn bộ chuỗi, đồng bộ mỗi lần syncHud
   // (như #hud-save/#hud-compass đã có title trong HTML).
@@ -12703,13 +12531,6 @@ function syncHud(): void {
     const psev = poisonSev(deep.poison);
     if (psev) pushMoodle(psev, 'poison', '🤢', 'Ngộ độc', psev === 'bad' ? `Ngộ độc nặng (${Math.round(deep.poison)}) — dùng Sả chanh ngay!` : `Ngộ độc (${Math.round(deep.poison)}) — dùng Sả chanh để giảm`);
   }
-  {
-    const wsev = wetSev(deep.wetness);
-    if (wsev) pushMoodle(wsev, 'wet-cold', '🌧️', wsev === 'warn' ? 'Ướt sũng' : 'Ướt lạnh', `Độ ẩm ${Math.round(deep.wetness)}% — ${wsev === 'warn' ? 'rất dễ cảm lạnh, tìm chỗ khô + lửa trại' : 'dễ cảm lạnh khi lạnh'}`);
-  }
-  // loop7-seasonal: đang mưa mà có áo mưa trong túi thì hiện rõ là
-  // áo mưa đang chặn ướt (ướt chậm hơn 70%).
-  if (fxMgr.raining && countItem('raincoat') > 0) pushMoodle('good', 'raincoat', '🌧️', 'Áo mưa', 'Đang mưa — ướt chậm hơn 70%');
   // loop9-hidecraft: bao da + áo da là đồ thụ động mang trong túi —
   // hiện rõ để người chơi biết hiệu ứng đang chạy.
   if (countItem('leather_pouch') > 0) pushMoodle('good', 'leather-pouch', '🎒', 'Bao da', 'Sức chứa +4 kg');
@@ -12897,11 +12718,6 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   cityResult = buildCity3D(map, gridOutHere
     ? { powerOut: true, poweredBuildings: poweredBuildingIds(map.buildings, generatorsForZone(placedGenerators, fileSlug)) }
     : undefined);
-  // loop12-lights: quận mới build lại mesh vũng — áp lại độ ướt hiện
-  // tại (mưa là thời tiết chung, không reset khi đổi quận).
-  // Đợt 21 nightrain: áp lại cả tối màu đường ướt.
-  cityResult.setPuddleWetness(puddleWet);
-  cityResult.setRainFactor(puddleWet);
   buildSpatialGrid(map);
   scene.add(cityResult.group);
 
@@ -13004,17 +12820,8 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // khi interior kích hoạt lại.
   restoreSave(restore, buildSaveCtx(fileSlug, restore), 'main');
   farmLastDay = state.day;
-  // loop6-rainbarrel: reset the rain-fill clock on every zone load
-  // (same point as farmLastDay) so the first tick after a teleport
-  // does not bill the whole trip as rain time.
-  barrelLastAbsMin = nowAbsMin();
-  // loop7-siege: mưa/bão theo lịch ngày (không chờ tới 06:00) để
-  // load giữa ngày bão thì trời vẫn mưa, thùng vẫn hứng gấp đôi.
-  {
-    const stormToday = stormWillHappen(state.day);
-    fxMgr.setRaining(rainWillFall(state.day) || stormToday);
-    fxMgr.setStorm(stormToday);
-  }
+  // loop7-siege: bão theo lịch ngày — stormWillHappen đọc trực tiếp,
+  // không còn trạng thái thời tiết mưa để set khi load.
   // loop7-siege: load giữa đêm công thành (save giữ siege.day +
   // spawned, nhưng zombie đã spawn lại mới khi loadZone) thì spawn
   // lại cả bầy — sự kiện tiếp tục, không reset.
@@ -13045,11 +12852,8 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // pass restore === null, and the plain forageTraps array was never
   // wiped, so the visuals just need rebuilding for this zone.
   refreshTrapVisuals();
-  // loop6-rainbarrel: barrel visuals follow the restored barrels
-  // (zone-filtered, same plain-array pattern as traps).
-  refreshBarrelVisuals();
   // Đợt 5-preserve: rack visuals follow the restored racks
-  // (zone-filtered, same plain-array pattern as barrels).
+  // (zone-filtered, same plain-array pattern as traps).
   refreshRackVisuals();
   // Đợt 6-traps2: trap visuals follow the restored pits/fences
   // (zone-filtered, same plain-array pattern as racks).
@@ -13361,9 +13165,6 @@ async function startNewCharacterRun(): Promise<void> {
   escapeVisualKey = '';
   zombieSim.clearEscapeIdx();
   gameWon = false;
-  // loop12-lights: nhân vật mới thì vũng khô hẳn (không thừa hưởng
-  // độ ướt của nhân vật cũ).
-  puddleWet = 0;
   state.flashlightOn = false;
   document.getElementById('btn-flash')!.classList.remove('active');
   // S10d: accumulator tick thế giới (trickle thú / kéo trực thăng)
@@ -13408,10 +13209,6 @@ async function startNewCharacterRun(): Promise<void> {
   forageTraps = [];
   trapLastDay = 1;
   nextTrapId = 1;
-  // loop6-rainbarrel: fresh character, no rain barrels anywhere.
-  rainBarrels = [];
-  barrelVersion = 0;
-  barrelLastAbsMin = 0;
   // Đợt 5-preserve: fresh character, no drying racks anywhere.
   dryingRacks = [];
   rackVersion = 0;
@@ -13476,7 +13273,6 @@ async function startNewCharacterRun(): Promise<void> {
   refreshTreeFireVisuals();
   refreshPlotMeshes();
   refreshTrapVisuals();
-  refreshBarrelVisuals();
   state.equippedId = null;
   localStorage.removeItem(SAVE_KEY);
   // S10a: bộ đồ khởi đầu chung 2D GĐ82 (UNIVERSAL_START) cấp TRƯỚC
@@ -14322,7 +14118,7 @@ function setZombieShadow(i: number, x: number, z: number, s: number): void {
 let fpsAcc = 0, fpsFrames = 0, hudAcc = 0, streetAcc = 0;
 
 // --- Hourly tick (extracted, loop-autotest) ---------------------------
-// The once-per-hour block (sky, rain, helicopter, broadcasts, quests)
+// The once-per-hour block (sky, helicopter, broadcasts, quests)
 // used to live inline in animate(); it is a named function so the
 // debug fast-forward (advanceClockNatural) can step through it hour
 // by hour exactly like natural play — a clock jump must fire the
@@ -14369,7 +14165,6 @@ function animate(): void {
     const zb = gamePhase === 'playing' ? nearestLiveZombieWithin(AMBIENCE3D.groanRadiusM) : null;
     tickAmbience({
       inGame: gamePhase === 'playing',
-      raining: fxMgr.raining,
       storm: stormWillHappen(state.day),
       nearestZombieM: zb ? Math.hypot(zb.x - player.x, zb.z - player.z) : Infinity,
     });
@@ -14460,13 +14255,13 @@ function animate(): void {
         syncHud();
       }
     }
-    // Natural time progression, automatic Day/Sunset/Night, natural rain & helicopter events
+    // Natural time progression, automatic Day/Sunset/Night, natural helicopter events
     const prevAbsMin = nowAbsMin();
     const prevHr = Math.floor(state.gameMinutes / 60);
     // UI đợt 5 — phút game trôi trong frame này: debug clockSpeed chỉ
     // nhân đồng hồ (1x/10x/60x cho autotest), còn tốc độ người chơi
     // chọn (0/1×/2×/3×) nhân cả đồng hồ lẫn các hệ chạy theo phút game
-    // (vũng nước, máy phát, lửa trại) — 3× thì 1 giờ game trôi nhanh
+    // (máy phát, lửa trại) — 3× thì 1 giờ game trôi nhanh
     // gấp 3 nhưng vẫn tốn đúng 1 giờ game nhiên liệu.
     const clockDt = dt * 4.0 * debugFlags.clockSpeed * timeSpeed;
     // Đợt 16 — moodstats: di chuyển > 0,5m thì ghi hoạt động (reset
@@ -14503,7 +14298,6 @@ function animate(): void {
         const moodDelta = moodTickPerMin({
           idle: nowAbsMin() - moodLastActivityAbsMin >= 1,
           indoors: state.currentBuilding >= 0,
-          raining: fxMgr.raining,
           food: state.food, water: state.water, boredom: moodSave.boredom,
           close: panicClose, mid: panicMid, near: panicNear, hp: state.hp,
           night: timeMode === 'night',
@@ -14548,18 +14342,6 @@ function animate(): void {
     }
     prevWoundCount = med3d.wounds.length;
     const curHr = Math.floor(state.gameMinutes / 60);
-    // loop12-lights: vũng nước đầy dần khi mưa (90 phút game), khô
-    // dần sau khi tạnh (6 giờ game) — theo PHÚT GAME, đóng băng time
-    // thì không đổi. Chỉ gọi setPuddleWetness khi độ ướt thật sự đổi.
-    // Đợt 21 nightrain: cùng độ ướt đó tối màu đường qua setRainFactor.
-    if (!debugFlags.freezeTime) {
-      const w = updatePuddleWetness(puddleWet, fxMgr.raining, clockDt);
-      if (w !== puddleWet) {
-        puddleWet = w;
-        if (cityResult) cityResult.setPuddleWetness(w);
-        if (cityResult) cityResult.setRainFactor(w);
-      }
-    }
     // loop7-seasonal: đèn lồng Tết theo ngày/quận hiện tại (key-guard
     // nên gọi mỗi frame vẫn rẻ — chỉ rebuild khi đổi ngày/quận).
     if (state.day !== tetLanternsDay || state.zoneSlug !== tetLanternsZone) refreshTetLanterns();
@@ -14567,7 +14349,6 @@ function animate(): void {
     // trong worldSim3d.ts — gọi đúng thứ tự cũ.
     worldSim.tickFarmDays();
     worldSim.tickTrapDays();
-    worldSim.tickRainBarrelsHere();
     { const nearT = nearestTrap(3); if (nearT) worldSim.checkTrapOnApproach(nearT); }
     if (fishing) {
       if (Math.hypot(player.x - fishing.x, player.z - fishing.z) > 2.5) {
@@ -14613,12 +14394,8 @@ function animate(): void {
     // gọi ngoài animate (handler [E]/sự kiện) vẫn tính tươi như cũ.
     const campfiresNow = campfiresHere();
     const nearHeat = fxMgr.fires.some((f) => Math.hypot(f.x - player.x, f.z - player.z) < 12) || fxMgr.generators.some((g) => g.fuel.running && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius) || campfiresNow.some((f) => f.fuel > 0 && Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.warmRadius);
-    // loop7-seasonal: áo mưa trong túi chặn 70% tốc độ ướt khi đi
-    // mưa ngoài trời (SEASONAL3D.raincoatWetBlock); trong nhà thì
-    // tickDeepSurvival tự không tăng ướt nên hệ số này vô nghĩa.
-    // loop12-A3: đồ đang mặc chặn ướt tối đa theo món (max với áo
-    // mưa, không cộng dồn) + giữ ấm cộng dồn °C vào nhiệt độ mục tiêu.
-    const ds = tickDeepSurvival(deep, dt, state.day, fxMgr.raining, state.currentBuilding >= 0, nearHeat, sprintHeld(), Math.max(countItem('raincoat') > 0 ? SEASONAL3D.raincoatWetBlock : 0, clothingWetBlock(clothingWorn)), clothingWarmBonusC(clothingWorn), gridOn(powerGrid, state.zoneSlug, state.day));
+    // loop12-A3: đồ đang mặc giữ ấm cộng dồn °C vào nhiệt độ mục tiêu.
+    const ds = tickDeepSurvival(deep, dt, state.day, nearHeat, sprintHeld(), clothingWarmBonusC(clothingWorn), gridOn(powerGrid, state.zoneSlug, state.day));
     if (ds.hpDelta !== 0) state.hp = Math.max(0, state.hp + ds.hpDelta);
     if (state.hp <= 0) triggerGameOver(state.bleeding ? 'Mất máu quá nhiều' : deep.poison > 0 ? 'Ngộ độc thực phẩm' : 'Kiệt sức');
 
@@ -15378,12 +15155,9 @@ const debugHost: DebugHost = {
   get zombieIndexLen() { return zombieIndexLen; },
   set zombieIndexLen(n) { zombieIndexLen = n; },
   zombieAi,
-  fxMgr,
   interiorMgr,
   worldSim,
   get cityResult() { return cityResult; },
-  get puddleWet() { return puddleWet; },
-  set puddleWet(n) { puddleWet = n; },
   get streetAcc() { return streetAcc; },
   set streetAcc(n) { streetAcc = n; },
   items: ITEMS,
@@ -15451,17 +15225,6 @@ const autotestHost: AutotestHost = {
   },
   houseFireStage: (bIdx) => findHouseFire(houseFires, state.zoneSlug, bIdx)?.stage ?? 'none',
   houseFireIntensity: (bIdx) => findHouseFire(houseFires, state.zoneSlug, bIdx)?.intensity ?? 0,
-  /** Đun sôi nước (boilwater3d, test hook): đặt nước + độ bẩn cho
-   *  thùng đầu tiên trong quận hiện tại (autotest `boilwater`). */
-  setBarrelWater: (water: number, taint: number): boolean => {
-    const b = rainBarrels.find((x) => (x.zone ?? state.zoneSlug) === state.zoneSlug);
-    if (!b) return false;
-    b.water = Math.max(0, Math.min(RAINBARREL3D.capacity, water));
-    b.taint = Math.max(0, Math.min(100, taint));
-    barrelVersion++;
-    refreshBarrelVisuals();
-    return true;
-  },
   /** Đợt 15 — băng đạn (reload3d, test hook): đặt đạn trong băng +
    *  trạng thái kẹt cho súng (false khi súng không có băng đạn /
    *  không trong túi), đọc trạng thái băng (autotest `reload`,

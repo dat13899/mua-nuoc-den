@@ -83,12 +83,6 @@ export interface City3DBuildResult {
    *  (xanh/vàng/đỏ theo phút game); chỉ chạm instanceColor khi phase
    *  đổi (main3d gọi mỗi frame nhưng early-return khi phase cũ). */
   setTrafficPhase: (phase: TrafficPhase) => void;
-  /** loop12-lights — vũng nước mưa của quận (plan thuần). */
-  puddles: CityPuddle[];
-  /** loop12-lights — độ ướt vũng (0 = khô hẳn/ẩn, 1 = đầy): điều
-   *  khiển uWet của shader nước + co/giãn vũng theo bậc. */
-  setPuddleWetness: (f: number) => void;
-  getPuddleWetness: () => number;
   /** Đợt 21 shopsigns — biển chữ + props mặt phố của quận đang build.
    *  Đợt 24 streetpolish: bands = số dải tầng trệt (1 / biển).
    *  Đợt 26 bandall: bands = số dải tầng trệt (1 / nhà, 1 / cửa). */
@@ -99,10 +93,6 @@ export interface City3DBuildResult {
    *  street.parkedCars cho cốp xe. Chỉ expose plan đã tính (không
    *  thêm mesh — bins đã vẽ trong b2-streetprops, +0 draw call). */
   shopFrontProps: ShopFrontProps;
-  /** Đợt 21 nightrain — tối màu đường/nền/bó vỉa theo độ ướt
-   *  (0 = khô, 1 = ướt sũng): nhân màu material, không thêm mesh.
-   *  Gọi cùng setPuddleWetness từ main3d (chung 1 độ ướt). */
-  setRainFactor: (f: number) => void;
   /** Biển tên đường Hà Nội (loop8-streetsigns): cột ở nút giao 2 đường có tên. */
   streetSigns: StreetSign[];
   /** Giải phóng CanvasTexture của biển (gọi khi loadZone dỡ group cũ). */
@@ -1832,112 +1822,6 @@ export function planStreetDetails(map: GameMap): StreetDetails {
   return { junctions, deadEnds, curbs, crosswalks, railings, props, roadY: ROAD_Y, streetTrees, parkedCars, trafficLights, powerPoles, powerWires };
 }
 
-// --- loop12-lights: vũng nước mưa (plan thuần, không THREE) -------------
-// Vũng chỉ là VISUAL — không làm trơn/trượt người chơi, không va chạm,
-// không tương tác. Vị trí deterministic theo quận (đi dọc đường, mỗi
-// ~110m một vũng), nằm trên mặt đường hoặc vỉa hè sát đường.
-
-/** Một vũng nước: tâm (world x, z), y mặt vũng (world), bán trục. */
-export interface CityPuddle {
-  x: number; z: number;
-  /** y mặt vũng (world): mặt đường + 0.06 (trên vạch tim cao nhất)
-   *  hoặc 0.05 trên vỉa hè (trên landuse 0.03). */
-  y: number;
-  rx: number; rz: number;
-  rot: number;
-  onRoad: boolean;
-}
-/** Tối đa vũng nước mỗi quận. */
-export const PUDDLE_MAX_PER_ZONE = 24;
-/** Khoảng cách tối thiểu giữa 2 vũng (m). */
-export const PUDDLE_MIN_SPACING = 25;
-/** Bước dọc đường giữa 2 vũng liên tiếp (m). */
-export const PUDDLE_STEP_M = 110;
-/** Số phút game mưa liên tục để vũng đầy hẳn (0 -> 1). */
-export const PUDDLE_FILL_MIN = 90;
-/** Số giờ game sau khi tạnh để vũng khô hẳn (1 -> 0). */
-export const PUDDLE_DRY_HOURS = 6;
-/** Số đoạn quạt của mỗi vũng (hình elip 10 cạnh). */
-export const PUDDLE_FAN_SEGS = 10;
-
-/**
- * Máy trạng thái độ ướt của vũng (thuần, test được bằng node):
- * mưa thì đầy dần PUDDLE_FILL_MIN phút game, tạnh thì khô dần trong
- * PUDDLE_DRY_HOURS giờ game. Trả về độ ướt mới trong [0, 1].
- */
-export function updatePuddleWetness(wet: number, raining: boolean, dtGameMin: number): number {
-  const w = Math.max(0, Math.min(1, wet));
-  if (dtGameMin <= 0) return w;
-  if (raining) return Math.min(1, w + dtGameMin / PUDDLE_FILL_MIN);
-  return Math.max(0, w - dtGameMin / (PUDDLE_DRY_HOURS * 60));
-}
-
-export function planPuddles(map: GameMap): CityPuddle[] {
-  const bGrid = new BuildingGrid(map);
-  const junctions = findJunctions(map);
-  const isPath = (t: string): boolean => t === 'footway' || t === 'path' || t === 'steps' || t === 'cycleway';
-  // Đợt 21 nightrain — phân bố ĐỀU khắp quận: gom HẾT ứng viên rồi lấy
-  // đều PUDDLE_MAX_PER_ZONE theo stride. Bản cũ dừng ngay khi đủ 24
-  // nên vũng dồn theo thứ tự JSON của roads — probe đo thật: spawn
-  // Hoàng Cầu cách vũng gần nhất 542m (cả khu spawn không có vũng).
-  const candidates: CityPuddle[] = [];
-  const nearJunction = (x: number, z: number, d: number): boolean => {
-    for (const j of junctions) if (Math.hypot(j.x - x, j.z - z) < d) return true;
-    return false;
-  };
-  for (let ri = 0; ri < (map.roads ?? []).length; ri++) {
-    const r = map.roads[ri];
-    if (isPath(r.type)) continue;
-    const halfW = Math.max(0.9, r.w * 0.5);
-    const yRoad = roadSurfaceY(r.type) + 0.06;
-    let acc = 55; // lệch pha để vũng không trùng ngã rẽ / cột đèn
-    for (let i = 0; i < r.pts.length - 1; i++) {
-      const [ax, az] = r.pts[i];
-      const [bx, bz] = r.pts[i + 1];
-      const dx = bx - ax, dz = bz - az;
-      const len = Math.hypot(dx, dz);
-      if (len < 1) continue;
-      const ux = dx / len, uz = dz / len;
-      const nx = -uz, nz = ux;
-      acc += len;
-      while (acc >= PUDDLE_STEP_M) {
-        acc -= PUDDLE_STEP_M;
-        const t = Math.min(1, Math.max(0, (len - acc) / len));
-        const h1 = hash01(ri * 131 + i * 17 + Math.floor(t * 100) + 1);
-        const h2 = hash01(ri * 137 + i * 19 + Math.floor(t * 100) + 2);
-        const h3 = hash01(ri * 139 + i * 23 + Math.floor(t * 100) + 3);
-        const side = h1 < 0.5 ? -1 : 1;
-        const onRoad = h2 < 0.7;
-        const off = onRoad ? side * halfW * 0.4 : side * (halfW + 1.0);
-        const px = ax + dx * t + nx * off;
-        const pz = az + dz * t + nz * off;
-        if (insideAnyWater(map, px, pz)) continue;
-        if (bGrid.insideAny(px, pz)) continue;
-        if (nearJunction(px, pz, 5)) continue;
-        let tooNear = false;
-        for (const p of candidates) {
-          if (Math.hypot(p.x - px, p.z - pz) < PUDDLE_MIN_SPACING) { tooNear = true; break; }
-        }
-        if (tooNear) continue;
-        candidates.push({
-          x: px, z: pz,
-          y: onRoad ? yRoad : 0.05,
-          rx: 0.9 + h3 * 1.5,
-          rz: 0.7 + hash01(ri * 149 + i * 29 + Math.floor(t * 100) + 4) * 0.9,
-          rot: h1 * Math.PI,
-          onRoad,
-        });
-      }
-    }
-  }
-  const puddles: CityPuddle[] = [];
-  const keep = Math.min(PUDDLE_MAX_PER_ZONE, candidates.length);
-  for (let k = 0; k < keep; k++) {
-    puddles.push(candidates[Math.floor((k * candidates.length) / keep)]);
-  }
-  return puddles;
-}
-
 // --- B2 procedural textures (canvas, không tải ảnh ngoài) ------------------
 // Trả null khi không có document (node check) — material lúc đó dùng
 // màu trơn như cũ. Singleton theo module để loadZone nhiều lần không
@@ -2019,24 +1903,17 @@ function makeAsphaltTexture(): THREE.CanvasTexture | null {
 
 /**
  * Shader nước hồ (gợn sóng + phản chiếu mặt trời + tối dần về đêm).
- * Biến thể puddle=true (loop12-lights): thêm attribute aPuddle
- * (0 = mặt hồ, 1 = vũng) + uniform uWet — alpha của vũng = uWet,
- * hồ luôn alpha 1. Vũng dùng CHUNG shader này nên phản chiếu
- * sky/mặt trời y như hồ, KHÔNG render lại scene.
  */
 function makeWaterShader(
-  uniforms: City3DBuildResult['waterUniforms'] & { uWet?: { value: number } },
-  puddle = false,
+  uniforms: City3DBuildResult['waterUniforms'],
 ): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms,
-    transparent: puddle,
-    side: puddle ? THREE.DoubleSide : THREE.FrontSide,
+    transparent: false,
+    side: THREE.FrontSide,
     vertexShader: /* glsl */ `
-      ${puddle ? 'attribute float aPuddle;\nvarying float vPuddle;' : ''}
       varying vec3 vWorldPos;
       void main() {
-        ${puddle ? 'vPuddle = aPuddle;' : ''}
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vWorldPos = wp.xyz;
         gl_Position = projectionMatrix * viewMatrix * wp;
@@ -2046,7 +1923,6 @@ function makeWaterShader(
       uniform float uTime;
       uniform vec3 uSunDir;
       uniform float uNight;
-      ${puddle ? 'uniform float uWet;\nvarying float vPuddle;' : ''}
       varying vec3 vWorldPos;
 
       float hash21(vec2 p) {
@@ -2090,7 +1966,7 @@ function makeWaterShader(
         vec3 halfVec = normalize(normalize(uSunDir) + viewDir);
         float spec = pow(max(dot(n, halfVec), 0.0), 36.0) * (1.0 - uNight * 0.75);
         vec3 col = base + vec3(0.85, 0.94, 1.0) * (spec * 0.36);
-        ${puddle ? 'gl_FragColor = vec4(col, mix(1.0, uWet, vPuddle));' : 'gl_FragColor = vec4(col, 1.0);'}
+        gl_FragColor = vec4(col, 1.0);
       }
     `,
   });
@@ -2107,7 +1983,6 @@ function makeWaterShader(
 export interface CityBuildPlans {
   city: CityDetails;
   street: StreetDetails;
-  puddles: CityPuddle[];
 }
 
 export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBuildPlans): City3DBuildResult {
@@ -2120,7 +1995,7 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
   // (cache bền qua lần chạy, scripts/check-plan-cache.mjs) thay vì plan lại
   // ~3s/quận cho mỗi lần build. Game gọi không plans -> live như cũ.
   // Plans thiếu 1 phần -> bỏ qua hết, plan live như cũ (không crash).
-  const usePlans = !power && !!plans && !!plans.city && !!plans.street && !!plans.puddles;
+  const usePlans = !power && !!plans && !!plans.city && !!plans.street;
   const details = usePlans ? plans!.city : planCityDetails(map, power);
   // B2 — đường phố / bờ hồ, plan thuần (curb, vạch, lan can, đồ).
   const street = usePlans ? plans!.street : planStreetDetails(map);
@@ -2134,8 +2009,6 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
   // của caller (cache), mutate sẽ làm bẩn lần build sau. Gộp vào mảng
   // mới — giá trị y hệt như cũ (details trước đây luôn là object tươi).
   const trees = [...details.trees, ...mergeStreetTrees(details.trees, street.streetTrees)];
-  // loop12-lights — vũng nước mưa, plan thuần (trên đường/vỉa hè).
-  const puddles = usePlans ? plans!.puddles : planPuddles(map);
 
   // 1) Base ground plane (clean F4map light warm stone-grey ground)
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -2361,8 +2234,6 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
       addLineQuad(dashBuilder, ox - px * halfSpan, oz - pz * halfSpan, ox + px * halfSpan, oz + pz * halfSpan, 0.275, cw.roadY + 0.05, 0.98, 0.98, 0.96);
     }
   }
-  // Đợt 21 nightrain: giữ ref material đường/bó vỉa/nền để
-  // setRainFactor tối màu khi ướt (cùng mesh cũ, 0 draw call mới).
   let casingMat: THREE.MeshLambertMaterial | null = null;
   if (casingBuilder.pos.length > 0) {
     casingMat = new THREE.MeshLambertMaterial({
@@ -2427,74 +2298,6 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
   const islandBuilder = new GeomBuilder();
   let lakeCenter = { x: 0, z: 0 };
   let biggestWaterArea = 0;
-  // loop12-lights — vũng nước: gộp vào mesh nước ĐẦU TIÊN (0 draw call
-  // mới): geometry hồ + quạt elip các vũng, material = clone shader nước
-  // (uWet + aPuddle — hồ luôn alpha 1, vũng alpha = uWet), các hồ khác
-  // giữ nguyên material cũ. Vũng phản chiếu sky/mặt trời y như hồ nhờ
-  // chung shader, KHÔNG render lại scene.
-  const puddleUniforms = {
-    uTime: waterUniforms.uTime,
-    uSunDir: waterUniforms.uSunDir,
-    uNight: waterUniforms.uNight,
-    uWet: { value: 0 },
-  };
-  let puddleMesh: THREE.Mesh | null = null;
-  let puddleWet = 0;
-  let puddleStep = -1;
-  // Đỉnh vành của từng vũng trong geometry đã gộp (tọa độ đầy đủ khi
-  // wet=1) — setPuddleWetness co/giãn quanh tâm vũng mà không rebuild.
-  const puddleVerts: { idx: number; dx: number; dz: number; cx: number; cz: number }[] = [];
-  /** Gộp quạt elip các vũng vào geometry hồ (non-indexed): thêm
-   *  attribute aPuddle (0 = hồ, 1 = vũng). y vũng local = y world - 0.06
-   *  (mesh nước ở position.y = 0.06). */
-  const mergePuddlesInto = (base: THREE.BufferGeometry): THREE.BufferGeometry => {
-    const ni = base.index ? base.toNonIndexed() : base;
-    const pos = ni.getAttribute('position') as THREE.BufferAttribute;
-    const nor = ni.getAttribute('normal') as THREE.BufferAttribute;
-    const uvA = ni.getAttribute('uv') as THREE.BufferAttribute;
-    const baseCount = pos.count;
-    const pPos: number[] = [];
-    const pNor: number[] = [];
-    const pUv: number[] = [];
-    const pPud: number[] = [];
-    for (const p of puddles) {
-      const y = p.y - 0.06;
-      const ring: [number, number][] = [];
-      for (let s = 0; s < PUDDLE_FAN_SEGS; s++) {
-        const a = p.rot + (s / PUDDLE_FAN_SEGS) * Math.PI * 2;
-        ring.push([Math.cos(a) * p.rx, Math.sin(a) * p.rz]);
-      }
-      for (let s = 0; s < PUDDLE_FAN_SEGS; s++) {
-        const [ox0, oz0] = ring[s];
-        const [ox1, oz1] = ring[(s + 1) % PUDDLE_FAN_SEGS];
-        // Winding (tâm, vành[s+1], vành[s]) để mặt +Y hướng lên.
-        const tri: [number, number, number][] = [
-          [p.x, y, p.z],
-          [p.x + ox1, y, p.z + oz1],
-          [p.x + ox0, y, p.z + oz0],
-        ];
-        for (let k = 0; k < 3; k++) {
-          const [vx, vy, vz] = tri[k];
-          pPos.push(vx, vy, vz);
-          pNor.push(0, 1, 0);
-          pUv.push(vx * 0.35, vz * 0.35);
-          pPud.push(1);
-          if (k > 0) {
-            puddleVerts.push({ idx: baseCount + pPos.length / 3 - 1, dx: tri[k][0] - p.x, dz: tri[k][2] - p.z, cx: p.x, cz: p.z });
-          }
-        }
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute([...Array.from(pos.array as Float32Array), ...pPos], 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute([...Array.from(nor.array as Float32Array), ...pNor], 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute([...Array.from(uvA.array as Float32Array), ...pUv], 2));
-    geo.setAttribute('aPuddle', new THREE.Float32BufferAttribute([...new Array<number>(baseCount).fill(0), ...pPud], 1));
-    geo.computeBoundingSphere();
-    return geo;
-  };
-  let puddleMerged = false;
-
   for (const w of map.water) {
     const pts = w.poly;
     if (pts.length < 3) continue;
@@ -2535,19 +2338,8 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
     }
     const wGeo0 = new THREE.ShapeGeometry(shape);
     wGeo0.rotateX(-Math.PI / 2);
-    let wGeo: THREE.BufferGeometry = wGeo0;
-    let wMat: THREE.Material = waterMat;
-    if (!puddleMerged && puddles.length > 0) {
-      puddleMerged = true;
-      wGeo = mergePuddlesInto(wGeo0);
-      wMat = makeWaterShader(puddleUniforms, true);
-    }
-    const wMesh = new THREE.Mesh(wGeo, wMat);
+    const wMesh = new THREE.Mesh(wGeo0, waterMat);
     wMesh.position.y = 0.06;
-    if (wMat !== waterMat) {
-      wMesh.name = 'lights-puddlewater';
-      puddleMesh = wMesh;
-    }
     group.add(wMesh);
     if (w.name) {
       const c = polyCentroid(ring);
@@ -2562,49 +2354,6 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
     islandMesh.receiveShadow = true;
     group.add(islandMesh);
   }
-
-  // loop12-lights — độ ướt vũng: uWet điều khiển độ mờ (mưa càng lâu
-  // càng rõ), kích thước co/giãn theo bậc 0.1 quanh tâm vũng (bán kính
-  // 35% + 65% * wet — mưa lâu vũng to hơn, khô thì teo lại). Chỉ viết
-  // lại đỉnh vành khi đổi bậc, không rebuild geometry. Vũng khô hẳn
-  // (wet <= 0.01) thì ẩn cả mesh nước gộp? KHÔNG — mesh chứa cả hồ
-  // nên chỉ ẩn khi không có vũng nào (puddles rỗng); còn lại vũng mờ
-  // dần về alpha 0 là đủ (hồ vẫn hiện bình thường).
-  const setPuddleWetness = (f: number): void => {
-    const v = Math.max(0, Math.min(1, f));
-    puddleWet = v;
-    puddleUniforms.uWet.value = v;
-    if (!puddleMesh) return;
-    const step = Math.round(v * 10);
-    if (step !== puddleStep) {
-      puddleStep = step;
-      const scale = 0.35 + 0.65 * v;
-      const attr = puddleMesh.geometry.getAttribute('position') as THREE.BufferAttribute;
-      const arr = attr.array as Float32Array;
-      for (const pv of puddleVerts) {
-        arr[pv.idx * 3] = pv.cx + pv.dx * scale;
-        arr[pv.idx * 3 + 2] = pv.cz + pv.dz * scale;
-      }
-      attr.needsUpdate = true;
-    }
-  };
-
-  /** Đợt 21 nightrain — đường ướt tối màu khi mưa: nhân màu material
-   *  đường/nền/bó vỉa theo độ ướt (0 = khô, 1 = ướt sũng). Nhựa ướt
-   *  tối ~45%, nền/vỉa tối ~28% — đủ đọc là "đường ướt" mà không
-   *  thành đen. Không thêm mesh, không thêm draw call; main3d gọi
-   *  cùng setPuddleWetness (chung 1 độ ướt mặt đường). */
-  const groundBaseCol = groundMat.color.clone();
-  const roadBaseCol = roadMat ? roadMat.color.clone() : null;
-  const casingBaseCol = casingMat ? casingMat.color.clone() : null;
-  const setRainFactor = (f: number): void => {
-    const v = Math.max(0, Math.min(1, f));
-    const roadK = 1 - 0.45 * v;
-    const groundK = 1 - 0.28 * v;
-    groundMat.color.copy(groundBaseCol).multiplyScalar(groundK);
-    if (roadMat && roadBaseCol) roadMat.color.copy(roadBaseCol).multiplyScalar(roadK);
-    if (casingMat && casingBaseCol) casingMat.color.copy(casingBaseCol).multiplyScalar(groundK);
-  };
 
   // 5) Batched 3D Buildings (1 single GPU mesh for ALL 3,000–11,000 buildings!)
   const bldBuilder = new GeomBuilder();
@@ -3461,10 +3210,6 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
   // Sort landmarks by prominence
   landmarks.sort((a, b) => b.priority - a.priority);
 
-  // loop12-lights: khởi đầu khô (vũng alpha 0, co về 35% — loadZone
-  // áp lại độ ướt thật ngay sau build).
-  setPuddleWetness(0);
-
   // 8) Biển tên đường Hà Nội (loop8-streetsigns): cột đỏ-trắng ở nút
   // giao 2 đường có tên, biển xanh chữ trắng render bằng canvas
   // texture (1 texture / tên đường). Chỉ trang trí — không va chạm,
@@ -3490,10 +3235,6 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
     setCutawayBuilding,
     setNightFactor,
     setTrafficPhase,
-    puddles,
-    setPuddleWetness,
-    getPuddleWetness: () => puddleWet,
-    setRainFactor,
     streetSigns: streetSignsBuilt.signs,
     disposeStreetSigns: streetSignsBuilt.dispose,
     shopFront: {

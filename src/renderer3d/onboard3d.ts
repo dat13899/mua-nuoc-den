@@ -48,7 +48,7 @@ export const ONBOARD_HINTS: Record<OnboardHintId, string> = {
   gun: '💡 Lần đầu cầm súng — tiếng nổ kéo zombie từ xa, bắn từng phát tiết kiệm đạn; hết đạn/kẹt thì bấm [R].',
   radio: '💡 Đài radio — nghe lúc 06:00 và 18:00 để biết dự báo thời tiết và nhiệm vụ cứu trợ; pin hết thì thay pin.',
   market: '💡 Chợ phiên Hồ Gươm — chỉ mở cuối tuần 07:00–17:00, giá rẻ hơn 10%, có nhiệm vụ của Bà Hai.',
-  cold: '💡 Bị cảm lạnh — ho sẽ kéo zombie tới; uống trà hạ sốt cho khỏi, giữ ấm và tránh mưa.',
+  cold: '💡 Bị cảm lạnh — ho sẽ kéo zombie tới; uống trà hạ sốt cho khỏi, giữ ấm.',
   generator: '💡 Máy phát điện — đặt gần nhà, đổ xăng để có điện khi lưới cắt; máy phát ồn, kéo zombie tới.',
   animal: '💡 Thú hoang — cho đồ ăn để thuần làm bạn đồng hành; thú thuần đói dần sẽ bỏ đi, nhớ cho ăn.',
   horde: '💡 Bầy zombie đông — đừng đánh trực diện khi bị vây; chạy, lén lút hoặc dụ chúng đi chỗ khác.',

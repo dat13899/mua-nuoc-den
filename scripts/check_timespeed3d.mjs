@@ -77,8 +77,8 @@ check('main3d: cổng sim dùng isSimPaused, KHÔNG còn anyModalOpen ở cổng
   && !main3d.includes('if (currentMap && !state.dead && !gameWon && !anyModalOpen())'), '');
 check('main3d: clockDt nhân cả debug clockSpeed lẫn timeSpeed',
   main3d.includes('const clockDt = dt * 4.0 * debugFlags.clockSpeed * timeSpeed'), '');
-check('main3d: đồng hồ + vũng nước dùng clockDt',
-  main3d.includes('state.gameMinutes += clockDt') && main3d.includes('updatePuddleWetness(puddleWet, fxMgr.raining, clockDt)'), '');
+check('main3d: đồng hồ dùng clockDt',
+  main3d.includes('state.gameMinutes += clockDt'), '');
 check('main3d: máy phát + lửa trại cháy theo phút game × timeSpeed',
   main3d.includes('(dt * 4 * timeSpeed) / 60'), '');
 check('main3d: prompt [E] ẩn khi modal đang mở',

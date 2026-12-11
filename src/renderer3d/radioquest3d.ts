@@ -8,7 +8,7 @@
 // scripts/check_radioquest3d.mjs.
 //
 // Thiết kế:
-// - Lịch nhiệm vụ hash theo ngày (hashDay như lịch trực thăng/mưa
+// - Lịch nhiệm vụ hash theo ngày (hashDay như lịch trực thăng/bão
 //   đợt 2, salt riêng 41): ~50% số ngày có 1 nhiệm vụ mới, cùng
 //   ngày thì cùng nhiệm vụ — đài cảnh báo trước được, không dùng
 //   Math.random() tại chỗ. Tối đa 1 nhiệm vụ mở tại một thời điểm.

@@ -10,7 +10,7 @@
 // B41/B42 — vanilla không công bố hệ số nên số tăng/giảm theo phút
 // game dưới đây là tự chọn, ghi rõ):
 //   - Buồn bã (Unhappiness): tăng khi ở trong nhà lâu không làm
-//     gì, trời mưa dài, đói/khát kéo dài, chán cao đẩy lên; giảm khi
+//     gì, đói/khát kéo dài, chán cao đẩy lên; giảm khi
 //     đọc sách/báo, nghe radio, uống rượu, hút thuốc, ngủ. Buồn cao
 //     thì hồi máu chậm + nhận XP ít hơn.
 //   - Chán (Boredom): tăng khi không làm gì / không đổi hoạt động
@@ -58,11 +58,9 @@ export const MOODSTATS3D = {
   /** Chán ≥ 50 đẩy Buồn bã +0,2/phút. */
   boredomPushUnhappyAt: 50,
   boredomPushUnhappyPerMin: 0.2,
-  /** Buồn bã / phút game: đứng yên trong nhà +0,15, mưa ngoài
-   *  trời +0,15, đói (< 30) +0,1, khát (< 30) +0,1; không có
-   *  nguồn tăng nào thì −0,2. */
+  /** Buồn bã / phút game: đứng yên trong nhà +0,15, đói (< 30)
+   *  +0,1, khát (< 30) +0,1; không có nguồn tăng nào thì −0,2. */
   unhappyIdleIndoorPerMin: 0.15,
-  unhappyRainPerMin: 0.15,
   unhappyHungryPerMin: 0.1,
   unhappyThirstyPerMin: 0.1,
   unhappyDecayPerMin: 0.2,
@@ -248,8 +246,6 @@ export interface MoodTickInput {
   idle: boolean;
   /** Đang trong nhà (currentBuilding >= 0). */
   indoors: boolean;
-  /** Đang mưa. */
-  raining: boolean;
   /** Đói hiện tại (0–100). */
   food: number;
   /** Khát hiện tại (0–100). */
@@ -280,9 +276,9 @@ export interface MoodTickDelta {
 
 /** Delta 3 chỉ số / 1 phút game (âm = giảm). Chán: đứng yên trong
  *  nhà +0,5 / ngoài trời +0,2, làm gì thì −0,5; nghe radio −0,3,
- *  xem TV −0,8 thêm. Buồn: đứng yên trong nhà +0,15, mưa ngoài
- *  trời +0,15, đói/khát kéo dài +0,1 mỗi cái, chán ≥ 50 +0,2; không
- *  có nguồn tăng nào thì −0,2; nghe radio −0,1, xem TV −0,3 thêm.
+ *  xem TV −0,8 thêm. Buồn: đứng yên trong nhà +0,15, đói/khát kéo
+ *  dài +0,1 mỗi cái, chán ≥ 50 +0,2; không có nguồn tăng nào thì
+ *  −0,2; nghe radio −0,1, xem TV −0,3 thêm.
  *  Stress: như panic thu nhỏ (gần +1,5/con, xa +0,5/con, trần +6,
  *  máu thấp +0,5, đêm +0,2; an toàn −2, chỉ còn zombie xa −0,5). */
 export function moodTickPerMin(input: MoodTickInput): MoodTickDelta {
@@ -297,7 +293,6 @@ export function moodTickPerMin(input: MoodTickInput): MoodTickDelta {
 
   let unhappy = 0;
   if (input.idle && input.indoors) unhappy += MOODSTATS3D.unhappyIdleIndoorPerMin;
-  if (input.raining && !input.indoors) unhappy += MOODSTATS3D.unhappyRainPerMin;
   if (input.food < MOODSTATS3D.hungryAt) unhappy += MOODSTATS3D.unhappyHungryPerMin;
   if (input.water < MOODSTATS3D.thirstyAt) unhappy += MOODSTATS3D.unhappyThirstyPerMin;
   if (input.boredom >= MOODSTATS3D.boredomPushUnhappyAt) unhappy += MOODSTATS3D.boredomPushUnhappyPerMin;

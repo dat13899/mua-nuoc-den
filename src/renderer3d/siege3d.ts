@@ -12,11 +12,11 @@
 //   nghe tiếng của zombieAi3d (emitNoise kéo bầy về điểm người
 //   chơi), không spawn xuyên tường trong nhà.
 // - 2D: bão có ngập úng theo vùng trũng + xe chết máy. 3D chưa có
-//   ngập / mực nước động, nên bão 3D chỉ làm: mưa xối xả cả ngày,
-//   gió át tiếng (zombie nghe giảm một nửa), sấm sét (chớp + sét
-//   đánh gần làm zombie hoảng loạn bỏ chạy), thùng mưa hứng gấp đôi.
+//   ngập / mực nước động, nên bão 3D chỉ làm: gió át tiếng (zombie
+//   nghe giảm một nửa), sấm sét (chớp + sét đánh gần làm zombie
+//   hoảng loạn bỏ chạy).
 //
-// Lịch hash theo ngày (cùng cách trực thăng/mưa làm: hashDay(day,
+// Lịch hash theo ngày (cùng cách trực thăng/bão làm: hashDay(day,
 // salt) — cùng ngày cùng lịch, đài dự báo trước được 1 ngày).
 // Số liệu CHỌN CHO NHỊP 3D (ghi rõ — không phải vanilla, vì vanilla
 // không có 2 sự kiện này): tần suất công thành ~1/8 ngày, bão
@@ -92,8 +92,6 @@ export const STORM3D = {
   lightningFleeDist: 60,
   /** Gió bão át tiếng: bán kính nghe của zombie giảm một nửa. */
   hearingMult: 0.5,
-  /** Thùng mưa hứng nhanh gấp đôi trong bão (+8/giờ thay vì +4). */
-  barrelFillMult: 2,
 } as const;
 
 /** Đêm nay (ngày `day`, bắt đầu 22:00) có công thành không?
@@ -145,14 +143,6 @@ export function stormWillHappen(day: number): boolean {
   return hashDay(day, STORM3D.stormSalt) < STORM3D.stormChance;
 }
 
-/** Ngày bão thì mưa xối xả CẢ NGÀY (ghi đè mưa thường 25%: mưa
- *  thường quyết lúc 06:00 theo rainWillFall, bão thì chắc chắn mưa
- *  từ 06:00 tới hết ngày — main3d dùng `rainWillFall(day) ||
- *  stormWillHappen(day)`). */
-export function stormRainsAllDay(day: number): boolean {
-  return stormWillHappen(day);
-}
-
 /** Giờ `hour` ngày `day` có 1 cú sét không (chỉ trong ngày bão,
  *  35%/giờ — hash theo (ngày, giờ) nên cùng giờ cùng lịch). */
 export function lightningStrikesThisHour(day: number, hour: number): boolean {
@@ -167,16 +157,11 @@ export function lightningIsCloseStrike(day: number, hour: number): boolean {
   return hashDay(day * 24 + hour, STORM3D.lightningCloseSalt) < STORM3D.lightningCloseChance;
 }
 
-/** Bán kính nghe của zombie trong bão: giảm một nửa (gió + tiếng
- *  mưa át tiếng động — main3d áp cho cả bước chân (hearingMult
- *  trong AiWorld) lẫn tiếng ồn (alertZombies chia nửa)). */
+/** Bán kính nghe của zombie trong bão: giảm một nửa (gió át tiếng
+ *  động — main3d áp cho cả bước chân (hearingMult trong AiWorld)
+ *  lẫn tiếng ồn (alertZombies chia nửa)). */
 export function stormHearingRadius(radius: number): number {
   return radius * STORM3D.hearingMult;
-}
-
-/** Hệ số hứng thùng mưa: gấp đôi trong bão (+8/giờ thay vì +4). */
-export function stormBarrelFillMult(inStorm: boolean): number {
-  return inStorm ? STORM3D.barrelFillMult : 1;
 }
 
 // --- Trạng thái đêm công thành (lưu save, field `siege`) -----------

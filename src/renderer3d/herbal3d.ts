@@ -120,7 +120,7 @@ export function herbalRecipeById(id: string): HerbalRecipe3D | undefined {
 /** Kết quả kiểm tra có chế được không. */
 export interface HerbalCraftCheck {
   ok: boolean;
-  /** true khi kẹt ở cấp Y tế (ưu tiên báo cấp trước, như thùng mưa). */
+  /** true khi kẹt ở cấp Y tế (ưu tiên báo cấp trước, như chuồng gà). */
   levelShort: boolean;
   /** Nguyên liệu còn thiếu: [itemId, số lượng còn thiếu]. */
   missing: readonly (readonly [string, number])[];

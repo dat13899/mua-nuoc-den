@@ -45,13 +45,13 @@ const { rollContainerLoot } = L;
 
 // --- 1. Bảng món: 7 món, đúng slot + số liệu brief -------------------------
 const EXPECTED = {
-  moto_helmet: { slot: 'head', block: 0.15, warmC: 1, wetBlock: 0.1, durabilityMax: 100, lootRate: 0.12 },
-  winter_beanie: { slot: 'head', block: 0, warmC: 2, wetBlock: 0, durabilityMax: 60, lootRate: 0.15 },
-  winter_jacket: { slot: 'torso', block: 0.25, warmC: 4, wetBlock: 0.2, durabilityMax: 80, lootRate: 0.15 },
-  leather_jacket: { slot: 'torso', block: 0.35, warmC: 2, wetBlock: 0.3, durabilityMax: 100, lootRate: 0.12 },
-  hide_armor: { slot: 'torso', block: 0.55, warmC: 2, wetBlock: 0.1, durabilityMax: 120, lootRate: 0 },
-  work_gloves: { slot: 'hands', block: 0.2, warmC: 1, wetBlock: 0.1, durabilityMax: 60, lootRate: 0.1 },
-  military_boots: { slot: 'feet', block: 0.3, warmC: 1, wetBlock: 0.3, durabilityMax: 100, lootRate: 0.1 },
+  moto_helmet: { slot: 'head', block: 0.15, warmC: 1, durabilityMax: 100, lootRate: 0.12 },
+  winter_beanie: { slot: 'head', block: 0, warmC: 2, durabilityMax: 60, lootRate: 0.15 },
+  winter_jacket: { slot: 'torso', block: 0.25, warmC: 4, durabilityMax: 80, lootRate: 0.15 },
+  leather_jacket: { slot: 'torso', block: 0.35, warmC: 2, durabilityMax: 100, lootRate: 0.12 },
+  hide_armor: { slot: 'torso', block: 0.55, warmC: 2, durabilityMax: 120, lootRate: 0 },
+  work_gloves: { slot: 'hands', block: 0.2, warmC: 1, durabilityMax: 60, lootRate: 0.1 },
+  military_boots: { slot: 'feet', block: 0.3, warmC: 1, durabilityMax: 100, lootRate: 0.1 },
 };
 check('CLOTHING3D has 7 items', Object.keys(C.CLOTHING3D).length === 7, String(Object.keys(C.CLOTHING3D).length));
 for (const [id, e] of Object.entries(EXPECTED)) {
@@ -61,7 +61,6 @@ for (const [id, e] of Object.entries(EXPECTED)) {
   check(`'${id}' slot ${e.slot}`, d.slot === e.slot, d.slot);
   check(`'${id}' block ${e.block}`, d.block === e.block, String(d.block));
   check(`'${id}' warm +${e.warmC}°C`, d.warmC === e.warmC, String(d.warmC));
-  check(`'${id}' wetBlock ${e.wetBlock}`, d.wetBlock === e.wetBlock, String(d.wetBlock));
   check(`'${id}' durabilityMax ${e.durabilityMax}`, d.durabilityMax === e.durabilityMax, String(d.durabilityMax));
   check(`'${id}' lootRate ${e.lootRate}`, d.lootRate === e.lootRate, String(d.lootRate));
 }
@@ -139,16 +138,15 @@ check('helmet flat block 15%', C.HELMET_FLAT_BLOCK === 0.15, String(C.HELMET_FLA
   check('10th scratch breaks it (broke + slot cleared)', C.damageClothingItem(thin, 'head', 'scratch') === 'broke' && thin.head === null);
 }
 
-// --- 5. Ấm / ướt -------------------------------------------------------------
+// --- 5. Ấm -------------------------------------------------------------------
 {
   const w = C.freshClothing();
-  check('bare: warm 0, wet 0', C.clothingWarmBonusC(w) === 0 && C.clothingWetBlock(w) === 0);
+  check('bare: warm 0', C.clothingWarmBonusC(w) === 0);
   C.wearClothing(w, 'moto_helmet');
   C.wearClothing(w, 'winter_jacket');
   C.wearClothing(w, 'work_gloves');
   C.wearClothing(w, 'military_boots');
   check('warm sums: 1+4+1+1 = 7°C', C.clothingWarmBonusC(w) === 7, String(C.clothingWarmBonusC(w)));
-  check('wet takes max: 0.3 (boots)', C.clothingWetBlock(w) === 0.3, String(C.clothingWetBlock(w)));
   C.wearClothing(w, 'hide_armor');
   check('swap to hide_armor: warm 1+2+1+1 = 5°C', C.clothingWarmBonusC(w) === 5, String(C.clothingWarmBonusC(w)));
 }
@@ -219,8 +217,7 @@ check('combat3d: blocked bite damages durability (S10b)', combatSrc.includes('da
 check('combat3d: broken item removed from bag + model refreshed (S10b)', combatSrc.includes('h.onClothingBroke(block.itemId!)') && main3d.includes('removeItem(itemId, 1)') && main3d.includes('refreshPlayerClothing()'));
 check('main3d: bite conditions kept (!debugFlags.god, floor 0) (S11: debugFlags)', main3d.includes('!debugFlags.god && !drivingVehicle && playerFloor === 0'));
 check('combat3d: leather_vest passive 30% untouched (S10b)', combatSrc.includes("biteDamageWithVest(zb.kind === 'brute' ? 20 : 10, h.countItem('leather_vest') > 0)"));
-check('main3d: warm/wet wired into survival tick', main3d.includes('clothingWetBlock(clothingWorn)') && main3d.includes('clothingWarmBonusC(clothingWorn)'));
-check('main3d: raincoat still caps wet block (max, not sum)', main3d.includes('Math.max(countItem(\'raincoat\')'));
+check('main3d: warm wired into survival tick', main3d.includes('clothingWarmBonusC(clothingWorn)'));
 check('main3d: save has optional clothing field, v stays 5', clothingSrc.includes('clothing: serializeClothingSave(ctx.clothing!.worn())') && main3d.includes('v: 5,'));
 check('main3d: load restores clothing + refreshes model', clothingSrc.includes('parseClothingSave(data.clothing)') && clothingSrc.includes('refreshClothing()'));
 check('main3d: new character resets clothing', main3d.includes('clothingWorn = freshClothing()'));

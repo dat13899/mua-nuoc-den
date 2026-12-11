@@ -34,17 +34,17 @@
 // the real Hanoi season of that day (seasonal3d.ts — day 1 =
 // 1/1/2026). A REFILL rolls with the season of the REFILL day, not
 // the season of the first loot: loot a wardrobe in January, come
-// back in June, and the refill rolls rainy-season weights. Gun
+// back in June, and the refill rolls hot-season weights. Gun
 // rates are NOT touched by any season (pistol 10%, shotgun 5%).
 // Seasonal multipliers (× base rate, capped by the hit() roll):
-//   Mùa mưa (tháng 5–10):  áo mưa ×3; vải ×0.85; gạo/mì ×0.8;
+//   Mùa nóng (tháng 5–10):  vải ×0.85; gạo/mì ×0.8;
 //     cà-phê ×0.7; đèn pin ×0.75 (đồ khô/đồ điện ít hơn một chút).
 //   Mùa lạnh/khô (tháng 11–4): vải ×1.3 (vải = chăn/áo ấm — catalog
 //     chưa có áo khoác/chăn riêng nên vải gánh vai này); cà-phê ×1.8
 //     (đồ uống nóng nhiều hơn).
 //   Mùa nồm ẩm (tháng 2–4, chồng lên mùa lạnh): thuốc giảm đau /
-//     vitamin ×1.5 (hay cảm cúm); gạo/mì ×1.3 (đồ khô); áo mưa ×1.5
-//     (ẩm ướt). Đồ ăn ôi sớm hơn 1 ngày trong mùa nồm — không làm
+//     vitamin ×1.5 (hay cảm cúm); gạo/mì ×1.3 (đồ khô).
+//     Đồ ăn ôi sớm hơn 1 ngày trong mùa nồm — không làm
 //     trong roll này mà ở main3d lúc LẤY đồ (noteAcquired3D lùi
 //     1 ngày), vì spoil clock chỉ bắt đầu khi đồ vào túi.
 //   Tết (ngày 45–55, quanh Mùng 1 Tết 17/2): tủ nhà dân (mọi loại
@@ -112,12 +112,11 @@ export function rollContainerLoot(
   // (lạnh), thuốc ×1.5 (nồm), gạo ×1.3 (nồm).
   const season = seasonKeyForDay(day);
   const humid = isHumidSeasonDay(day);
-  const mRaincoat = season === 'rainy' ? 3 : humid ? 1.5 : 1;
   const mCloth = season === 'cold' ? 1.3 : 0.85;
   const mCoffee = season === 'cold' ? 1.8 : 0.7;
   const mMeds = humid ? 1.5 : 1;
-  const mDry = humid ? 1.3 : season === 'rainy' ? 0.8 : 1;
-  const mElec = season === 'rainy' ? 0.75 : 1;
+  const mDry = humid ? 1.3 : season === 'hot' ? 0.8 : 1;
+  const mElec = season === 'hot' ? 0.75 : 1;
   // Probability rolls scale with the refill factor; choices between
   // items (canned vs water, which seed, cloth vs plank vs book) do
   // not — the thematic minimum survives a refill untouched.
@@ -138,7 +137,7 @@ export function rollContainerLoot(
     // không ảnh hưởng; đồ hộp/khô/nước không cần lạnh).
     if (hit(0.25) && (lootKind !== 'fridge' || powered)) push('raw_meat', 1);
     // loop2-content: gạo/mì là lương thực khô trong bếp Hà Nội.
-    // loop7-seasonal: đồ khô ×mDry (nồm ×1.3, mưa ×0.8).
+    // loop7-seasonal: đồ khô ×mDry (nồm ×1.3, nóng ×0.8).
     if (hit(0.25 * mDry)) push('rice', 1);
     if (hit(0.2 * mDry)) push('noodles', 1);
     // feat-hanoifood: bánh phở/bún khô + bánh mì tươi trong bếp —
@@ -146,7 +145,7 @@ export function rollContainerLoot(
     if (hit(0.15 * mDry)) push('rice_noodles', 1);
     if (hit(0.15 * mDry)) push('rice_vermicelli', 1);
     if (hit(0.12)) push('bread', 1);
-    // loop7-seasonal: cà-phê ×mCoffee (lạnh ×1.8, mưa ×0.7).
+    // loop7-seasonal: cà-phê ×mCoffee (lạnh ×1.8, nóng ×0.7).
     if (hit(0.15 * mCoffee)) push('coffee', 1);
     if (hit(0.12)) push('beer', 1);
     // Đợt 5-preserve: muối trong bếp — ướp thịt/cá [C] trước khi
@@ -156,8 +155,6 @@ export function rollContainerLoot(
     // Clothes: always >= 1 cloth, often a bandage too.
     push('cloth', 1 + (hit(0.5) ? 1 : 0));
     if (hit(0.3)) push('bandage', 1);
-    // loop7-seasonal: áo mưa treo trong tủ quần áo — mưa ×3, nồm ×1.5.
-    if (hit(0.06 * mRaincoat)) push('raincoat', 1);
     // loop12-A3: tủ quần áo là nguồn chính của quần áo mặc được —
     // mỗi món roll riêng (áo giáp da CHỈ chế được, không lục ra —
     // như giáo/đuốc chỉ chế). Tỉ lệ theo CLOTHING3D.lootRate.
@@ -273,17 +270,15 @@ export function rollContainerLoot(
   // drink; guns are rarer (see header).
   if (hit(0.6)) push('canned_food', 1);
   if (hit(0.55)) push('water_bottle', 1);
-  // loop7-seasonal: vải ×mCloth (lạnh ×1.3 = chăn/áo ấm, mưa ×0.85).
+  // loop7-seasonal: vải ×mCloth (lạnh ×1.3 = chăn/áo ấm, nóng ×0.85).
   if (hit(0.45 * mCloth)) push('cloth', 1);
   if (hit(0.4)) push('plank', 1);
   if (hit(0.28 + gunBonus)) push('bat', 1);
   // loop2-content: món mới vào loot chung. Giáo/đuốc KHÔNG lục ra —
   // chỉ chế được (xem renderCraftModal). Tỉ lệ súng KHÔNG đổi:
   // lục 10%/tủ, shotgun 5%/tủ (xem dưới).
-  // loop7-seasonal: áo mưa trong loot chung (cơ số 4%, mưa ×3);
-  // gạo/mì ×mDry; cà-phê ×mCoffee; thuốc ×mMeds (nồm ×1.5);
-  // đèn pin ×mElec (mưa ×0.75 — đồ điện ít hơn một chút).
-  if (hit(0.04 * mRaincoat)) push('raincoat', 1);
+  // loop7-seasonal: gạo/mì ×mDry; cà-phê ×mCoffee; thuốc ×mMeds (nồm ×1.5);
+  // đèn pin ×mElec (nóng ×0.75 — đồ điện ít hơn một chút).
   if (hit(0.15 * mDry)) push('rice', 1);
   if (hit(0.12 * mDry)) push('noodles', 1);
   if (hit(0.1 * mCoffee)) push('coffee', 1);
@@ -350,7 +345,7 @@ export function rollContainerLoot(
 
 /** Refill roll: same table at 60% (2D GĐ13 LOOT_REFILL_QTY).
  *  loop7-seasonal: the refill day decides the season — a refill
- *  observed in June rolls rainy-season weights even if the first
+ *  observed in June rolls hot-season weights even if the first
  *  loot was in January (openContainerLoot passes `today`). */
 export function rollContainerLootRefill(
   lootKind: string,

@@ -23,16 +23,13 @@
 // - Zombie: trong 10m quanh điểm sét thì chết ngay (combat.damage
 //   999 — để lại xác lục được + trừ meta như mọi cái chết khác);
 //   trong 25m vẫn hoảng loạn bỏ chạy như cũ (block lightning).
-// - Nhà: điểm sét trong 6m tường nhà → 50% bén lửa (×0,25 khi
-//   mưa — dùng chung FIRE3D.rainIgniteMult; ngày bão luôn mưa nên
-//   hiệu dụng ~12,5%/cú sét gần nhà). Bén thì vào đúng danh sách
-//   `houseFires` của fire3d (độ cháy khởi đầu 30, lan/cháy rụi/
-//   dập theo luật lửa cũ — không bịa luật mới).
-// - Cây: điểm sét trong 8m cây → 50% bén (×0,25 khi mưa). Cây
-//   cháy là danh sách riêng `treeFires`: cháy 3 giờ game rồi tắt
-//   (thành tro, không lưu lại); mỗi giờ 12% lan sang cây trong
-//   8m (×0,25 khi mưa — bão cả ngày mưa nên lan rất chậm, không
-//   cháy cả rừng trong 1 đêm); cây cháy kéo zombie trong 15m.
+// - Nhà: điểm sét trong 6m tường nhà → 50% bén lửa. Bén thì vào
+//   đúng danh sách `houseFires` của fire3d (độ cháy khởi đầu 30,
+//   lan/cháy rụi/dập theo luật lửa cũ — không bịa luật mới).
+// - Cây: điểm sét trong 8m cây → 50% bén. Cây cháy là danh sách
+//   riêng `treeFires`: cháy 3 giờ game rồi tắt (thành tro, không
+//   lưu lại); mỗi giờ 12% lan sang cây trong 8m; cây cháy kéo
+//   zombie trong 15m.
 // - Biết nguy hiểm: chớp sáng đã có; sét đánh gần (≤15m) thì toast
 //   cảnh báo; sét bén nhà/cây trong 150m quanh người chơi thì toast
 //   báo vị trí (xa hơn thì im — người chơi không biết được, như
@@ -49,7 +46,7 @@
 
 import { onHour, type HourlyCtx } from './clock3d';
 import { registerSaveFragment, type SaveCtx } from './save3d';
-import { FIRE3D, tryIgniteHouse, type HouseFire3D } from './fire3d';
+import { tryIgniteHouse, type HouseFire3D } from './fire3d';
 
 export const LIGHTNINGFIRE3D = {
   /** Người chơi trong khoảng này quanh điểm sét thì bị giật. */
@@ -62,7 +59,7 @@ export const LIGHTNINGFIRE3D = {
   zombieKillDamage: 999,
   /** Điểm sét trong khoảng này tới tường nhà thì có thể bén lửa. */
   houseIgniteDist: 6,
-  /** Xác suất bén nhà khi sét đánh sát tường (× rainIgniteMult khi mưa). */
+  /** Xác suất bén nhà khi sét đánh sát tường. */
   houseIgniteChance: 0.5,
   /** Độ cháy khởi đầu của nhà bị sét đánh (100 — lửa lớn): sét là
    *  nguồn nhiệt cực mạnh; bão dập −30 độ cháy/giờ nên bén ở 30
@@ -71,13 +68,13 @@ export const LIGHTNINGFIRE3D = {
   houseIgniteIntensity: 100,
   /** Điểm sét trong khoảng này tới cây thì có thể bén lửa. */
   treeIgniteDist: 8,
-  /** Xác suất bén cây khi sét đánh sát cây (× rainIgniteMult khi mưa). */
+  /** Xác suất bén cây khi sét đánh sát cây. */
   treeIgniteChance: 0.5,
   /** Cây cháy trong bấy nhiêu giờ game rồi tắt hẳn. */
   treeBurnHours: 3,
   /** Cây cháy lan sang cây trong khoảng này. */
   treeSpreadDist: 8,
-  /** Xác suất lan /giờ /cây gần (× rainIgniteMult khi mưa). */
+  /** Xác suất lan /giờ /cây gần. */
   treeSpreadChancePerHour: 0.12,
   /** Cây cháy kéo zombie trong bán kính này (mỗi giờ). */
   treeNoiseRadius: 15,
@@ -183,7 +180,6 @@ export function treeFireHudText(fires: readonly TreeFire3D[], zone: string): str
 /** Những gì logic sét bén lửa cần từ thế giới game. */
 export interface LightningFireHost {
   zone(): string;
-  raining(): boolean;
   /** Danh sách lửa nhà sống (đối tượng giữ tham chiếu). */
   fires(): HouseFire3D[];
   /** Số tầng của nhà bIdx (để bén lửa đúng thời gian cháy rụi). */
@@ -236,8 +232,6 @@ export function resolveLightningStrike(
     houseIgnited: null, treeIgnited: null, playerHit: false, zombiesKilled: 0,
   };
   const zone = h.zone();
-  const raining = h.raining();
-  const weatherMult = raining ? FIRE3D.rainIgniteMult : 1;
 
   // --- 1) zombie trong 10m quanh điểm sét thì chết ngay ---
   const zombies = h.zombies();
@@ -260,7 +254,7 @@ export function resolveLightningStrike(
   // --- 3) nhà sát điểm sét thì bén lửa (vào đúng houseFires) ---
   const near = h.nearestHouseDist(sx, sz);
   if (near && near.dist <= LIGHTNINGFIRE3D.houseIgniteDist
-    && rng() < LIGHTNINGFIRE3D.houseIgniteChance * weatherMult) {
+    && rng() < LIGHTNINGFIRE3D.houseIgniteChance) {
     const f = tryIgniteHouse(h.fires(), zone, near.bIdx, h.houseFloors(near.bIdx), day, nowAbsMin, LIGHTNINGFIRE3D.houseIgniteIntensity);
     if (f) result.houseIgnited = near.bIdx;
   }
@@ -268,7 +262,7 @@ export function resolveLightningStrike(
   // --- 4) cây sát điểm sét thì bén lửa ---
   const tree = nearestTree(h.trees(), sx, sz);
   if (tree && tree.dist <= LIGHTNINGFIRE3D.treeIgniteDist
-    && rng() < LIGHTNINGFIRE3D.treeIgniteChance * weatherMult) {
+    && rng() < LIGHTNINGFIRE3D.treeIgniteChance) {
     const tf = tryIgniteTree(h.treeFires(), zone, tree.x, tree.z, day, nowAbsMin);
     if (tf) result.treeIgnited = { x: tree.x, z: tree.z };
   }
@@ -280,7 +274,6 @@ export function resolveLightningStrike(
 /** Những gì tick cây cháy theo giờ cần từ thế giới game. */
 export interface TreeFireHourlyHost {
   zone(): string;
-  raining(): boolean;
   /** Cây ở quận hiện tại (CityTreeSpot x/z). */
   trees(): { x: number; z: number }[];
   /** Danh sách cây cháy sống (đối tượng giữ tham chiếu). */
@@ -309,8 +302,6 @@ export function tickTreeFiresHourly(
 ): TreeFireTickResult {
   const result: TreeFireTickResult = { spreadTo: 0, burntOut: 0 };
   const zone = h.zone();
-  const raining = h.raining();
-  const weatherMult = raining ? FIRE3D.rainIgniteMult : 1;
   const trees = h.trees();
   const live = h.treeFires();
   const here = live.filter((f) => f.zone === zone);
@@ -322,7 +313,7 @@ export function tickTreeFiresHourly(
     for (const t of trees) {
       if (findTreeFire(live, zone, t.x, t.z)) continue;
       if (Math.hypot(t.x - f.x, t.z - f.z) > LIGHTNINGFIRE3D.treeSpreadDist) continue;
-      if (rng() >= LIGHTNINGFIRE3D.treeSpreadChancePerHour * weatherMult) continue;
+      if (rng() >= LIGHTNINGFIRE3D.treeSpreadChancePerHour) continue;
       const nf = tryIgniteTree(live, zone, t.x, t.z, _day, _nowAbsMin);
       if (nf) result.spreadTo += 1;
     }

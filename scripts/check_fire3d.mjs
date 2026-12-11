@@ -60,8 +60,8 @@ check('consts: safeDist 8 / igniteDist 4 / igniteChance 0.25',
 check('consts: molotov 0.6 / spread 22m 0.20 / burningAt 60',
   m.FIRE3D.molotovIgniteChance === 0.6 && m.FIRE3D.spreadCenterDist === 22
   && m.FIRE3D.spreadChancePerHour === 0.2 && m.FIRE3D.burningAt === 60, '');
-check('consts: mưa ×0.25 / bão ×0.1 / douse 50 / douseReach 4',
-  m.FIRE3D.rainIgniteMult === 0.25 && m.FIRE3D.stormIgniteMult === 0.1
+check('consts: bão ×0.1 / douse 50 / douseReach 4',
+  m.FIRE3D.stormIgniteMult === 0.1
   && m.FIRE3D.dousePerBottle === 50 && m.FIRE3D.douseReach === 4, '');
 check('consts: khói 2 / 0,5 máu-giờ / ồn 40m / nổ 6m 60m',
   m.FIRE3D.smokeHpDrainBurning === 2 && m.FIRE3D.smokeHpDrainSmolder === 0.5
@@ -105,7 +105,7 @@ const mkFireWorld = (over = {}) => {
   const w = {
     fires: [],
     campfires: [{ x: 3, z: 0 }], // 3m tâm nhà 0 -> 0m tường (trong vòng r=5)
-    raining: false, storm: false,
+    storm: false,
     inside: -1,
     generators: [],
     alerts: [], hp: 0, destroyed: [], burntOut: [],
@@ -114,7 +114,6 @@ const mkFireWorld = (over = {}) => {
   const host = {
     fires: () => w.fires,
     zone: () => 'hoang-cau',
-    raining: () => w.raining,
     stormToday: () => w.storm,
     litCampfires: () => w.campfires,
     houses: () => houses,
@@ -148,11 +147,11 @@ const mkFireWorld = (over = {}) => {
   const { w: w3, host: h3 } = mkFireWorld({ campfires: [{ x: 0, z: 10 }] }); // 5m tường nhà 0, xa nhà 1 -> ngoài 4m
   const r3 = m.tickFireHourly(h3, 1, 60, () => 0);
   check('tick: lửa trại 5m tường thì KHÔNG bén (ngoài igniteDist 4)', r3.ignited.length === 0, JSON.stringify(r3.ignited));
-  const { w: w4, host: h4 } = mkFireWorld({ raining: true });
-  const r4 = m.tickFireHourly(h4, 1, 60, () => 0.1); // mưa: 0,25×0,25=0,0625; 0,1 không bén
-  check('tick: mưa nhân xác suất ×0,25 (rng 0,1 không bén)', r4.ignited.length === 0, JSON.stringify(r4.ignited));
-  const r5 = m.tickFireHourly(h4, 1, 60, () => 0.05); // 0,05 < 0,0625 bén
-  check('tick: mưa vẫn bén khi rng nhỏ (0,05 < 0,0625)', r5.ignited.includes(0), JSON.stringify(r5.ignited));
+  const { w: w4, host: h4 } = mkFireWorld({ storm: true });
+  const r4 = m.tickFireHourly(h4, 1, 60, () => 0.1); // bão: 0,25×0,1=0,025; 0,1 không bén
+  check('tick: bão nhân xác suất ×0,1 (rng 0,1 không bén)', r4.ignited.length === 0, JSON.stringify(r4.ignited));
+  const r5 = m.tickFireHourly(h4, 1, 60, () => 0.01); // 0,01 < 0,025 bén
+  check('tick: bão vẫn bén khi rng nhỏ (0,01 < 0,025)', r5.ignited.includes(0), JSON.stringify(r5.ignited));
 }
 
 // --- 5. Lớn dần + cháy rụi ---------------------------------------------------
@@ -173,11 +172,6 @@ const mkFireWorld = (over = {}) => {
   check('burnt: nhà 2 tầng chưa rụi sau 10 tick (cần 4 lên 100 + 8h = 11)', w2.fires[0].stage !== 'burnt', w2.fires[0].stage);
   m.tickFireHourly(h2, 1, 800, () => 1);
   check('burnt: nhà 2 tầng rụi sau 11 tick', w2.fires[0].stage === 'burnt', w2.fires[0].stage);
-  // Mưa làm chậm lớn dần: 30 +5 = 35
-  const { w: w3, host: h3 } = mkFireWorld({ campfires: [], raining: true });
-  m.tryIgniteHouse(w3.fires, 'hoang-cau', 0, 1, 1, 0);
-  m.tickFireHourly(h3, 1, 60, () => 1);
-  check('growth: mưa chỉ +5/giờ (30 -> 35)', w3.fires[0].intensity === 35, String(w3.fires[0].intensity));
 }
 
 // --- 6. Bão dập lửa âm ỉ ------------------------------------------------------

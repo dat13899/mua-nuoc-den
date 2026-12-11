@@ -16,10 +16,10 @@ export interface GameSettings {
   /** UI đợt 12 — mixer: âm lượng nhạc nền 0..100 (%), mặc định 100
    *  (= đúng mức cũ: gain nhạc 0,06). */
   musicVolume: number;
-  /** UI đợt 9 — bật ambient mưa/gió/zombie rên (mặc định bật). */
+  /** UI đợt 9 — bật ambient gió/zombie rên (mặc định bật). */
   ambientOn: boolean;
   /** UI đợt 12 — mixer: âm lượng ambient 0..100 (%), mặc định 100
-   *  (= đúng mức cũ: gain ambient 1, mưa/gió/rên nhân chung qua
+   *  (= đúng mức cũ: gain ambient 1, gió/rên nhân chung qua
    *  node ambient). */
   ambientVolume: number;
   /** Độ nhạy xoay camera bằng kéo chuột phải 50..200 (%). */

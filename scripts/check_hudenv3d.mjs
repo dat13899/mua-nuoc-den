@@ -46,7 +46,7 @@ const readme = readFileSync('README.md', 'utf8');
 const hudlayout2 = readFileSync('scripts/check_hudlayout23d.mjs', 'utf8');
 
 const normal = {
-  wetness: 0, tempC: 37.0, powerCut: false, waterCut: false,
+  tempC: 37.0, powerCut: false, waterCut: false,
   coldText: '', soreText: '', fireText: '', treeFireText: '', preserveText: '',
 };
 
@@ -60,12 +60,6 @@ check('hudenv3d: không chạm save (không field mới, không bump v5)',
 // --- 1. Ngưỡng + gom chip (biên) ------------------------------------------
 check('envAlertChips: bình thường -> []',
   m.envAlertChips(normal).length === 0, '');
-check('envAlertChips: ướt 0 không chip, ướt 1 có chip "💦 Ướt 1%"',
-  m.envAlertChips({ ...normal, wetness: 0 }).length === 0
-  && JSON.stringify(m.envAlertChips({ ...normal, wetness: 1 })) === JSON.stringify(['💦 Ướt 1%']), '');
-check('envAlertChips: ướt 45 làm tròn đúng ("💦 Ướt 45%")',
-  m.envAlertChips({ ...normal, wetness: 45 }).includes('💦 Ướt 45%')
-  && m.envAlertChips({ ...normal, wetness: 44.6 }).includes('💦 Ướt 45%'), '');
 check('envAlertChips: thân nhiệt 36.0/37.8 không chip (biên trong), 35.9/37.9 có chip',
   m.envAlertChips({ ...normal, tempC: 36.0 }).length === 0
   && m.envAlertChips({ ...normal, tempC: 37.8 }).length === 0
@@ -80,9 +74,9 @@ check('envAlertChips: text helper (cảm/đau cơ/cháy/phơi) gom nguyên văn,
     fireText: '🔥 Nhà đang cháy!', treeFireText: '🔥 1 cây đang cháy!',
     preserveText: '🌞 Giá phơi: 2 món đang khô',
   })) === JSON.stringify(['🤧 Cảm lạnh', '🥵 Đau cơ', '🔥 Nhà đang cháy!', '🔥 1 cây đang cháy!', '🌞 Giá phơi: 2 món đang khô']), '');
-check('envAlertChips: đủ 4 bất thường -> đủ 4 chip đúng thứ tự (ướt, nhiệt, điện, nước)',
-  JSON.stringify(m.envAlertChips({ ...normal, wetness: 45, tempC: 38.2, powerCut: true, waterCut: true }))
-  === JSON.stringify(['💦 Ướt 45%', '🌡 38.2°C', '⚡ Điện CẮT', '💧 Nước CẮT']), '');
+check('envAlertChips: đủ 3 bất thường -> đủ 3 chip đúng thứ tự (nhiệt, điện, nước)',
+  JSON.stringify(m.envAlertChips({ ...normal, tempC: 38.2, powerCut: true, waterCut: true }))
+  === JSON.stringify(['🌡 38.2°C', '⚡ Điện CẮT', '💧 Nước CẮT']), '');
 check('hudenv3d: ngưỡng thân nhiệt 36.0/37.8 có chú thích theo targetTemp survival3d',
   hudSrc.includes('36.0') && hudSrc.includes('37.8') && hudSrc.includes('survival3d'), '');
 
@@ -91,9 +85,9 @@ check('main3d: import hudenv3d (envAlertChips)',
   main3d.includes("from './hudenv3d'") && main3d.includes('envAlertChips'), '');
 check('main3d: có element #hud-env-alert + hàm renderEnvAlertChips',
   main3d.includes("getElementById('hud-env-alert')") && main3d.includes('function renderEnvAlertChips()'), '');
-check('main3d: renderEnvAlertChips dùng đúng nguồn (deep.powerOn/waterGridOn/wetness/tempC + 5 text helper)',
+check('main3d: renderEnvAlertChips dùng đúng nguồn (deep.powerOn/waterGridOn/tempC + 5 text helper)',
   main3d.includes('powerCut: !deep.powerOn') && main3d.includes('waterCut: !deep.waterGridOn')
-  && main3d.includes('wetness: deep.wetness') && main3d.includes('tempC: deep.tempC')
+  && main3d.includes('tempC: deep.tempC')
   && main3d.includes('coldHudText(coldState)') && main3d.includes('soreHudText(exerciseState')
   && main3d.includes('fireHudText(houseFires, state.zoneSlug)')
   && main3d.includes('treeFireHudText(treeFires, state.zoneSlug)')
@@ -106,7 +100,7 @@ check('main3d: syncHud gọi renderEnvAlertChips cùng nhịp renderPetChips',
   main3d.includes('renderPetChips();') && main3d.includes('renderEnvAlertChips();')
   && main3d.indexOf('renderEnvAlertChips();') > main3d.indexOf('renderPetChips();'), '');
 check('main3d: dòng #hud-env đầy đủ giữ nguyên (không đụng textContent cũ)',
-  main3d.includes("hudEnv.textContent = `Ướt ${Math.round(deep.wetness)}%"), '');
+  main3d.includes('hudEnv.textContent = `Thân nhiệt ${deep.tempC.toFixed(1)}°C'), '');
 
 // --- 3. CSS + HTML (index.html và 3d.html giống hệt) -----------------------
 for (const [label, html] of [['index.html', indexHtml], ['3d.html', html3d]]) {
@@ -133,9 +127,8 @@ check('check_hudlayout23d cũ còn pin rule ẩn #hud-env (không phá check cũ
 check('autotest: có test hudenv (NAMES + dispatch + method)',
   autoSrc.includes("'hudenv'") && autoSrc.includes('hudenv: () => this.autotestHudenv()')
   && autoSrc.includes('async autotestHudenv()'), '');
-check('autotest: hudenv kiểm bình thường không chip, biên ướt 0-1, biên nhiệt 36.0/37.8 trong + 35.9/37.9 ngoài',
-  autoSrc.slice(autoSrc.indexOf('async autotestHudenv')).includes('h.deep.wetness = 1')
-  && autoSrc.slice(autoSrc.indexOf('async autotestHudenv')).includes('h.deep.tempC = 36.0')
+check('autotest: hudenv kiểm bình thường không chip, biên nhiệt 36.0/37.8 trong + 35.9/37.9 ngoài',
+  autoSrc.slice(autoSrc.indexOf('async autotestHudenv')).includes('h.deep.tempC = 36.0')
   && autoSrc.slice(autoSrc.indexOf('async autotestHudenv')).includes('h.deep.tempC = 37.8')
   && autoSrc.slice(autoSrc.indexOf('async autotestHudenv')).includes('h.deep.tempC = 35.9')
   && autoSrc.slice(autoSrc.indexOf('async autotestHudenv')).includes('h.deep.tempC = 37.9'), '');

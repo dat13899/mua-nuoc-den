@@ -7,15 +7,11 @@
 // file nhạc ngoài, KHÔNG dùng nhạc có bản quyền.
 
 /** Mức âm mặc định (gain 0..1, đã nhân qua master gain chung):
- *  nhạc pad nghe rõ mà không át hiệu ứng; mưa/gió/rên đều nhỏ hơn
+ *  nhạc pad nghe rõ mà không át hiệu ứng; gió/rên đều nhỏ hơn
  *  tiếng súng/đánh (0,14–0,34 trong sfx3d.ts). */
 export const AMBIENCE3D = {
   /** Pad nhạc nền: đủ nghe trong lúc im ắng, không át tiếng game. */
   musicGain: 0.06,
-  /** Tiếng mưa thường. */
-  rainGain: 0.12,
-  /** Tiếng mưa khi bão (ngày stormWillHappen). */
-  stormRainGain: 0.18,
   /** Gió nhẹ trời quang. */
   windGain: 0.03,
   /** Gió bão. */
@@ -48,17 +44,9 @@ export function chordAt(step: number): readonly number[] {
   return AMBIENCE_CHORDS[((step % n) + n) % n];
 }
 
-/** Mức tiếng mưa: 0 khi quang, 0,12 mưa thường, 0,18 mưa bão. */
-export function rainLevel(raining: boolean, storm: boolean): number {
-  if (!raining) return 0;
-  return storm ? AMBIENCE3D.stormRainGain : AMBIENCE3D.rainGain;
-}
-
-/** Mức tiếng gió: bão to nhất, mưa thường thì gió chìm dưới tiếng
- *  mưa (nửa mức quang), trời quang chỉ gió nhẹ. */
-export function windLevel(raining: boolean, storm: boolean): number {
+/** Mức tiếng gió: bão to nhất, trời quang chỉ gió nhẹ. */
+export function windLevel(storm: boolean): number {
   if (storm) return AMBIENCE3D.stormWindGain;
-  if (raining) return AMBIENCE3D.windGain * 0.5;
   return AMBIENCE3D.windGain;
 }
 

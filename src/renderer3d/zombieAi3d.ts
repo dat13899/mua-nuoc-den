@@ -146,7 +146,7 @@ export interface AiWorld {
   playerZ: number;
   night: boolean;
   bleeding: boolean;
-  /** loop7-siege: hệ số nghe trong bão = 0,5 (gió + mưa át tiếng);
+  /** loop7-siege: hệ số nghe trong bão = 0,5 (gió bão át tiếng);
    *  mặc định 1 (không bão). */
   hearingMult?: number;
   /** Người chơi đang di chuyển / đang chạy (nghe bước chân). */

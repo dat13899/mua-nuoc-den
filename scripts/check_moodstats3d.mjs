@@ -60,8 +60,8 @@ check('MOODSTATS3D: chán đứng yên +0,5 trong nhà / +0,2 ngoài trời, là
   m.MOODSTATS3D.boredomIdleIndoorPerMin === 0.5 && m.MOODSTATS3D.boredomIdleOutdoorPerMin === 0.2
   && m.MOODSTATS3D.boredomActiveDecayPerMin === 0.5 && m.MOODSTATS3D.boredomPushUnhappyAt === 50
   && m.MOODSTATS3D.boredomPushUnhappyPerMin === 0.2, '');
-check('MOODSTATS3D: buồn đứng yên trong nhà +0,15, mưa +0,15, đói/khát +0,1, không nguồn tăng −0,2',
-  m.MOODSTATS3D.unhappyIdleIndoorPerMin === 0.15 && m.MOODSTATS3D.unhappyRainPerMin === 0.15
+check('MOODSTATS3D: buồn đứng yên trong nhà +0,15, đói/khát +0,1, không nguồn tăng −0,2',
+  m.MOODSTATS3D.unhappyIdleIndoorPerMin === 0.15
   && m.MOODSTATS3D.unhappyHungryPerMin === 0.1 && m.MOODSTATS3D.unhappyThirstyPerMin === 0.1
   && m.MOODSTATS3D.unhappyDecayPerMin === 0.2 && m.MOODSTATS3D.hungryAt === 30 && m.MOODSTATS3D.thirstyAt === 30, '');
 check('MOODSTATS3D: stress gần +1,5/xa +0,5 trần 6, máu thấp +0,5, đêm +0,2; an toàn −2 / xa −0,5',
@@ -108,7 +108,7 @@ check('clampMood: kẹp 0–100, NaN -> 0',
   m.clampMood(-5) === 0 && m.clampMood(150) === 100 && m.clampMood(50) === 50 && m.clampMood(NaN) === 0, '');
 
 // --- 3. Tick theo phút game --------------------------------------------------
-const tick = (o) => m.moodTickPerMin({ idle: false, indoors: false, raining: false, food: 100, water: 100, boredom: 0, close: 0, mid: 0, near: 0, hp: 100, night: false, listeningRadio: false, watchingTv: false, ...o });
+const tick = (o) => m.moodTickPerMin({ idle: false, indoors: false, food: 100, water: 100, boredom: 0, close: 0, mid: 0, near: 0, hp: 100, night: false, listeningRadio: false, watchingTv: false, ...o });
 check('tick chán: đứng yên trong nhà +0,5, ngoài trời +0,2, làm gì −0,5',
   approx(tick({ idle: true, indoors: true }).boredom, 0.5) && approx(tick({ idle: true }).boredom, 0.2)
   && approx(tick({}).boredom, -0.5), '');
@@ -116,12 +116,12 @@ check('tick chán: nghe radio −0,3 thêm, xem TV −0,8 thêm (đứng yên tr
   approx(tick({ idle: true, indoors: true, listeningRadio: true }).boredom, 0.2)
   && approx(tick({ idle: true, indoors: true, watchingTv: true }).boredom, -0.3)
   && approx(tick({ idle: true, indoors: true, listeningRadio: true, watchingTv: true }).boredom, -0.6), '');
-check('tick buồn: đứng yên trong nhà +0,15; mưa ngoài trời +0,15; đói +0,1; khát +0,1; chán 50 +0,2',
-  approx(tick({ idle: true, indoors: true }).unhappy, 0.15) && approx(tick({ raining: true }).unhappy, 0.15)
+check('tick buồn: đứng yên trong nhà +0,15; đói +0,1; khát +0,1; chán 50 +0,2',
+  approx(tick({ idle: true, indoors: true }).unhappy, 0.15)
   && approx(tick({ food: 20 }).unhappy, 0.1) && approx(tick({ water: 20 }).unhappy, 0.1)
   && approx(tick({ boredom: 50 }).unhappy, 0.2), '');
-check('tick buồn: không nguồn tăng thì −0,2; mưa trong nhà không tăng',
-  approx(tick({}).unhappy, -0.2) && approx(tick({ raining: true, indoors: true }).unhappy, -0.2), '');
+check('tick buồn: không nguồn tăng thì −0,2',
+  approx(tick({}).unhappy, -0.2), '');
 check('tick buồn: nghe radio −0,1 thêm, xem TV −0,3 thêm',
   approx(tick({ listeningRadio: true }).unhappy, -0.3) && approx(tick({ watchingTv: true }).unhappy, -0.5), '');
 check('tick stress: 1 con gần +1,5, 1 con xa +0,5, 4 con gần trần 6',
@@ -212,10 +212,10 @@ check('moodStatsSaveFromSave: thiếu -> 0; 150 -> 100; chữ -> 0',
 }
 
 // --- 8. Moodle + wiring ---------------------------------------------------------
-check('MOODLE_IDS: có unhappy/bored/stressed, đủ 30 id duy nhất',
+check('MOODLE_IDS: có unhappy/bored/stressed, đủ 28 id duy nhất',
   m.MOODLE_IDS.includes('unhappy') && m.MOODLE_IDS.includes('bored') && m.MOODLE_IDS.includes('stressed')
-  && m.MOODLE_IDS.length === 30 && new Set(m.MOODLE_IDS).size === 30, String(m.MOODLE_IDS.length));
-check('moodles3d: comment đếm 30 id', moodlesSrc.includes('(30)'), '');
+  && m.MOODLE_IDS.length === 28 && new Set(m.MOODLE_IDS).size === 28, String(m.MOODLE_IDS.length));
+check('moodles3d: comment đếm 28 id', moodlesSrc.includes('(28)'), '');
 check('main3d: moodle 3 stat qua moodSev + icon theo mức moodIconForLevel + critical ở cực độ',
   main3d.includes("pushMoodle(usev, 'unhappy', moodIconForLevel('unhappy', moodLevelOf(moodSave.unhappy)), 'Buồn bã',") && main3d.includes("pushMoodle(bsev, 'bored', moodIconForLevel('bored', moodLevelOf(moodSave.boredom)), 'Chán',")
   && main3d.includes("pushMoodle(ssev, 'stressed', moodIconForLevel('stressed', moodLevelOf(moodSave.stress)), 'Căng thẳng',") && main3d.includes('moodSev(moodSave.unhappy)')

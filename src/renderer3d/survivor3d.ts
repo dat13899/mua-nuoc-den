@@ -19,7 +19,7 @@
 // - Bản tin: sóng yếu thì chỉ có chuyện + tin an toàn (không rao
 //   đổi đồ); sóng rõ thì thêm rao đổi đồ + điểm hẹn (45% số ngày
 //   rõ có điểm hẹn). Tin an toàn + thời tiết lấy từ trạng thái thật
-//   của game (bầy gần nhất, mật độ zombie, mưa/bão/công thành ngày
+//   của game (bầy gần nhất, mật độ zombie, bão/công thành ngày
 //   mai) — không bịa.
 // - Điểm hẹn: 1 trong 4 điểm của thương nhân (TRADER_SPOTS, cùng
 //   mẫu radioquest) — tránh điểm thương nhân đứng hôm đó VÀ điểm
@@ -184,7 +184,7 @@ export const SURVIVOR_STORIES = [
   'Hôm qua nhóm mình chặn cửa nhà kho ở Cầu Giấy, bầy zombie đập cả đêm mà không vào được — ván gỗ vẫn là bạn tốt nhất của người sống sót.',
   'Có bạn mới gia nhập nhóm tuần trước, mang theo đúng 1 con dao găm và 1 gói mì tôm — giờ thì ai cũng gọi bạn ấy là Đầu Bếp.',
   'Nhóm mình vừa dọn sạch một hiệu thuốc ở Nguyễn Khánh Toàn, thuốc cảm còn nhiều hơn cả thuốc kháng sinh — mùa này ai cũng ho.',
-  'Đêm qua mưa to, cả nhóm ngồi trong nhà nghe mưa rơi và đếm tiếng zombie ngoài ngõ — đếm tới 40 thì thôi không đếm nữa.',
+  'Đêm qua bão to, cả nhóm ngồi trong nhà nghe gió rít và đếm tiếng zombie ngoài ngõ — đếm tới 40 thì thôi không đếm nữa.',
   'Bác Vinh trong nhóm bảo: Hà Nội sau này rồi cũng sẽ có điện lại thôi, chỉ cần mình còn sống tới ngày đó.',
   'Nhóm mình trồng được mấy luống rau sau nhà kho — rau muống mọc nhanh hơn cả zombie chạy, thật đấy.',
 ] as const;
@@ -293,7 +293,6 @@ export interface SurvivorBroadcastCtx {
   signal: SurvivorSignal;
   herd: { dir: string; dist: number } | null;
   zombiesNear100: number;
-  rainTomorrow: boolean;
   stormTomorrow: boolean;
   siegeTonight: boolean;
   /** Điểm hẹn vừa rao (null khi sóng yếu / ngày không có hẹn). */
@@ -323,8 +322,7 @@ export function buildSurvivorText(ctx: SurvivorBroadcastCtx): string {
     text += ` Khu vực quanh bạn hiện khá vắng zombie — thời điểm tốt để di chuyển, nhưng đừng chủ quan.`;
   }
   // Thời tiết ngày mai + công thành đêm nay (lịch thật của game).
-  if (ctx.stormTomorrow) text += ` Ngày mai có SIÊU BÃO BẮC BỘ — mưa xối xả cả ngày, thùng mưa hứng nhanh gấp đôi.`;
-  else if (ctx.rainTomorrow) text += ` Ngày mai có mưa — chuẩn bị chỗ trú và đồ khô từ bây giờ.`;
+  if (ctx.stormTomorrow) text += ` Ngày mai có SIÊU BÃO BẮC BỘ — gió giật mạnh, sét đánh liên tục, ở trong nhà và tránh xa cửa sổ.`;
   if (ctx.siegeTonight) text += ` ĐÊM NAY (22:00–05:00) CÓ CÔNG THÀNH — bầy zombie lớn sẽ kéo về nhà bạn, gia cố cửa bằng ván ngay!`;
   // Rao đổi đồ + điểm hẹn (chỉ sóng rõ).
   if (ctx.signal === 'clear' && ctx.meetup) {
@@ -386,7 +384,6 @@ export interface SurvivorHourlyHost {
   /** Bầy gần nhất (nearestHerd) — null thì đài đọc theo mật độ. */
   herd(): { dir: string; dist: number } | null;
   zombiesNear100(): number;
-  rainTomorrow(): boolean;
   stormTomorrow(): boolean;
   siegeTonight(): boolean;
   /** Khoảng cách từ người chơi tới điểm hẹn hôm nay (null khi ở
@@ -455,7 +452,6 @@ export function registerSurvivorHourly(): void {
       day, hour: curHr, signal,
       herd: h.herd(),
       zombiesNear100: h.zombiesNear100(),
-      rainTomorrow: h.rainTomorrow(),
       stormTomorrow: h.stormTomorrow(),
       siegeTonight: h.siegeTonight(),
       meetup,

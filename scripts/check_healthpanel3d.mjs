@@ -110,21 +110,21 @@ check('mapping: vết thương part lạ (save cũ) -> Thân + flagged',
 check('mapping: vết thương part lạ tính vào Thân trong partSeverity',
   m.partSeverity([{ part: 'neck', type: 'bite', bandaged: false, infection: 0 }], 'torso') === 'bleeding', '');
 
-// --- 3. Thanh trạng thái: đủ 7 chỉ số + số + màu ---------------------------
+// --- 3. Thanh trạng thái: đủ 6 chỉ số + số + màu ---------------------------
 const bars = m.healthBarDefs({
   hp: 55, maxHp: 100, food: 40, water: 30, fatigue: 65,
-  stamina: 60, staminaMax: 100, tempC: 38.2, wetness: 45,
+  stamina: 60, staminaMax: 100, tempC: 38.2,
 });
-check('bars: đúng 7 thanh theo thứ tự Máu/Đói/Khát/Mệt/Thể lực/Thân nhiệt/Ướt',
-  JSON.stringify(bars.map((b) => b.label)) === JSON.stringify(['Máu', 'Đói', 'Khát', 'Mệt', 'Thể lực', 'Thân nhiệt', 'Ướt']), JSON.stringify(bars.map((b) => b.label)));
-check('bars: số đúng (Máu 55/100, Thể lực 60/100, Thân nhiệt 38.2°C, Mệt 65%, Ướt 45%)',
+check('bars: đúng 6 thanh theo thứ tự Máu/Đói/Khát/Mệt/Thể lực/Thân nhiệt',
+  JSON.stringify(bars.map((b) => b.label)) === JSON.stringify(['Máu', 'Đói', 'Khát', 'Mệt', 'Thể lực', 'Thân nhiệt']), JSON.stringify(bars.map((b) => b.label)));
+check('bars: số đúng (Máu 55/100, Thể lực 60/100, Thân nhiệt 38.2°C, Mệt 65%)',
   bars[0].valueText === '55/100' && bars[4].valueText === '60/100'
-  && bars[5].valueText === '38.2°C' && bars[3].valueText === '65%' && bars[6].valueText === '45%', JSON.stringify(bars.map((b) => b.valueText)));
+  && bars[5].valueText === '38.2°C' && bars[3].valueText === '65%', JSON.stringify(bars.map((b) => b.valueText)));
 check('bars: % đầy đúng (Máu 55, Đói 40, Khát 30, Thể lực 60)',
   bars[0].pct === 55 && bars[1].pct === 40 && bars[2].pct === 30 && bars[4].pct === 60, JSON.stringify(bars.map((b) => b.pct)));
-check('bars: màu theo mức (Máu 55 xanh, Đói 40 vàng, Khát 30 vàng, Mệt 65 đỏ, Ướt 45 vàng, Thân nhiệt 38.2 vàng)',
+check('bars: màu theo mức (Máu 55 xanh, Đói 40 vàng, Khát 30 vàng, Mệt 65 đỏ, Thân nhiệt 38.2 vàng)',
   bars[0].color === '#2ecc71' && bars[1].color === '#f7d117' && bars[2].color === '#f7d117'
-  && bars[3].color === '#e74c3c' && bars[6].color === '#f7d117' && bars[5].color === '#f7d117',
+  && bars[3].color === '#e74c3c' && bars[5].color === '#f7d117',
   JSON.stringify(bars.map((b) => b.color)));
 check('bars: ngưỡng màu tốt (≥50 xanh, 25–50 vàng, <25 đỏ)',
   m.colorForGoodPct(100) === '#2ecc71' && m.colorForGoodPct(50) === '#2ecc71'
@@ -139,8 +139,8 @@ check('bars: ngưỡng thân nhiệt (37 xanh, 38.2 vàng, 40 đỏ, 36 vàng, 3
   && m.colorForTemp(40) === '#e74c3c' && m.colorForTemp(36) === '#f7d117'
   && m.colorForTemp(35) === '#e74c3c', '');
 check('bars: clamp % (hp > max -> 100, âm -> 0)',
-  m.healthBarDefs({ hp: 150, maxHp: 100, food: -5, water: 0, fatigue: 0, stamina: 0, staminaMax: 100, tempC: 37, wetness: 0 })[0].pct === 100
-  && m.healthBarDefs({ hp: 150, maxHp: 100, food: -5, water: 0, fatigue: 0, stamina: 0, staminaMax: 100, tempC: 37, wetness: 0 })[1].pct === 0, '');
+  m.healthBarDefs({ hp: 150, maxHp: 100, food: -5, water: 0, fatigue: 0, stamina: 0, staminaMax: 100, tempC: 37 })[0].pct === 100
+  && m.healthBarDefs({ hp: 150, maxHp: 100, food: -5, water: 0, fatigue: 0, stamina: 0, staminaMax: 100, tempC: 37 })[1].pct === 0, '');
 
 // --- 4. Dòng Knox ------------------------------------------------------------
 check('knox: chưa nhiễm -> null',

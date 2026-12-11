@@ -32,9 +32,9 @@ const CRAFT_CAT_OF: Record<string, Exclude<CraftCatId, 'all'>> = {
   // Vũ khí (7): molotov, giáo, mài sắc + cung/tên/dây cung/dao xương.
   molotov: 'weapon', spear: 'weapon', upgrade: 'weapon',
   bow: 'weapon', arrow: 'weapon', bowstring: 'weapon', bone_knife: 'weapon',
-  // Xây dựng (9): tường, máy phát, lửa trại, thùng mưa, giá phơi,
+  // Xây dựng (8): tường, máy phát, lửa trại, giá phơi,
   // chuồng gà, hố gai, rào điện, bảng đinh chắn cửa.
-  wall: 'build', generator: 'build', campfire: 'build', rain_barrel: 'build',
+  wall: 'build', generator: 'build', campfire: 'build',
   drying_rack: 'build', chicken_coop: 'build', spike_pit: 'build',
   electric_fence: 'build', nailboard: 'build',
   // Y tế (7): băng gạc + 4 thuốc thảo dược.

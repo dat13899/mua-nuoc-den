@@ -110,7 +110,7 @@ export class Combat3D {
    *  chuyển sang điều tra điểm phát tiếng (AI sâu — xem
    *  zombieAi3d.ts). Các điểm phát tiếng (súng, molotov, cận
    *  chiến, NPC bắn) đều gọi hàm này.
-   *  loop7-siege: trong siêu bão, gió + mưa át tiếng nên bán kính
+   *  loop7-siege: trong siêu bão, gió bão át tiếng nên bán kính
    *  nghe giảm một nửa (stormHearingRadius) — trừ tiếng gọi bầy
    *  công thành (ignoreStorm=true: bầy đã kéo về thì không bị bão
    *  làm lạc). */

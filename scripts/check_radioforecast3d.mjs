@@ -38,17 +38,16 @@ if (typeof m.buildForecast !== 'function' || typeof m.tickRadio !== 'function' |
 }
 const {
   RADIO3D, buildBroadcastText, buildForecast, deserializeRadio,
-  feelsLikeC, forecastRainFlipped, forecastRainWillFall, freshEscape3d,
+  feelsLikeC, freshEscape3d,
   freshRadio3d, hashDay, heliWillFly, isForecastSlot, minutesToNextForecastSlot,
-  onHour, pickBroadcastKind, rainWillFall, registerRadioHourly,
+  onHour, pickBroadcastKind, registerRadioHourly,
   runHourlyCallbacks, serializeRadio, siegeWillHappen, stormWillHappen,
   tempBandForC, tickRadio,
 } = m;
 
 // --- helpers ---------------------------------------------------------------
 const baseCtx = (over = {}) => ({
-  hasRadio: true, batteryCount: 5, day: 3, hour: 6, raining: false,
-  rainToday: false, rainTomorrow: false, herd: null, zombiesNear100: 2,
+  hasRadio: true, batteryCount: 5, day: 3, hour: 6, herd: null, zombiesNear100: 2,
   forecast: buildForecast(3, false, false, false),
   ...over,
 });
@@ -89,52 +88,26 @@ assert(tempBandForC(20) === 'mát mẻ' && tempBandForC(24) === 'mát mẻ', '18
 assert(tempBandForC(27) === 'ấm áp', '25-28C must feel warm');
 assert(tempBandForC(30) === 'nóng' && tempBandForC(32) === 'nóng', '29-32C must feel hot');
 assert(tempBandForC(34) === 'nóng bức', 'over 32C must feel sweltering');
-assert(feelsLikeC(1, false, false) === feelsLikeC(1, false, false), 'feelsLikeC must be deterministic per day');
+assert(feelsLikeC(1, false) === feelsLikeC(1, false), 'feelsLikeC must be deterministic per day');
 {
-  const jan = feelsLikeC(1, false, false);
+  const jan = feelsLikeC(1, false);
   assert(jan >= 15 && jan <= 19, `January feels-like must be ~17C (got ${jan})`);
-  const jul = feelsLikeC(200, false, false);
+  const jul = feelsLikeC(200, false);
   assert(jul >= 28 && jul <= 32, `July feels-like must be ~30C (got ${jul})`);
-  // Mưa làm lạnh hơn, bão lạnh hơn nữa (cùng ngày, cùng dao động).
-  let rainColder = 0; let stormColdest = 0; let n = 0;
+  // Bão làm lạnh hơn 2°C (cùng ngày, cùng dao động).
+  let stormColder = 0; let n = 0;
   for (let d = 1; d <= 120; d++) {
-    const dry = feelsLikeC(d, false, false);
-    const wet = feelsLikeC(d, true, false);
-    const storm = feelsLikeC(d, true, true);
-    if (wet === dry - 3) rainColder++;
-    if (storm === wet - 2) stormColdest++;
+    const dry = feelsLikeC(d, false);
+    const storm = feelsLikeC(d, true);
+    if (storm === dry - 2) stormColder++;
     n++;
   }
-  assert(rainColder === n, `rain must feel 3C colder every day (got ${rainColder}/${n})`);
-  assert(stormColdest === n, `storm must feel 2C colder than rain every day (got ${stormColdest}/${n})`);
+  assert(stormColder === n, `storm must feel 2C colder every day (got ${stormColder}/${n})`);
 }
 
-// --- 3) dự báo mưa có thể sai 15% (chỉ mưa, không bão) ----------------------
-{
-  let flips = 0; let total = 0; let stormFlips = 0; let stormDays = 0;
-  for (let d = 1; d <= 200; d++) {
-    const storm = stormWillHappen(d);
-    if (storm) {
-      stormDays++;
-      if (forecastRainFlipped(d, true)) stormFlips++;
-      assert(forecastRainWillFall(d, true) === true, `storm day ${d} forecast must always say rain`);
-      continue;
-    }
-    total++;
-    if (forecastRainFlipped(d, false)) flips++;
-    // Dự báo = thật khi đúng, đảo ngược khi sai — kiểm tính nhất quán.
-    assert(forecastRainWillFall(d, false) === (forecastRainFlipped(d, false) ? !rainWillFall(d) : rainWillFall(d)),
-      `forecast rain for day ${d} must match flip flag`);
-  }
-  const rate = flips / total;
-  assert(rate >= 0.05 && rate <= 0.25, `rain flip rate must be ~15% (got ${(rate * 100).toFixed(1)}% over ${total} days)`);
-  assert(stormFlips === 0, `storm days must never flip the rain forecast (got ${stormFlips}/${stormDays})`);
-}
-
-// --- 4) buildForecast lấy từ lịch thật --------------------------------------
+// --- 3) buildForecast lấy từ lịch thật --------------------------------------
 {
   const f = buildForecast(10, false, false, false);
-  assert(typeof f.rainToday === 'boolean' && typeof f.rainTomorrow === 'boolean', 'forecast must carry predicted rain today/tomorrow');
   assert(typeof f.tempTodayC === 'number' && typeof f.tempTomorrowC === 'number', 'forecast must carry feels-like temps');
   assert(f.stormToday === false && f.stormTomorrow === false && f.siegeTonight === false, 'buildForecast must pass through the given storm/siege flags');
   assert(f.humid === false, 'day 10 (January) must not be humid season');
@@ -147,9 +120,8 @@ assert(feelsLikeC(1, false, false) === feelsLikeC(1, false, false), 'feelsLikeC 
   if (stormDay > 0) {
     const fPrev = buildForecast(stormDay - 1, false, true, false);
     assert(fPrev.stormTomorrow === true, `forecast for day ${stormDay - 1} must warn storm tomorrow`);
-    assert(fPrev.rainTomorrow === true, 'storm tomorrow must imply predicted rain tomorrow');
     const fStorm = buildForecast(stormDay, true, false, false);
-    assert(fStorm.stormToday === true && fStorm.rainToday === true, 'storm day forecast must say storm + rain today');
+    assert(fStorm.stormToday === true, 'storm day forecast must say storm today');
   }
   // Đêm nay có công thành -> forecast báo siegeTonight.
   let siegeDay = -1;
@@ -161,7 +133,7 @@ assert(feelsLikeC(1, false, false) === feelsLikeC(1, false, false), 'feelsLikeC 
   }
 }
 
-// --- 5) pickBroadcastKind: dự báo ở slot 06:00/18:00 -----------------------
+// --- 4) pickBroadcastKind: dự báo ở slot 06:00/18:00 -----------------------
 {
   const s = freshRadio3d();
   // Ngày không cảnh báo: slot 06:00 và 18:00 -> forecast, 00:00/12:00 -> xoay.
@@ -198,7 +170,7 @@ assert(feelsLikeC(1, false, false) === feelsLikeC(1, false, false), 'feelsLikeC 
   }
 }
 
-// --- 6) tickRadio phát bản tin forecast --------------------------------------
+// --- 5) tickRadio phát bản tin forecast --------------------------------------
 {
   const fd = findForecastDay();
   assert(fd > 0, 'need a forecast day for the tickRadio test');
@@ -214,7 +186,7 @@ assert(feelsLikeC(1, false, false) === feelsLikeC(1, false, false), 'feelsLikeC 
     const text = r.broadcasts[0]?.text ?? '';
     assert(text.includes('DỰ BÁO THỜI TIẾT 24 GIỜ TỚI'), 'forecast text must carry the 24h header');
     assert(text.includes('°C'), 'forecast text must carry feels-like temperature');
-    assert(text.includes('có thể sai lệch nhẹ'), 'forecast text must carry the accuracy disclaimer');
+    assert(!text.includes('có thể sai lệch nhẹ'), 'forecast is fully deterministic now, no accuracy disclaimer');
     assert(s.log.length > 0 && s.log[s.log.length - 1].kind === 'forecast', 'forecast broadcast must be logged');
     // Slot 00:00 cùng ngày không phát forecast.
     const s2 = mkListening((fd - 1) * 1440 - 60);
@@ -228,17 +200,15 @@ assert(feelsLikeC(1, false, false) === feelsLikeC(1, false, false), 'feelsLikeC 
   }), 40, 18);
   assert(stormText.includes('NGÀY MAI CÓ SIÊU BÃO'), 'forecast text must warn super-storm tomorrow');
   assert(stormText.includes('CÔNG THÀNH'), 'forecast text must warn siege tonight');
-  assert(stormText.includes('đài báo chắc chắn'), 'forecast text must state storm/siege warnings are certain');
-  // Mock cũ không có ctx.forecast vẫn soạn được (fallback chỉ-mưa).
+  // Mock cũ không có ctx.forecast vẫn soạn được (fallback mặc định).
   const fallbackText = buildBroadcastText('forecast', {
-    hasRadio: true, batteryCount: 1, day: 10, hour: 6, raining: false,
-    rainToday: false, rainTomorrow: false, herd: null, zombiesNear100: 0,
+    hasRadio: true, batteryCount: 1, day: 10, hour: 6, herd: null, zombiesNear100: 0,
   }, 10, 6);
   assert(fallbackText.includes('DỰ BÁO THỜI TIẾT 24 GIỜ TỚI') && fallbackText.includes('°C'),
     'forecast text must still render without ctx.forecast (mock fallback)');
 }
 
-// --- 7) save: forecastHeardDay ----------------------------------------------
+// --- 6) save: forecastHeardDay ----------------------------------------------
 {
   const s = freshRadio3d();
   assert(s.forecastHeardDay === -1, 'fresh radio must have forecastHeardDay -1');
@@ -251,7 +221,7 @@ assert(feelsLikeC(1, false, false) === feelsLikeC(1, false, false), 'feelsLikeC 
   assert(sOld.forecastHeardDay === -1, 'old save without forecastHeardDay must default to -1');
 }
 
-// --- 8) hourly block: nghe forecast +XP 1 lần/ngày --------------------------
+// --- 7) hourly block: nghe forecast +XP 1 lần/ngày --------------------------
 {
   const fd = findForecastDay();
   assert(fd > 0, 'need a forecast day for the hourly-block test');
@@ -270,7 +240,6 @@ assert(feelsLikeC(1, false, false) === feelsLikeC(1, false, false), 'feelsLikeC 
       alertZombies: () => {},
       herdTargets: () => [],
       zombiesNear100: () => 0,
-      raining: () => false,
       zoneName: () => 'Hoàng Cầu',
       siegeTomorrow: () => siegeWillHappen(fd + 1),
       stormTomorrow: () => stormWillHappen(fd + 1),

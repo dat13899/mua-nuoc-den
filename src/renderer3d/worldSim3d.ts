@@ -27,10 +27,7 @@ import {
   advanceTraps, tickTrapDay, TRAP_KIND_NAME_3D,
   trapAnimalById3D, type Trap3D,
 } from './forage3d';
-import { tickRainBarrels } from './rainbarrel3d';
-import { ageBarrelTaints } from './boilwater3d';
 import { RADIO3D } from './radio3d';
-import { stormBarrelFillMult, stormWillHappen } from './siege3d';
 import type { Sim } from './sim3d';
 
 /** Những gì tick thế giới cần từ main3d (THREE/DOM/sfx/modal/
@@ -51,10 +48,9 @@ export interface WorldSimHost {
   animalSpawnOk(x: number, z: number): boolean;
   /** Vệt đạn NPC bắn (THREE line) — render ở main3d. */
   spawnTracer(ax: number, az: number, bx: number, bz: number): void;
-  /** Vẽ lại mesh luống / bẫy / thùng sau khi tick đổi store. */
+  /** Vẽ lại mesh luống / bẫy sau khi tick đổi store. */
   refreshPlotMeshes(): void;
   refreshTrapVisuals(): void;
-  refreshBarrelVisuals(): void;
   /** Âm thanh chó sủa / chó bị cắn. */
   playBark(): void;
   playHurt(): void;
@@ -124,7 +120,7 @@ export class WorldSim {
   tickFarmDays(): void {
     if (!this.sim.currentMap || this.sim.state.day <= this.sim.farmLastDay) return;
     const days = this.sim.state.day - this.sim.farmLastDay;
-    advancePlots(this.sim.farmPlots, days, this.sim.fxMgr.raining, this.host.survivalLevel());
+    advancePlots(this.sim.farmPlots, days, this.host.survivalLevel());
     this.sim.farmLastDay = this.sim.state.day;
     this.sim.farmVersion++;
     this.host.refreshPlotMeshes();
@@ -157,30 +153,6 @@ export class WorldSim {
       this.sim.trapVersion++;
       this.host.refreshTrapVisuals();
       this.host.showToast(`🪤 ${TRAP_KIND_NAME_3D[t.kind]} đã dính ${trapAnimalById3D(t.caught!).name}! Bấm [E] thu hoạch.`);
-    }
-  }
-
-  /** loop6-rainbarrel: barrels fill from the elapsed game time
-   *  while it rains (live fxMgr.raining — no fresh roll). Đợt 4-
-   *  boilwater: nước trong thùng bẩn dần theo thời gian NGAY CẢ
-   *  KHI KHÔNG MƯA (ứ đọng), nên lão hóa taint chạy trước và
-   *  không phụ thuộc mưa; chỉ phần hứng nước mới cần mưa. */
-  tickRainBarrelsHere(): void {
-    if (!this.sim.currentMap) return;
-    const now = this.nowAbsMin();
-    if (this.sim.barrelLastAbsMin <= 0) { this.sim.barrelLastAbsMin = now; return; }
-    const elapsedMin = Math.max(0, Math.min(now - this.sim.barrelLastAbsMin, 2 * 24 * 60));
-    this.sim.barrelLastAbsMin = now;
-    if (elapsedMin <= 0) return;
-    ageBarrelTaints(this.sim.rainBarrels, elapsedMin / 60);
-    if (!this.sim.fxMgr.raining) return;
-    const before = this.sim.rainBarrels.reduce((s, b) => s + Math.floor(b.water), 0);
-    // loop7-siege: thùng mưa hứng nhanh gấp đôi trong siêu bão (+8/giờ).
-    tickRainBarrels(this.sim.rainBarrels, elapsedMin / 60, true, stormBarrelFillMult(stormWillHappen(this.sim.state.day)));
-    const after = this.sim.rainBarrels.reduce((s, b) => s + Math.floor(b.water), 0);
-    if (after !== before) {
-      this.sim.barrelVersion++;
-      this.host.refreshBarrelVisuals();
     }
   }
 

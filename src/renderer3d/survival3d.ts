@@ -21,7 +21,6 @@ export interface SkillEntry {
 
 export interface DeepSurvivalState {
   tempC: number;
-  wetness: number; // 0..100
   fatigue: number; // 0..100 (100 = exhausted)
   poison: number;  // 0..100
   rawMeat: number;
@@ -38,7 +37,6 @@ export interface DeepSurvivalState {
 export function createDeepSurvival(): DeepSurvivalState {
   return {
     tempC: 37.0,
-    wetness: 0,
     fatigue: 0,
     poison: 0,
     rawMeat: 1,
@@ -116,7 +114,7 @@ export function grantSkillXp(ds: DeepSurvivalState, key: SkillKey, amount: numbe
 // loop7-seasonal: mùa + nhiệt độ theo LỊCH DƯƠNG THẬT từ 1/1/2026
 // (xem seasonal3d.ts) — thay cho chu kỳ 28 ngày Xuân/Hè/Thu/Đông
 // xoay vòng mỗi 7 ngày trước đây (không khớp Hà Nội thật, không
-// bao giờ có Tết). Tên mùa: Nồm (tháng 2–4) / Mưa (5–10) / Lạnh
+// bao giờ có Tết). Tên mùa: Nồm (tháng 2–4) / Nóng (5–10) / Lạnh
 // (11–4); nhiệt độ trung bình tháng Hà Nội 17–30°C.
 export function seasonForDay(day: number): { name: string; ambientC: number } {
   const gd = gameDateForDay(day);
@@ -127,13 +125,8 @@ export function tickDeepSurvival(
   ds: DeepSurvivalState,
   dt: number,
   day: number,
-  raining: boolean,
-  indoors: boolean,
   nearHeat: boolean,
   sprinting: boolean,
-  /** loop7-seasonal: tỉ lệ tốc độ ướt bị chặn (0..1) — áo mưa trong
-   *  túi chặn 0.7, không có thì 0 (mặc định giữ hành vi cũ). */
-  rainProtection = 0,
   /** loop12-A3: °C giữ ấm cộng dồn của đồ đang mặc (mũ + áo +
    *  găng + ủng) — cộng thẳng vào nhiệt độ mục tiêu của cơ thể. */
   warmBonusC = 0,
@@ -147,16 +140,10 @@ export function tickDeepSurvival(
   ds.powerOn = gridOn || nearHeat;
   ds.waterGridOn = gridOn;
 
-  // Wetness & body temperature
-  if (raining && !indoors) {
-    const prot = Math.max(0, Math.min(1, rainProtection));
-    ds.wetness = Math.min(100, ds.wetness + dt * 6.5 * (1 - prot));
-  } else {
-    ds.wetness = Math.max(0, ds.wetness - dt * (nearHeat ? 14 : indoors ? 6 : 2.5));
-  }
-
+  // Body temperature: theo mùa + gần lửa + đồ ấm (không còn độ ướt
+  // vì mưa đã bỏ — nguồn ướt duy nhất).
   const season = seasonForDay(day);
-  const targetTemp = 37.0 + (season.ambientC - 26) * 0.06 - (ds.wetness / 100) * 1.4 + (nearHeat ? 0.6 : 0) + warmBonusC;
+  const targetTemp = 37.0 + (season.ambientC - 26) * 0.06 + (nearHeat ? 0.6 : 0) + warmBonusC;
   ds.tempC += (targetTemp - ds.tempC) * Math.min(1, dt * 0.35);
 
   // Fatigue builds gradually

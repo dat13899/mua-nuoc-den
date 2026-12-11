@@ -49,7 +49,7 @@
 //   — clearAll() would wipe them), merge dedup < 0.6 m, old saves
 //   spawn fresh;
 // - [E] order: dog 15 → cat 16 → CHICKEN 17 → bunker 20;
-//   rain-barrel 85 → CHICKEN-COOP 86 → fire-douse 87.
+//   fire-douse 87 → CHICKEN-COOP 91.
 // Fail-on-old: FAILS on master 898a475 (no chicken3d.ts at all).
 // Run: node scripts/check_chicken3d.mjs
 import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
@@ -764,7 +764,6 @@ const barter3dSrc = readFileSync('src/renderer3d/barter3d.ts', 'utf8');
 const dog3dSrc = readFileSync('src/renderer3d/dog3d.ts', 'utf8');
 const cat3dSrc = readFileSync('src/renderer3d/cat3d.ts', 'utf8');
 const world3dSrc = readFileSync('src/renderer3d/world3d.ts', 'utf8');
-const rainbarrel3dSrc = readFileSync('src/renderer3d/rainbarrel3d.ts', 'utf8');
 const fire3dSrc = readFileSync('src/renderer3d/fire3d.ts', 'utf8');
 check('main3d imports chicken3d (CHICKEN3D + registerChickenSave); worldSim imports tickChicken3D (S10d)',
   main3d.includes("from './chicken3d'") && main3d.includes('CHICKEN3D') && main3d.includes('registerChickenSave')
@@ -801,15 +800,14 @@ const regPairs = [
   ...dog3dSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...barter3dSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...world3dSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
-  ...rainbarrel3dSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...fire3dSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]);
 const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
 check('registry: chicken entry sits between cat (16) and bunker (20)',
   pri('cat') === 16 && pri('chicken') === 17 && pri('bunker') === 20, `cat/chicken/bunker = ${pri('cat')}/${pri('chicken')}/${pri('bunker')}`);
 check('registry: chicken-coop entry is 91, after fire-douse (87)',
-  pri('rain-barrel') === 85 && pri('fire-douse') === 87 && pri('chicken-coop') === 91,
-  `barrel/douse/coop = ${pri('rain-barrel')}/${pri('fire-douse')}/${pri('chicken-coop')}`);
+  pri('fire-douse') === 87 && pri('chicken-coop') === 91,
+  `douse/coop = ${pri('fire-douse')}/${pri('chicken-coop')}`);
 check('registry: chicken entry act calls tryChickenInteract3D',
   /id: 'chicken', priority: 17, group: 'companion', radius: CHICKEN3D\.interactReach/.test(chicken3dSrc) && chicken3dSrc.includes('act: (_t, ctx) => { tryChickenInteract3D(ctx); }'), '');
 check('registry: chicken-coop entry act calls tryCoopInteract3D',

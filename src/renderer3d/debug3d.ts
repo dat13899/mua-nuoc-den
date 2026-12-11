@@ -1,13 +1,12 @@
 // Debug 3D (S11 — dời từ main3d.ts, giữ nguyên hành vi).
 // Panel debug (?debug=1) + các helper debug: teleport, đặt giờ/ngày,
-// thời tiết, spawn/xóa zombie, vào nhà gần nhất, cho đồ, tua đồng hồ.
+// spawn/xóa zombie, vào nhà gần nhất, cho đồ, tua đồng hồ.
 // Cờ debug sống trong `debugFlags` (export) để main3d đọc trực tiếp ở
 // animate/hourly tick/cổng cắn; mọi thao tác game đi qua `DebugHost`
 // (main3d nối vào). Module chạm DOM (panel) nên chỉ chạy trong browser.
 import type { GameMap } from '../mapData';
 import { distToDoorOpening } from '../interior';
 import { pointInPoly } from '../iso';
-import { updatePuddleWetness } from './cityMesh';
 import type { City3DBuildResult } from './cityMesh';
 import { LEATHER_POUCH_BONUS_KG } from './hidecraft3d';
 import { debugGiveOverweightText, fitsWeight } from './craftFeedback3d';
@@ -42,9 +41,6 @@ export interface DebugPlayerGroup { position: { set(x: number, y: number, z: num
 /** Camera — debug chỉ đẩy target theo người chơi khi teleport. */
 export interface DebugCam { targetX: number; targetZ: number; }
 
-/** FX manager — debug chỉ cần cờ mưa + set mưa/nắng. */
-export interface DebugFxMgr { raining: boolean; setRaining(raining: boolean): void; }
-
 /** Những gì debug cần từ main3d — host tạo 1 lần ở boot, gọi xuyên suốt. */
 export interface DebugHost {
   state: DebugState;
@@ -59,11 +55,9 @@ export interface DebugHost {
   zombieIndex: SpatialIndex;
   zombieIndexLen: number;
   zombieAi: ZombieAi3D;
-  fxMgr: DebugFxMgr;
   interiorMgr: Interior3DManager;
   worldSim: WorldSim;
   readonly cityResult: City3DBuildResult | null;
-  puddleWet: number;
   streetAcc: number;
   items: Record<string, { id: string; name: string; weight: number }>;
   maxZombies: number;
@@ -205,7 +199,7 @@ export class Debug3D {
 
   /** loop-autotest: tua đồng hồ tới trước `minutes` phút bằng ĐÚNG nhịp
    *  tự nhiên — bước từng mốc giờ, mỗi mốc chạy runHourlyTick (phát
-   *  sóng radio, trực thăng, mưa) như khi đồng hồ chạy thật; không dùng
+   *  sóng radio, trực thăng) như khi đồng hồ chạy thật; không dùng
    *  debugSetTime thô (nó bỏ qua mốc). Cuối cùng tick y tế theo tổng
    *  phút đã tua + cập nhật ánh sáng/HUD. */
   advanceClockNatural(minutes: number): void {
@@ -226,20 +220,6 @@ export class Debug3D {
       if (curHr !== prevHr) this.h.runHourlyTick(prevAbs, curHr);
     }
     if (this.h.advanceMedical(this.h.nowAbsMin() - startAbs)) { this.h.triggerGameOver('☣️ Chết vì nhiễm Knox'); return; }
-    // loop12-lights: tua giờ cũng làm vũng đầy/khô theo đúng số phút
-    // đã tua (mưa lấy trạng thái hiện tại — mưa đổi theo ngày ở mốc 06:00).
-    // Đợt 21 nightrain: tua giờ phải tối màu đường theo cùng độ ướt
-    // (setRainFactor) — trước đây chỉ setPuddleWetness nên vũng đầy
-    // mà nhựa vẫn màu khô cho tới khi tick tiếp theo đổi độ ướt (mà
-    // độ ướt đã bằng nhau nên tick không bao giờ gọi lại).
-    {
-      const w = updatePuddleWetness(this.h.puddleWet, this.h.fxMgr.raining, this.h.nowAbsMin() - startAbs);
-      if (w !== this.h.puddleWet) {
-        this.h.puddleWet = w;
-        if (this.h.cityResult) this.h.cityResult.setPuddleWetness(w);
-        if (this.h.cityResult) this.h.cityResult.setRainFactor(w);
-      }
-    }
     this.h.applySkyLighting(this.debugModeForHour(Math.floor(this.h.state.gameMinutes / 60)));
     this.h.syncHud();
   }
@@ -261,16 +241,6 @@ export class Debug3D {
     this.debugSetDay(this.h.state.day + 1);
     this.h.worldSim.tickTrapDays();
     this.h.worldSim.tickFarmDays();
-  }
-
-  /** Debug: set the weather right now (sun or rain — the game has no storm
-   *  system). The 06:00 hourly roll can still change it later, unless time
-   *  is frozen (then no hour change ever fires). */
-  debugSetWeather(raining: boolean): void {
-    if (this.h.gamePhase !== 'playing') { this.h.showToast('⚠️ Debug: bắt đầu chơi rồi mới đổi thời tiết!'); return; }
-    this.h.fxMgr.setRaining(raining);
-    this.h.syncHud();
-    this.h.showToast(raining ? '🌧️ Debug: trời mưa ngay bây giờ' : '☀️ Debug: trời quang ngay bây giờ');
   }
 
   /** Debug: spawn one walker ~5 m from the player, on walkable ground.
@@ -397,11 +367,6 @@ export class Debug3D {
           <input id="debug-day" type="number" placeholder="Ngày" min="1" />
           <button type="button" class="dbg-btn" id="debug-day-go">Nhảy tới</button>
         </div>
-        <div class="dbg-sec">🌦️ Thời tiết</div>
-        <div class="dbg-row">
-          <button type="button" class="dbg-btn" id="debug-weather-sun">☀️ Nắng</button>
-          <button type="button" class="dbg-btn" id="debug-weather-rain">🌧️ Mưa</button>
-        </div>
         <div class="dbg-sec">🏠 Vào nhà</div>
         <div class="dbg-row">
           <button type="button" class="dbg-btn" id="debug-enter-house">Vào nhà gần nhất</button>
@@ -495,8 +460,6 @@ export class Debug3D {
       const n = Number((panel.querySelector('#debug-day') as HTMLInputElement).value);
       this.debugSetDay(n);
     });
-    panel.querySelector('#debug-weather-sun')!.addEventListener('click', () => this.debugSetWeather(false));
-    panel.querySelector('#debug-weather-rain')!.addEventListener('click', () => this.debugSetWeather(true));
     panel.querySelector('#debug-enter-house')!.addEventListener('click', () => this.debugEnterNearestHouse());
     panel.querySelector('#debug-spawn-zombie')!.addEventListener('click', () => this.debugSpawnZombieNear());
     panel.querySelector('#debug-clear-zombies')!.addEventListener('click', () => this.debugClearZombies());
@@ -537,6 +500,6 @@ export class Debug3D {
     if (!el) return;
     const hh = String(Math.floor(this.h.state.gameMinutes / 60) % 24).padStart(2, '0');
     const mm = String(Math.floor(this.h.state.gameMinutes % 60)).padStart(2, '0');
-    el.textContent = `${this.h.zoneName(this.h.state.zoneSlug)} · (${Math.round(this.h.player.x)}, ${Math.round(this.h.player.z)}) · Ngày ${this.h.state.day} ${hh}:${mm} · Time ${debugFlags.freezeTime ? '🧊 ĐÓNG BĂNG' : '▶️ chạy'} · ${this.h.fxMgr.raining ? '🌧️ Mưa' : '☀️ Nắng'} · God ${debugFlags.god ? 'BẬT' : 'TẮT'} · Freeze ${debugFlags.freezeZombies ? 'BẬT' : 'TẮT'}`;
+    el.textContent = `${this.h.zoneName(this.h.state.zoneSlug)} · (${Math.round(this.h.player.x)}, ${Math.round(this.h.player.z)}) · Ngày ${this.h.state.day} ${hh}:${mm} · Time ${debugFlags.freezeTime ? '🧊 ĐÓNG BĂNG' : '▶️ chạy'} · ☀️ Nắng · God ${debugFlags.god ? 'BẬT' : 'TẮT'} · Freeze ${debugFlags.freezeZombies ? 'BẬT' : 'TẮT'}`;
     }
 }

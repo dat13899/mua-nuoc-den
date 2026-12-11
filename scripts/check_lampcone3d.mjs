@@ -30,7 +30,7 @@
 // 1,0, quạt vũng r=3,2m = đáy nón).
 // Run: node scripts/check_lampcone3d.mjs
 import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
-import { getPlansForBuild } from './check-plan-cache.mjs';
+import { getCachedPlan, getPlansForBuild } from './check-plan-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -73,6 +73,7 @@ check('đĩa vũng: LAMP_POOL_CENTER ấm vừa, đỏ trong [0.7, 0.95) (1.0 tr
   m.LAMP_POOL_CENTER[0] >= 0.7 && m.LAMP_POOL_CENTER[0] < 0.95, JSON.stringify(m.LAMP_POOL_CENTER));
 check('đĩa vũng: LAMP_POOL_EDGE mọi kênh < 0.05 — fade hẳn vào đêm, không biên cứng',
   m.LAMP_POOL_EDGE.every((c) => c < 0.05), JSON.stringify(m.LAMP_POOL_EDGE));
+check('LAMP_MAX_PER_ZONE = 1200 (đủ dày để vũng sáng lọt khung phố)', m.LAMP_MAX_PER_ZONE === 1200, String(m.LAMP_MAX_PER_ZONE));
 check('LAMP_GLOW_VERTS = 30 (đợt 24: bỏ nón −12 đỉnh; quạt 24 + quầng 6)', m.LAMP_GLOW_VERTS === 30, String(m.LAMP_GLOW_VERTS));
 check('đợt 24: nón sáng đã bỏ — code không còn hằng/export LAMP_GLOW_TOP/LAMP_GLOW_BASE',
   !citySrc.includes('export const LAMP_GLOW_TOP') && !citySrc.includes('export const LAMP_GLOW_BASE')
@@ -146,6 +147,63 @@ check('wiring: check_all đăng ký check_lampcone3d', checkAll.includes('check_
 check('wiring: check_autotest3d liệt kê lampcone (membership)', checkAutotest.includes("'lampcone'"), '');
 check('wiring: autotest lampcone tồn tại + đăng ký dispatch',
   autoSrc.includes('async autotestLampcone()') && autoSrc.includes('lampcone: () => this.autotestLampcone()'), '');
+
+// ---------- 3. Phân bố đèn đều khắp quận (port từ nightrain §1 — vũng mưa đã bỏ) ----------
+// Đèn/vũng phân bố ĐỀU khắp quận (stride trên toàn bộ ứng viên — bản
+// cũ dừng ngay khi đủ cap nên dồn theo thứ tự JSON của roads: probe
+// đo thật spawn Hoàng Cầu cách đèn gần nhất 449m). Vũng mưa đã bỏ
+// hẳn (feat-norain) nên chỉ còn phần đèn.
+const pct = (a, p) => {
+  const s = [...a].sort((x, y) => x - y);
+  return s[Math.min(s.length - 1, Math.floor(p * s.length))];
+};
+const roadSamples = (map) => {
+  const samples = [];
+  for (const r of map.roads ?? []) {
+    if (r.type === 'footway' || r.type === 'path' || r.type === 'steps' || r.type === 'cycleway') continue;
+    let acc = 75;
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const [ax, az] = r.pts[i];
+      const [bx, bz] = r.pts[i + 1];
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len < 1) continue;
+      acc += len;
+      while (acc >= 150) {
+        acc -= 150;
+        const t = Math.min(1, Math.max(0, (len - acc) / len));
+        samples.push([ax + (bx - ax) * t, az + (bz - az) * t]);
+      }
+    }
+  }
+  return samples;
+};
+const nearestPt = (pts, x, z) => {
+  let d = Infinity;
+  for (const p of pts) {
+    const dd = Math.hypot(p.x - x, p.z - z);
+    if (dd < d) d = dd;
+  }
+  return d;
+};
+for (const zone of ['hoang-cau', 'pho-co', 'ga-hanoi', 'bach-mai']) {
+  const map = loadZone(zone);
+  const street = getCachedPlan('street', zone);
+  const lamps = street.props.filter((p) => p.kind === 'lamp');
+  check(`${zone}: đủ 1200 cột đèn`, lamps.length === 1200, String(lamps.length));
+  const samples = roadSamples(map);
+  const lampPts = lamps.map((p) => ({ x: p.x + p.ux * 1.3, z: p.z + p.uz * 1.3 }));
+  const dl = samples.map(([x, z]) => nearestPt(lampPts, x, z));
+  // Ngưỡng từ số đo thật sau fix (cũ: đèn p50 179-290m / p90 407-1330m — đều FAIL ngưỡng này).
+  check(`${zone}: đèn phủ đường p50 < 150m`, pct(dl, 0.5) < 150, `${pct(dl, 0.5).toFixed(0)}m`);
+  check(`${zone}: đèn phủ đường p90 < 300m`, pct(dl, 0.9) < 300, `${pct(dl, 0.9).toFixed(0)}m`);
+}
+// Điểm chụp ảnh chẩn đoán 04/05 (spawn Hoàng Cầu): cũ đèn 449m.
+{
+  const street = getCachedPlan('street', 'hoang-cau');
+  const lamps = street.props.filter((p) => p.kind === 'lamp');
+  const dl = nearestPt(lamps.map((p) => ({ x: p.x + p.ux * 1.3, z: p.z + p.uz * 1.3 })), -46, -23);
+  check('spawn Hoàng Cầu: đèn gần nhất < 60m (cũ 449m)', dl < 60, `${dl.toFixed(0)}m`);
+}
 
 if (fail > 0) {
   console.log(`check_lampcone3d: FAILED (${fail} failures, ${total - fail} checks passed)`);

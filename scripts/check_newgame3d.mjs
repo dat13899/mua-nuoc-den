@@ -86,10 +86,10 @@ assert(mergeGeneratorSave([], [{ x: 10, z: 20, fuel: 55, zone: 'hoang-cau' }], '
 const med = freshMedical3d();
 assert(med.wounds.length === 0 && med.knox === null && med.antibioticsUntilMin === 0,
   'fresh medical must have no wounds, no Knox, no antibiotics course');
-// Nhân vật: serum 0/3 (điều kiện thắng về 0), không mệt/độc/ướt, kỹ năng Lv.1.
+// Nhân vật: serum 0/3 (điều kiện thắng về 0), không mệt/độc, kỹ năng Lv.1.
 const deep = createDeepSurvival();
-assert(deep.serum === 0 && deep.fatigue === 0 && deep.poison === 0 && deep.wetness === 0,
-  'fresh deep-survival must have 0 serum / fatigue / poison / wetness');
+assert(deep.serum === 0 && deep.fatigue === 0 && deep.poison === 0,
+  'fresh deep-survival must have 0 serum / fatigue / poison');
 assert(Object.values(deep.skills).every((s) => s.level === 1 && s.xp === 0),
   'fresh skills must all be level 1 with 0 XP');
 // Radio: không nghe, log trống, radio đồn/hầm chưa nhặt.

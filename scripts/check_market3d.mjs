@@ -203,15 +203,15 @@ for (const p of MARKET_QUEST_PAIRS) {
   // Nối vào bản tin 'forecast' thật của radio3d.
   const line = marketForecastLine(2, 18, -1, name) ?? '';
   const text = buildBroadcastText('forecast', {
-    hasRadio: true, batteryCount: 1, day: 2, hour: 18, raining: false,
-    rainToday: false, rainTomorrow: false, forecast: buildForecast(2, false, false, false),
+    hasRadio: true, batteryCount: 1, day: 2, hour: 18,
+    forecast: buildForecast(2, false, false, false),
     marketLine: line,
   }, 2, 18);
   assert(text.includes('CHỢ PHIÊN') && text.includes('Bà Hai'),
     'forecast broadcast must carry the market line + quest when marketLine is set');
   const textNoLine = buildBroadcastText('forecast', {
-    hasRadio: true, batteryCount: 1, day: 5, hour: 18, raining: false,
-    rainToday: false, rainTomorrow: false, forecast: buildForecast(5, false, false, false),
+    hasRadio: true, batteryCount: 1, day: 5, hour: 18,
+    forecast: buildForecast(5, false, false, false),
     marketLine: null,
   }, 5, 18);
   assert(!textNoLine.includes('CHỢ PHIÊN'), 'forecast broadcast must NOT mention the market when marketLine is null');

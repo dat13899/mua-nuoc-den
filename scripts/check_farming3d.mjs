@@ -10,7 +10,7 @@
 // What it pins (numbers mirror the old 2D design + Zomboid vanilla):
 // - 4 crops, Zomboid growth days 7/10/12/14, yields 2-3/2-4/2-4/2-3;
 // - growth needs water (dry soil grows 0, 3 dry days kill), watering
-//   +50 capped at 100, rain +30/day keeps a plot alive but slow;
+//   +50 capped at 100 — chỉ tưới tay mới có nước (mưa đã bỏ);
 // - bite chance 35% base, +20% dawn/dusk, +3%/Survival level, cap
 //   85%; cast wait shrinks with level (Lv.1 14-20s, Lv.10 6-12s);
 // - digging a plot can find 1-2 worms (~50%); canDigAt refuses
@@ -107,7 +107,7 @@ check('farmingYieldBonus3D: Lv.1/3 -> 0, Lv.4 -> +1, Lv.10 -> +3',
 {
   const p = freshPlot3D(0.5, 0.5);
   p.crop = 'cabbage';
-  for (let d = 0; d < 7; d++) { p.water = 100; tickPlotDay(p, false, 1); }
+  for (let d = 0; d < 7; d++) { p.water = 100; tickPlotDay(p, 1); }
   check('growth: watered cabbage matures in 7 days', isMature3D(p) && p.progress >= 0.999, p.progress);
   check('growth: stage of a mature plot is 4', growthStage3D(p) === 4, growthStage3D(p));
 }
@@ -116,7 +116,7 @@ check('farmingYieldBonus3D: Lv.1/3 -> 0, Lv.4 -> +1, Lv.10 -> +3',
 {
   const p = freshPlot3D(0.5, 0.5);
   p.crop = 'herbs';
-  for (let d = 0; d < 5; d++) { p.water = 100; tickPlotDay(p, false, 1); }
+  for (let d = 0; d < 5; d++) { p.water = 100; tickPlotDay(p, 1); }
   check('growth: watered herbs matures in 5 days', isMature3D(p) && p.progress >= 0.999, p.progress);
   check('growth: herbs yield 2-3 (Lv.1)', harvestYield3D('herbs', () => 0, 1) === 2 && harvestYield3D('herbs', () => 0.999, 1) === 3, '');
   check('growth: herb plot label says Rau thơm', plotLabel3D(p).includes('Rau thơm'), plotLabel3D(p));
@@ -125,10 +125,10 @@ check('farmingYieldBonus3D: Lv.1/3 -> 0, Lv.4 -> +1, Lv.10 -> +3',
 {
   const p = freshPlot3D(0.5, 0.5);
   p.crop = 'carrot'; p.water = 0;
-  tickPlotDay(p, false, 1);
+  tickPlotDay(p, 1);
   check('dry: 1 dry day, no growth, not dead yet', p.progress === 0 && p.dryDays === 1 && !p.dead, `${p.progress}/${p.dryDays}`);
-  tickPlotDay(p, false, 1);
-  tickPlotDay(p, false, 1);
+  tickPlotDay(p, 1);
+  tickPlotDay(p, 1);
   check('dry: dead after 3 consecutive dry days', p.dead === true && p.dryDays === 3, `${p.dead}/${p.dryDays}`);
 }
 // Half-wet soil grows slowly: water 30, no rain -> day 1 drains to
@@ -136,31 +136,19 @@ check('farmingYieldBonus3D: Lv.1/3 -> 0, Lv.4 -> +1, Lv.10 -> +3',
 {
   const p = freshPlot3D(0.5, 0.5);
   p.crop = 'cabbage'; p.water = 30;
-  tickPlotDay(p, false, 1);
+  tickPlotDay(p, 1);
   check('water 30: day 1 drains to 10, grows 0.3x', p.water === 10 && approx(p.progress, 0.3 / 7), `${p.water}/${p.progress}`);
-  tickPlotDay(p, false, 1);
+  tickPlotDay(p, 1);
   check('water 30: day 2 hits 0, counts a dry day', p.water === 0 && p.dryDays === 1, `${p.water}/${p.dryDays}`);
-}
-// Rain waters partly: dry plot + rain -> +30-20 = 10, grows; rain
-// alone over 3 days never lets a watered plot go dry.
-{
-  const p = freshPlot3D(0.5, 0.5);
-  p.crop = 'cabbage'; p.water = 0;
-  tickPlotDay(p, true, 1);
-  check('rain: dry plot gains 10 water (+30 rain, -20 drain)', p.water === 10 && p.dryDays === 0, `${p.water}/${p.dryDays}`);
-  const q = freshPlot3D(1.5, 0.5);
-  q.crop = 'cabbage'; q.water = 30;
-  for (let d = 0; d < 3; d++) tickPlotDay(q, true, 1);
-  check('rain: 3 rainy days never dry out (30 -> 60)', q.water === 60 && q.dryDays === 0 && !q.dead, `${q.water}/${q.dryDays}`);
 }
 // advancePlots: multi-day jump (debug set-day) = repeated daily ticks.
 {
   const a = freshPlot3D(0.5, 0.5); a.crop = 'cabbage'; a.water = 100;
   const b = freshPlot3D(2.5, 0.5); b.crop = 'cabbage'; b.water = 100;
-  for (let d = 0; d < 3; d++) tickPlotDay(a, false, 1);
-  advancePlots([b], 3, false, 1);
+  for (let d = 0; d < 3; d++) tickPlotDay(a, 1);
+  advancePlots([b], 3, 1);
   check('advancePlots(3 days) == 3x tickPlotDay', approx(a.progress, b.progress) && a.water === b.water, `${a.progress}/${b.progress}`);
-  check('advancePlots(0/-2 days) is a no-op', (() => { const c = freshPlot3D(0.5, 0.5); c.crop = 'cabbage'; advancePlots([c], 0, false, 1); advancePlots([c], -2, false, 1); return c.progress === 0; })(), '');
+  check('advancePlots(0/-2 days) is a no-op', (() => { const c = freshPlot3D(0.5, 0.5); c.crop = 'cabbage'; advancePlots([c], 0, 1); advancePlots([c], -2, 1); return c.progress === 0; })(), '');
 }
 // Watering: +50, capped at 100.
 {

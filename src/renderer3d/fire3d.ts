@@ -4,21 +4,20 @@
 // Theo LOGIC THẬT của Project Zomboid (B41/B42): lửa lan từ ô này
 // sang ô khác; vật dễ cháy (sàn gỗ, đồ gỗ, rèm) bén lửa; lửa cháy
 // tới khi hết vật cháy thì nhà thành tro; khói làm ngạt; lửa thu
-// hút zombie bằng ánh sáng + tiếng động; mưa làm chậm lan, mưa bão
-// dập được lửa nhỏ; máy phát / can xăng gần lửa thì nổ (vanilla:
+// hút zombie bằng ánh sáng + tiếng động; bão dập được lửa nhỏ; máy phát / can xăng gần lửa thì nổ (vanilla:
 // lửa + nhiên liệu = nổ). 3D thu gọn theo trừu tượng nhà đã có:
 // nhà là 1 polygon (bIdx), không có lưới ô sàn — lửa gắn vào NHÀ
 // (bIdx + quận), lan theo khoảng cách tâm nhà, cháy theo giờ.
 //
 // Cơ chế (số liệu cân bằng riêng cho 3D, ghi rõ từng số):
-// - Bén lửa: lửa trại đang cháy trong 4m tường nhà → 25%/giờ (mưa
-//   ×0,25, bão ×0,1); molotov nổ trong (bán kính vũng + 2m) tường
+// - Bén lửa: lửa trại đang cháy trong 4m tường nhà → 25%/giờ (bão
+//   ×0,1); molotov nổ trong (bán kính vũng + 2m) tường
 //   nhà → 60% bén ngay; nhà đang cháy lan sang nhà tâm cách < 22m
-//   → 20%/giờ × (độ cháy/100) (mưa ×0,25, bão ×0,1). Lửa trại đặt
+//   → 20%/giờ × (độ cháy/100) (bão ×0,1). Lửa trại đặt
 //   trong 8m tường nhà thì toast cảnh báo lúc đặt (vẫn cho đặt —
 //   người chơi tự chịu, như vanilla cho đặt lửa gần đồ gỗ).
-// - Cháy: intensity 0..100; mới bén = 30 (âm ỉ). Khô +20/giờ, mưa
-//   +5/giờ, bão −30/giờ (bão dập được lửa âm ỉ). ≥60 = cháy lớn
+// - Cháy: intensity 0..100; mới bén = 30 (âm ỉ). Khô +20/giờ,
+//   bão −30/giờ (bão dập được lửa âm ỉ). ≥60 = cháy lớn
 //   (kéo zombie 40m mỗi giờ + khói ngạt); =100 thì đếm giờ cháy
 //   rụi: 6h + 2h mỗi tầng trên (nhà 1 tầng 6h, 2 tầng 8h, 3 tầng
 //   10h) rồi thành 'burnt' — đồ trong nhà thành tro, ván chắn +
@@ -26,7 +25,7 @@
 // - Khói: đứng trong nhà đang cháy thì ngạt −2 máu/giờ (cháy lớn),
 //   −0,5 máu/giờ (âm ỉ) — tick theo giờ như cảm lạnh.
 // - Dập lửa: [E] gần tường nhà cháy, mỗi Chai nước suối −50 độ
-//   cháy (âm ỉ 1 chai là tắt, cháy lớn cần 2 chai). Mưa bão dập
+//   cháy (âm ỉ 1 chai là tắt, cháy lớn cần 2 chai). Bão dập
 //   lửa âm ỉ, không dập được nhà cháy lớn.
 // - Nổ: máy phát đang chạy trong 6m tâm nhà cháy → nổ 1 lần: máy
 //   phát biến mất, ồn 60m kéo zombie, lửa mạnh thêm (+20 độ cháy).
@@ -58,16 +57,12 @@ export const FIRE3D = {
   spreadCenterDist: 22,
   /** Xác suất lan /giờ (nhân với độ cháy/100 của nhà nguồn, khô). */
   spreadChancePerHour: 0.2,
-  /** Mưa nhân xác suất bén/lan với hệ số này. */
-  rainIgniteMult: 0.25,
   /** Bão nhân xác suất bén/lan với hệ số này. */
   stormIgniteMult: 0.1,
   /** Độ cháy lúc mới bén lửa. */
   igniteIntensity: 30,
   /** Độ cháy tăng /giờ khi khô. */
   intensityGainDry: 20,
-  /** Độ cháy tăng /giờ khi mưa (lửa vẫn lớn dần, chậm hơn). */
-  intensityGainRain: 5,
   /** Độ cháy giảm /giờ khi bão (bão dập được lửa âm ỉ). */
   intensityLossStorm: 30,
   /** Độ cháy từ ngưỡng này là cháy lớn (kéo zombie + khói nặng). */
@@ -206,7 +201,7 @@ export function fireExplodeToast(): string {
 }
 
 export function fireStormToast(): string {
-  return '🌧️ Mưa bão đã dập tắt đám cháy đang âm ỉ!';
+  return '🌪️ Siêu bão đã dập tắt đám cháy đang âm ỉ!';
 }
 
 export function fireSmokeToast(): string {
@@ -232,7 +227,6 @@ export interface FireHourlyHost {
   /** Danh sách lửa sống (đối tượng giữ tham chiếu, tick sửa tại chỗ). */
   fires(): HouseFire3D[];
   zone(): string;
-  raining(): boolean;
   stormToday(): boolean;
   /** Lửa trại đang cháy ở quận hiện tại. */
   litCampfires(): { x: number; z: number }[];
@@ -274,7 +268,7 @@ export interface FireTickResult {
 }
 
 /** Tiến lửa thêm 1 giờ game: bén từ lửa trại, lan nhà→nhà, lớn
- *  dần / yếu dần theo mưa bão, cháy rụi, kéo zombie, ngạt khói,
+ *  dần / yếu dần theo bão, cháy rụi, kéo zombie, ngạt khói,
  *  nổ máy phát. Chỉ tick lửa ở quận hiện tại. */
 export function tickFireHourly(
   h: FireHourlyHost,
@@ -288,8 +282,7 @@ export function tickFireHourly(
   const zone = h.zone();
   const fires = h.fires().filter((f) => f.zone === zone);
   const storm = h.stormToday();
-  const raining = h.raining();
-  const weatherMult = storm ? FIRE3D.stormIgniteMult : raining ? FIRE3D.rainIgniteMult : 1;
+  const weatherMult = storm ? FIRE3D.stormIgniteMult : 1;
 
   // --- 1) lửa trại bén vào nhà sát tường ---
   for (const cf of h.litCampfires()) {
@@ -336,7 +329,7 @@ export function tickFireHourly(
   for (const f of [...h.fires().filter((x) => x.zone === zone)]) {
     if (f.stage === 'burnt') continue;
     if (storm) f.intensity = Math.max(0, f.intensity - FIRE3D.intensityLossStorm);
-    else f.intensity = Math.min(100, f.intensity + (raining ? FIRE3D.intensityGainRain : FIRE3D.intensityGainDry));
+    else f.intensity = Math.min(100, f.intensity + FIRE3D.intensityGainDry);
     if (f.intensity <= 0) {
       // Bão dập lửa âm ỉ (nhà cháy lớn đã ≥60, bão −30 không về 0
       // trong 1 giờ — chỉ lửa mới bén / vừa dập dở mới tắt hẳn).
@@ -432,7 +425,7 @@ export function tryDouseInteract3D(ctx: InteractCtx): boolean {
   const near = host.nearestBurningHouse();
   if (!near) return false;
   if (ctx.countItem('water_bottle') <= 0) {
-    host.toast('💧 Cần Chai nước suối để dập lửa! (đứng gần thùng mưa [E] uống/tưới không dập được — phải có chai)');
+    host.toast('💧 Cần Chai nước suối để dập lửa!');
     return true;
   }
   host.removeItem('water_bottle', 1);

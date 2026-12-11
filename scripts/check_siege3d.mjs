@@ -2,17 +2,17 @@
 // Lịch hash theo ngày (siege ~1 đêm/10 ngày từ ngày 3, không trùng
 // đêm trực thăng thả hàng; bão 8%/ngày trong mùa ngày 30–120),
 // bầy công thành spawn ngoài trời vòng 60–110m, tan sau 05:00,
-// bão: mưa cả ngày + zombie nghe giảm một nửa + sét làm zombie
-// hoảng loạn + thùng mưa hứng gấp đôi, đài cảnh báo trước 1 ngày
+// bão: zombie nghe giảm một nửa + sét làm zombie hoảng loạn,
+// đài cảnh báo trước 1 ngày
 // (ưu tiên: thả hàng > trực thăng > công thành > bão > cắt điện >
 // nhiệm vụ > xoay thường), save/load giữa sự kiện.
 // Runtime test qua esbuild bundle (pattern check_radio3d.mjs) +
 // static wiring asserts trên main3d.ts / radio3d.ts / weather3d.ts
-// / zombieAi3d.ts / rainbarrel3d.ts.
+// / zombieAi3d.ts.
 // Số liệu đối chiếu: công thành 15 + 2×stage xói mòn (trần 40),
 // 22:00–05:00, cách nhau tối thiểu 5 ngày; bão ngày 30–120,
 // sét 35%/giờ, điểm sét cách người chơi 40–90m, zombie trong 25m
-// quanh điểm sét bỏ chạy 60m; nghe giảm một nửa; thùng +8/giờ.
+// quanh điểm sét bỏ chạy 60m; nghe giảm một nửa.
 // Fail-on-old: FAILS on master 2fedc46 (no siege3d.ts).
 // Run: node scripts/check_siege3d.mjs
 import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
@@ -45,11 +45,9 @@ const {
   lightningFleeTarget, lightningStrikesThisHour, pickSiegeSpot,
   pickSiegeSpots, serializeSiege, siegeNightOngoing,
   siegeShouldDisperse, siegeSize, siegeWillHappen,
-  stormBarrelFillMult, stormHearingRadius, stormRainsAllDay,
-  stormWillHappen,
+  stormHearingRadius, stormWillHappen,
   RADIO3D, buildBroadcastText, freshRadio3d, heliWillFly,
   pickBroadcastKind, supplyDropWillHappen, tickRadio,
-  RAINBARREL3D, newRainBarrel3D, tickRainBarrels,
   ZombieAi3D,
 } = m;
 
@@ -67,7 +65,6 @@ const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const radio3d = readFileSync('src/renderer3d/radio3d.ts', 'utf8');
 const weather3d = readFileSync('src/renderer3d/weather3d.ts', 'utf8');
 const zombieAi = readFileSync('src/renderer3d/zombieAi3d.ts', 'utf8');
-const rainbarrel = readFileSync('src/renderer3d/rainbarrel3d.ts', 'utf8');
 const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
 
 // --- 1. Lịch công thành: ổn định, từ ngày 3, ~1/10 ngày, cách nhau >= 5 ngày
@@ -113,16 +110,14 @@ assert(!siegeNightOngoing(-1, 10, 23), 'siegeNightOngoing: no siege day = false'
 assert(siegeShouldDisperse(10, 11, 5) && siegeShouldDisperse(10, 12, 0), 'siegeShouldDisperse: after 05:00 next day');
 assert(!siegeShouldDisperse(10, 11, 4) && !siegeShouldDisperse(10, 10, 23), 'siegeShouldDisperse: not before 05:00');
 
-// --- 5. Bão: đúng mùa 30–120, 8%/ngày, mưa cả ngày ------------------------
+// --- 5. Bão: đúng mùa 30–120, 8%/ngày --------------------------------------
 assert(Array.from({ length: 29 }, (_, i) => i + 1).every((d) => !stormWillHappen(d)), 'storm: none before day 30');
 assert(Array.from({ length: 245 }, (_, i) => i + 121).every((d) => !stormWillHappen(d)), 'storm: none after day 120');
 const storms = [];
 for (let d = 30; d <= 120; d++) if (stormWillHappen(d)) storms.push(d);
 assert(storms.length >= 3 && storms.length <= 12, `storm: ${storms.length} storm days in season 30..120 (want 3..12 at 8%)`);
-assert(storms.every((d) => stormRainsAllDay(d)), 'storm: storm day rains all day');
 assert(STORM3D.seasonStartDay === 30 && STORM3D.seasonEndDay === 120, 'storm: season 30–120 in code');
 assert(STORM3D.hearingMult === 0.5, 'storm: hearing halved (0.5)');
-assert(STORM3D.barrelFillMult === 2, 'storm: barrel fill doubled (x2)');
 
 // --- 6. Sét: chỉ trong ngày bão, xác định theo (ngày, giờ) ----------------
 assert(Array.from({ length: 24 }, (_, h) => lightningStrikesThisHour(10, h)).every((v) => !v), 'lightning: no strikes on non-storm day');
@@ -136,19 +131,7 @@ assert(lightningStrikesThisHour(stormDay, strikeHours[0]) === true, 'lightning: 
   assert(Math.hypot(t.x, t.z) > Math.hypot(10, 0), 'lightning flee: away from strike point');
 }
 
-// --- 7. Thùng mưa hứng gấp đôi trong bão ----------------------------------
-{
-  const b1 = newRainBarrel3D(0, 0, 'hoang_cau');
-  const got1 = tickRainBarrels([b1], 1, true, 1);
-  assert(got1 === RAINBARREL3D.fillPerHour, `barrel normal rain: +${got1}/h (want ${RAINBARREL3D.fillPerHour})`);
-  const b2 = newRainBarrel3D(0, 0, 'hoang_cau');
-  const got2 = tickRainBarrels([b2], 1, true, stormBarrelFillMult(true));
-  assert(got2 === RAINBARREL3D.fillPerHour * 2, `barrel storm rain: +${got2}/h (want ${RAINBARREL3D.fillPerHour * 2})`);
-  assert(stormBarrelFillMult(false) === 1, 'barrel: no storm = normal rate');
-  assert(count(rainbarrel, 'rateMult') >= 3, 'rainbarrel3d: rateMult param wired');
-}
-
-// --- 8. Zombie nghe giảm một nửa trong bão (AI thật) ----------------------
+// --- 7. Zombie nghe giảm một nửa trong bão (AI thật) ----------------------
 assert(stormHearingRadius(20) === 10 && stormHearingRadius(60) === 30, 'stormHearingRadius: halves radius');
 {
   // Zombie slot 0 đối mặt +x; người chơi đứng SAU LƯNG (-15, 0) nên
@@ -173,7 +156,7 @@ assert(stormHearingRadius(20) === 10 && stormHearingRadius(60) === 30, 'stormHea
   assert(aiRedir.aiStateOf(0) === 'investigate', 'AI redirectZombie: slot retargeted to investigate');
 }
 
-// --- 9. Đài: ưu tiên thả hàng > trực thăng > công thành > bão > cắt điện --
+// --- 8. Đài: ưu tiên thả hàng > trực thăng > công thành > bão > cắt điện --
 {
   const extra = { siegeTomorrow: true, stormTomorrow: true };
   assert(pickBroadcastKind(freshRadio3d(), 3, 0, false, extra) === 'siege', 'radio: siege beats storm (day 3 -> siege day 4, no heli/supplydrop)');
@@ -193,14 +176,15 @@ assert(stormHearingRadius(20) === 10 && stormHearingRadius(60) === 30, 'stormHea
   }
   assert(sdDay >= 0 && pickBroadcastKind(freshRadio3d(), sdDay, 0, false, extra) === 'supplydrop', `radio: supplydrop beats siege (day ${sdDay})`);
   assert(heliDay >= 0 && pickBroadcastKind(freshRadio3d(), heliDay, 0, false, extra) === 'heli', `radio: heli beats siege (day ${heliDay})`);
-  const siegeText = buildBroadcastText('siege', { hasRadio: true, batteryCount: 1, day: 3, hour: 6, raining: false, rainToday: false, rainTomorrow: false, herd: null, zombiesNear100: 0 }, 3, 6);
-  const stormText = buildBroadcastText('storm', { hasRadio: true, batteryCount: 1, day: 42, hour: 6, raining: false, rainToday: false, rainTomorrow: true, herd: null, zombiesNear100: 0 }, 42, 6);
+  const siegeText = buildBroadcastText('siege', { hasRadio: true, batteryCount: 1, day: 3, hour: 6, herd: null, zombiesNear100: 0 }, 3, 6);
+  const stormText = buildBroadcastText('storm', { hasRadio: true, batteryCount: 1, day: 42, hour: 6, herd: null, zombiesNear100: 0 }, 42, 6);
   assert(siegeText.includes('CÔNG THÀNH') && siegeText.includes('22:00'), 'radio: siege broadcast text');
   assert(stormText.includes('SIÊU BÃO') && stormText.includes('NGÀY MAI'), 'radio: storm broadcast text');
+  assert(!stormText.includes('mưa'), 'radio: storm broadcast must not mention rain');
   // tickRadio: tin công thành phát 1 lần/ngày, ghi log, đánh dấu đã báo.
   const s = freshRadio3d();
   s.listening = true;
-  const ctx = { hasRadio: true, batteryCount: 5, day: 3, hour: 6, raining: false, rainToday: false, rainTomorrow: false, herd: null, zombiesNear100: 0, siegeTomorrow: true, stormTomorrow: false };
+  const ctx = { hasRadio: true, batteryCount: 5, day: 3, hour: 6, herd: null, zombiesNear100: 0, siegeTomorrow: true, stormTomorrow: false };
   const first = tickRadio(s, 0, 0, ctx); // chốt slot đầu, không phát bù
   assert(first.broadcasts.length === 0, 'radio tick: first listen sets slot, no catch-up broadcast');
   const second = tickRadio(s, 360, 60, ctx); // slot 6h sau
@@ -211,7 +195,7 @@ assert(stormHearingRadius(20) === 10 && stormHearingRadius(60) === 30, 'stormHea
   assert(!third.broadcasts.some((b) => b.kind === 'siege'), 'radio tick: siege warning not repeated same day');
 }
 
-// --- 10. Save/load giữa sự kiện + chơi mới -------------------------------
+// --- 9. Save/load giữa sự kiện + chơi mới -------------------------------
 {
   const st = { day: 10, spawned: true, dispersed: false };
   const back = deserializeSiege(serializeSiege(st));
@@ -221,14 +205,14 @@ assert(stormHearingRadius(20) === 10 && stormHearingRadius(60) === 30, 'stormHea
   assert(deserializeSiege({}).day === -1, 'siege save: empty object loads fresh');
 }
 
-// --- 11. Static wiring: main3d / radio3d / weather3d / zombieAi3d --------
+// --- 10. Static wiring: main3d / radio3d / weather3d / zombieAi3d --------
 assert(count(main3d, "from './siege3d'") >= 1, 'wiring: main3d imports siege3d');
 // S7: the 21:00 warn + 22:00 spawn live in siege3d.ts
 // (registerSiegeHourly); main3d only keeps the radio host check.
 const siegeSrc = readFileSync('src/renderer3d/siege3d.ts', 'utf8');
 assert(count(main3d, 'siegeWillHappen') >= 2, 'wiring: main3d checks siege schedule (radio host, import)');
 assert(count(siegeSrc, 'siegeWillHappen(day)') >= 2, 'wiring: siege3d checks siege schedule (21:00 warn, 22:00 spawn)');
-assert(count(main3d, 'stormWillHappen') >= 5, 'wiring: main3d checks storm schedule (06:00 rain, lightning, barrels, hearing, HUD)');
+assert(count(main3d, 'stormWillHappen') >= 5, 'wiring: main3d checks storm schedule (06:00 storm toast, lightning, hearing, HUD)');
 assert(count(main3d, 'spawnSiegeHorde') >= 2, 'wiring: main3d spawns siege horde (22:00 + load mid-siege)');
 const simSrc = readFileSync('src/renderer3d/zombieSim3d.ts', 'utf8'); // S10c: horde spawn/disperse live here
 assert(simSrc.includes('disperseSiegeHorde(): void'), 'wiring: zombieSim disperses horde after 05:00');
@@ -238,11 +222,10 @@ assert(count(siegeSrc, 'deserializeSiege(data.siege)') >= 1, 'wiring: load resto
 assert(count(main3d, 'siege = freshSiege3d()') >= 1, 'wiring: new character resets siege state');
 assert(count(main3d, 'hearingMult') >= 1, 'wiring: AI world gets storm hearingMult');
 assert(count(main3d, 'flashLightning') >= 1, 'wiring: lightning flash called');
-assert(count(main3d, 'setStorm') >= 2, 'wiring: storm visuals set (06:00 + loadZone)');
 assert(count(main3d, 'Đêm công thành') >= 2, 'wiring: siege toasts + HUD present');
 assert(count(radio3d, "'siege'") >= 1 && count(radio3d, "'storm'") >= 1, 'wiring: radio3d has siege/storm broadcast kinds');
 assert(count(radio3d, 'siegeWarnedDay') >= 3 && count(radio3d, 'stormWarnedDay') >= 3, 'wiring: radio tracks siege/storm warnings');
-assert(count(weather3d, 'setStorm') >= 1 && count(weather3d, 'flashLightning') >= 1, 'wiring: weather3d has setStorm + flashLightning');
+assert(count(weather3d, 'flashLightning') >= 1, 'wiring: weather3d has flashLightning');
 assert(count(zombieAi, 'hearingMult') >= 2, 'wiring: zombieAi3d applies hearingMult in canHear');
 assert(count(zombieAi, 'redirectZombie') >= 1, 'wiring: zombieAi3d has redirectZombie (disperse + lightning flee)');
 assert(count(checkAll, 'check_siege3d.mjs') >= 1, 'wiring: check_all.mjs registers check_siege3d.mjs');

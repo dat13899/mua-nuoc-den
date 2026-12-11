@@ -10,15 +10,13 @@
 // - Trực thăng cũ: ngày >= 2, 14:00, 35%/ngày, bay ~16s, ồn 95m
 //   (world3d.ts triggerHelicopter / main3d.ts). Bản sâu giữ nguyên
 //   xác suất/ngày/giờ đó nhưng kéo dài 30s, ồn 130m.
-// - Mưa cũ: 25% mỗi sáng 06:00 (main3d.ts). Bản radio giữ nguyên
-//   xác suất đó.
 // - Cắt điện/nước ngày 14 (debug jump-to-day + survival3d).
 // - Bầy di cư 0.5 m/s, 6 bầy (zombieAi3d.ts ZAI).
 //
-// Để radio CẢNH BÁO TRƯỚC được 1 ngày, lịch trực thăng + lịch mưa
+// Để radio CẢNH BÁO TRƯỚC được 1 ngày, lịch trực thăng + lịch bão
 // phải là hàm xác định theo ngày (hash ngày) thay vì Math.random()
-// tại chỗ: cùng 35% / 25% xác suất, nhưng đài biết trước ngày mai
-// có trực thăng / có mưa hay không — đúng như đài Knox trong Zomboid.
+// tại chỗ: cùng xác suất, nhưng đài biết trước ngày mai
+// có trực thăng / có bão hay không — đúng như đài Knox trong Zomboid.
 
 import { registerInteract, type InteractCtx } from './interact3d';
 import { registerSaveFragment, type SaveCtx } from './save3d';
@@ -46,8 +44,6 @@ export const RADIO3D = {
   /** loop5-supplydrop: trong các ngày có trực thăng, ~50% trực thăng
    *  thả 1 thùng tiếp tế (xem supplyDropWillHappen). */
   supplyDropChance: 0.5,
-  /** Mưa: 25% mỗi ngày, quyết lúc 06:00 (giữ nguyên cũ). */
-  rainChance: 0.25,
   /** Nhật ký radio giữ tối đa 30 bản tin gần nhất. */
   maxLog: 30,
   /** Ngày cảnh báo cắt điện/nước (cắt thật ngày 14). */
@@ -56,12 +52,7 @@ export const RADIO3D = {
   /** Bản tin dự báo thời tiết: phát ở slot 06:00 (slot%4=1) và
    *  18:00 (slot%4=3) khi không có cảnh báo khẩn chen vào. */
   forecastHours: [6, 18],
-  /** Độ chính xác dự báo mưa: 85% — 15% đài báo sai mưa/nắng
-   *  (kiểu Zomboid: dự báo có thể sai). Bão + công thành thì đài
-   *  báo chắc chắn, không bao giờ sai. */
-  forecastRainAccuracy: 0.85,
-  /** Muối hash độ chính xác mưa + dao động nhiệt (riêng). */
-  forecastSalt: 43,
+  /** Muối hash dao động nhiệt (riêng). */
   forecastTempSalt: 53,
   /** XP Sinh tồn khi nghe dự báo lần đầu trong ngày. */
   forecastXp: 10,
@@ -83,9 +74,9 @@ export const RADIO_ITEMS: Record<string, {
   },
 };
 
-/** Hash xác định [0,1) theo (ngày, muối) — lịch trực thăng/mưa là
+/** Hash xác định [0,1) theo (ngày, muối) — lịch trực thăng là
  *  hàm của ngày nên đài phát sóng biết trước, còn người chơi thì
- *  chỉ biết khi nghe đài. Mulberry32 rút gọn, đủ đều cho 35%/25%. */
+ *  chỉ biết khi nghe đài. Mulberry32 rút gọn, đủ đều cho 35%. */
 export function hashDay(day: number, salt: number): number {
   let h = (Math.floor(day) * 2654435761 + salt * 40503) >>> 0;
   h ^= h >>> 15;
@@ -106,16 +97,11 @@ export function supplyDropWillHappen(day: number): boolean {
   return heliWillFly(day) && hashDay(day, 21) < RADIO3D.supplyDropChance;
 }
 
-/** Hôm nay có mưa không (25%/ngày, quyết lúc 06:00). */
-export function rainWillFall(day: number): boolean {
-  return hashDay(day, 13) < RADIO3D.rainChance;
-}
-
 // --- Dự báo thời tiết 24 giờ tới (đài Knox) ---------------------------
 // Bản tin 'forecast' phát ở slot 06:00/18:00. Dữ liệu lấy từ lịch
-// thật của game (mưa theo hash ngày, bão/công thành theo lịch đã
-// chốt) nên đài nói đúng lịch; chỉ có mưa là có thể sai 15% kiểu
-// Zomboid — text luôn ghi rõ "dự báo có thể sai lệch nhẹ".
+// thật của game (bão/công thành theo lịch đã chốt) nên đài nói
+// đúng lịch — nhiệt độ cảm giác tính từ trung bình tháng + dao
+// động xác định theo ngày.
 
 /** Slot phát sóng có phải khung dự báo (06:00 / 18:00) không — slot
  *  6 giờ: slot%4 = 0 (00:00), 1 (06:00), 2 (12:00), 3 (18:00). */
@@ -136,12 +122,11 @@ export function minutesToNextForecastSlot(gameMinutes: number): number {
 }
 
 /** Nhiệt độ cảm giác (°C) ngày `day`: trung bình tháng Hà Nội +
- *  dao động xác định ±2°C + mưa −3°C + bão −2°C (ngày bão cũng
- *  mưa nên tổng −5°C). */
-export function feelsLikeC(day: number, raining: boolean, storm: boolean): number {
+ *  dao động xác định ±2°C + bão −2°C. */
+export function feelsLikeC(day: number, storm: boolean): number {
   const base = ambientCForMonth(gameDateForDay(day).month);
   const wobble = Math.round((hashDay(day, RADIO3D.forecastTempSalt) - 0.5) * 4);
-  return base + wobble - (raining ? 3 : 0) - (storm ? 2 : 0);
+  return base + wobble - (storm ? 2 : 0);
 }
 
 /** Nhãn cảm giác theo nhiệt độ (°C) — ngưỡng kiểu Hà Nội: dưới
@@ -154,31 +139,8 @@ export function tempBandForC(c: number): string {
   return 'nóng bức';
 }
 
-/** Dự báo mưa ngày `day` (đã tính sai lệch): đúng 85% (hash
- *  riêng), sai thì đảo ngược mưa/nắng. Ngày bão thì mưa chắc chắn
- *  — không bao giờ báo sai (tránh mâu thuẫn với cảnh báo bão). */
-export function forecastRainWillFall(day: number, stormToday: boolean): boolean {
-  const raining = rainWillFall(day) || stormToday;
-  if (stormToday) return true;
-  const accurate = hashDay(day, RADIO3D.forecastSalt) < RADIO3D.forecastRainAccuracy;
-  return accurate ? raining : !raining;
-}
-
-/** Dự báo mưa ngày `day` có bị đảo ngược không (để check verify
- *  tỉ lệ sai lệch — text chỉ nói "có thể sai", không lộ ngày nào). */
-export function forecastRainFlipped(day: number, stormToday: boolean): boolean {
-  if (stormToday) return false;
-  return hashDay(day, RADIO3D.forecastSalt) >= RADIO3D.forecastRainAccuracy;
-}
-
 /** 1 bản dự báo 24 giờ tới — mọi field đều tính từ lịch thật. */
 export interface Forecast3D {
-  /** Mưa hôm nay / ngày mai THEO DỰ BÁO (có thể sai 15%). */
-  rainToday: boolean;
-  rainTomorrow: boolean;
-  /** 2 field trên có bị đảo ngược không (chỉ để check verify). */
-  rainFlipToday: boolean;
-  rainFlipTomorrow: boolean;
   /** Bão hôm nay / ngày mai + công thành đêm nay (luôn đúng). */
   stormToday: boolean;
   stormTomorrow: boolean;
@@ -194,18 +156,12 @@ export interface Forecast3D {
  *  `siegeTonight` do main3d truyền vào (radio3d không import ngược
  *  siege3d để tránh vòng import). */
 export function buildForecast(day: number, stormToday: boolean, stormTomorrow: boolean, siegeTonight: boolean): Forecast3D {
-  const rainTodayTrue = rainWillFall(day) || stormToday;
-  const rainTomorrowTrue = rainWillFall(day + 1) || stormTomorrow;
   return {
-    rainToday: forecastRainWillFall(day, stormToday),
-    rainTomorrow: forecastRainWillFall(day + 1, stormTomorrow),
-    rainFlipToday: forecastRainFlipped(day, stormToday),
-    rainFlipTomorrow: forecastRainFlipped(day + 1, stormTomorrow),
     stormToday,
     stormTomorrow,
     siegeTonight,
-    tempTodayC: feelsLikeC(day, rainTodayTrue, stormToday),
-    tempTomorrowC: feelsLikeC(day + 1, rainTomorrowTrue, stormTomorrow),
+    tempTodayC: feelsLikeC(day, stormToday),
+    tempTomorrowC: feelsLikeC(day + 1, stormTomorrow),
     humid: isHumidSeasonDay(day),
   };
 }
@@ -393,11 +349,6 @@ export interface RadioCtx {
   batteryCount: number;
   day: number;
   hour: number;
-  /** Đang mưa thật lúc này (fxMgr.raining). */
-  raining: boolean;
-  /** Hôm nay / ngày mai có mưa (lịch hash theo ngày). */
-  rainToday: boolean;
-  rainTomorrow: boolean;
   /** Bầy gần nhất (nearestHerd) — null thì đài đọc theo mật độ. */
   herd: { dir: string; dist: number } | null;
   /** Số zombie sống trong 100m quanh người chơi (fallback khi chưa có bầy). */
@@ -422,7 +373,7 @@ export interface RadioCtx {
   stormTomorrow?: boolean;
   /** Dự báo 24 giờ tới (main3d tính qua buildForecast + host) —
    *  bản tin 'forecast' đọc từ đây; mock cũ không có thì fallback
-   *  dự báo chỉ-mưa trong buildBroadcastText. */
+   *  dự báo mặc định trong buildBroadcastText. */
   forecast?: Forecast3D;
   /** Đợt 4 — chợ phiên: câu nhắc chợ cuối tuần gắn vào bản tin
    *  'forecast' (main3d tính qua marketForecastLine + host, cùng
@@ -458,8 +409,8 @@ export function seasonalWeatherSuffix(day: number): string {
   if (gd.humid) {
     return ' Đang mùa nồm ẩm Hà Nội — trời ẩm, đồ ăn trong tủ nhanh ôi hơn, thuốc cảm trong tủ thuốc cũng nhiều hơn thường lệ.';
   }
-  if (gd.season === 'rainy') {
-    return ' Đang mùa mưa Hà Nội — áo mưa trong tủ nhà dân nhiều hơn thường lệ, đồ khô thì ít hơn một chút.';
+  if (gd.season === 'hot') {
+    return ' Đang mùa nóng Hà Nội — tủ nhà dân có nhiều vải mỏng, nước uống cũng nhiều hơn thường lệ.';
   }
   return ' Đang mùa lạnh/khô Hà Nội — tủ quần áo nhà dân có nhiều vải ấm, cà-phê nóng cũng nhiều hơn thường lệ.';
 }
@@ -478,7 +429,7 @@ export function buildBroadcastText(kind: BroadcastKind, ctx: RadioCtx, day: numb
     case 'siege':
       return `🧟 CẢNH BÁO CÔNG THÀNH: Đài vừa nhận tin — một bầy zombie LỚN sẽ kéo về khu vực của bạn vào ĐÊM MAI, từ 22:00 tới 05:00 sáng! Chúng sẽ đập cửa nhà bạn đang trú — gia cố cửa bằng ván ngay, chuẩn bị vũ khí và đừng ra ngoài sau 22:00!`;
     case 'storm':
-      return `🌪️ CẢNH BÁO SIÊU BÃO: Đài dự báo NGÀY MAI sẽ có SIÊU BÃO BẮC BỘ đổ bộ Hà Nội — mưa xối xả cả ngày, gió mạnh át hết tiếng động (zombie nghe kém đi một nửa) nhưng tầm nhìn của bạn cũng giảm. Sấm sét có thể đánh gần — tránh đứng ngoài trời trống trải, và tranh thủ hứng nước mưa (thùng mưa hứng nhanh gấp đôi trong bão)!`;
+      return `🌪️ CẢNH BÁO SIÊU BÃO: Đài dự báo NGÀY MAI sẽ có SIÊU BÃO BẮC BỘ đổ bộ Hà Nội — gió mạnh át hết tiếng động (zombie nghe kém đi một nửa) nhưng tầm nhìn của bạn cũng giảm. Sấm sét có thể đánh gần — tránh đứng ngoài trời trống trải!`;
     case 'supplydrop': {
       const area = ctx.supplyDropArea ?? 'khu vực của bạn';
       return `📦 TIẾP TẾ TRỰC THĂNG: Đài vừa nhận tin — trực thăng cứu hộ sẽ bay qua và THẢ 1 THÙNG TIẾP TẾ ở ${area} vào NGÀY MAI lúc 14:00! Trong thùng có đạn, thuốc, đồ hộp và pin — tới lấy nhanh khi nó vừa rơi, vì tiếng trực thăng và thùng rơi sẽ kéo zombie tới đó!`;
@@ -490,33 +441,21 @@ export function buildBroadcastText(kind: BroadcastKind, ctx: RadioCtx, day: numb
     case 'weather': {
       // loop7-seasonal: mọi bản tin thời tiết đều gắn câu nhắc mùa/Tết.
       const suffix = seasonalWeatherSuffix(day);
-      if (ctx.raining) {
-        return `🌦️ DỰ BÁO THỜI TIẾT (ngày ${day} ${hour}h): Trời đang mưa ở Hà Nội — mưa làm zombie chậm lại đôi chút nhưng tầm nhìn của bạn cũng kém đi. ${ctx.rainTomorrow ? 'Ngày mai trời vẫn có mưa.' : 'Ngày mai trời sẽ tạnh.'}${suffix}`;
-      }
-      if (ctx.rainToday && hour < 6) {
-        return `🌦️ DỰ BÁO THỜI TIẾT (ngày ${day} ${hour}h): Đài dự báo sáng nay sẽ có mưa ở Hà Nội. Hãy tranh thủ làm việc ngoài trời trước khi mưa tới.${suffix}`;
-      }
-      if (ctx.rainTomorrow) {
-        return `🌦️ DỰ BÁO THỜI TIẾT (ngày ${day} ${hour}h): Hôm nay trời quang, nhưng đài dự báo NGÀY MAI sẽ có mưa. Chuẩn bị chỗ trú và đồ khô từ bây giờ.${suffix}`;
-      }
-      return `🌦️ DỰ BÁO THỜI TIẾT (ngày ${day} ${hour}h): Trời quang, không mưa trong 12 giờ tới. Thời tiết thuận lợi để ra ngoài tìm đồ.${suffix}`;
+      return `🌦️ DỰ BÁO THỜI TIẾT (ngày ${day} ${hour}h): Trời quang, thời tiết thuận lợi để ra ngoài tìm đồ.${suffix}`;
     }
     case 'forecast': {
       // Bản tin dự báo 24 giờ tới — chỉ phát ở slot 06:00/18:00.
       // Dữ liệu do main3d tính qua host (ctx.forecast); mock cũ
-      // không có thì fallback dự báo chỉ-mưa (không bão/công thành).
+      // không có thì fallback dự báo mặc định.
       const f = ctx.forecast ?? buildForecast(day, false, false, false);
       const suffix = seasonalWeatherSuffix(day);
-      const todayRain = f.rainToday ? 'có mưa' : 'khô ráo';
-      const tomorrowRain = f.rainTomorrow ? 'có mưa' : 'không mưa';
-      let text = `🌤️ DỰ BÁO THỜI TIẾT 24 GIỜ TỚI (ngày ${day} ${hour}h): Hôm nay cảm giác ${f.tempTodayC}°C (${tempBandForC(f.tempTodayC)}), trời ${todayRain}; ngày mai ${f.tempTomorrowC}°C (${tempBandForC(f.tempTomorrowC)}), ${tomorrowRain}.`;
-      if (f.stormToday) text += ' Hôm nay đang có SIÊU BÃO BẮC BỘ — mưa xối xả cả ngày, gió át hết tiếng động, sấm sét có thể đánh gần. Tránh đứng ngoài trời trống!';
-      if (f.stormTomorrow) text += ' ⚠️ NGÀY MAI CÓ SIÊU BÃO BẮC BỘ — mưa xối xả cả ngày, thùng mưa hứng nhanh gấp đôi, zombie nghe kém đi một nửa nhưng tầm nhìn của bạn cũng giảm.';
+      let text = `🌤️ DỰ BÁO THỜI TIẾT 24 GIỜ TỚI (ngày ${day} ${hour}h): Hôm nay cảm giác ${f.tempTodayC}°C (${tempBandForC(f.tempTodayC)}); ngày mai ${f.tempTomorrowC}°C (${tempBandForC(f.tempTomorrowC)}).`;
+      if (f.stormToday) text += ' Hôm nay đang có SIÊU BÃO BẮC BỘ — gió át hết tiếng động, sấm sét có thể đánh gần. Tránh đứng ngoài trời trống!';
+      if (f.stormTomorrow) text += ' ⚠️ NGÀY MAI CÓ SIÊU BÃO BẮC BỘ — gió át hết tiếng động, zombie nghe kém đi một nửa nhưng tầm nhìn của bạn cũng giảm.';
       if (f.siegeTonight) text += ' 🧟 ĐÊM NAY (22:00–05:00) CÓ CÔNG THÀNH — bầy zombie lớn sẽ kéo về nhà bạn, gia cố cửa bằng ván ngay!';
       if (f.humid) text += ' Trời đang mùa nồm ẩm — đồ ăn nhanh ôi, coi chừng cảm cúm.';
       // Đợt 4 — chợ phiên: câu nhắc chợ cuối tuần (null khi không có).
       if (ctx.marketLine) text += ' ' + ctx.marketLine;
-      text += ' Đài lưu ý: dự báo có thể sai lệch nhẹ, nhất là chuyện mưa nắng; riêng bão và công thành thì đài báo chắc chắn.';
       return text + suffix;
     }
     case 'herd': {
@@ -739,7 +678,6 @@ export interface RadioHourlyHost {
   alertZombies(x: number, z: number, r: number): void;
   herdTargets(): Array<{ x: number; z: number } | null>;
   zombiesNear100(): number;
-  raining(): boolean;
   zoneName(): string;
   siegeTomorrow(): boolean;
   stormTomorrow(): boolean;
@@ -775,9 +713,6 @@ export function registerRadioHourly(): void {
       hasRadio: ctx.countItem('radio') > 0,
       batteryCount: ctx.countItem('battery'),
       day, hour: curHr,
-      raining: h.raining(),
-      rainToday: rainWillFall(day),
-      rainTomorrow: rainWillFall(day + 1),
       herd: nearestHerd(ctx.px, ctx.pz, herds),
       // S3: đếm zombie sống trong 100m qua index (chỉ chứa zombie sống, query lọc `<= 100`) — cùng số với reduce cũ.
       zombiesNear100: h.zombiesNear100(),

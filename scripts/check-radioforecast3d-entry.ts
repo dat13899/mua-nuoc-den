@@ -3,9 +3,9 @@
 // checks don't pay for bundling three.js).
 export {
   RADIO3D, buildBroadcastText, buildForecast, deserializeRadio,
-  feelsLikeC, forecastRainFlipped, forecastRainWillFall, freshRadio3d,
+  feelsLikeC, freshRadio3d,
   hashDay, heliWillFly, isForecastSlot, minutesToNextForecastSlot, pickBroadcastKind,
-  rainWillFall, registerRadioHourly, serializeRadio, tempBandForC,
+  registerRadioHourly, serializeRadio, tempBandForC,
   tickRadio,
 } from '../src/renderer3d/radio3d';
 export type { Forecast3D, RadioCtx, RadioState3D } from '../src/renderer3d/radio3d';

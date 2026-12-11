@@ -229,7 +229,7 @@ check('wiring: main3d import exercise3d', main3d.includes("from './exercise3d'")
 check('wiring: exerciseState khởi tạo freshExercise3d', main3d.includes('let exerciseState: ExerciseSave = freshExercise3d()'), '');
 check('wiring: staminaMax() theo cấp Thể lực × hệ số cân nặng (calories)', main3d.includes('function staminaMax(): number { return staminaMaxForFitness(deep.skills.fitness.level) * weightStaminaMult(calorieSave.weightKg); }'), '');
 check('wiring: không còn trần 100 cứng cho stamina', !/Math\.min\(100, state\.stamina/.test(main3d), '');
-check('wiring: 9 chỗ hồi stamina dùng staminaMax()', (main3d.match(/Math\.min\(staminaMax\(\), state\.stamina/g) || []).length === 9, '');
+check('wiring: 8 chỗ hồi stamina dùng staminaMax() (chỗ uống nước thùng mưa đi theo thùng)', (main3d.match(/Math\.min\(staminaMax\(\), state\.stamina/g) || []).length === 8, '');
 check('wiring: hồi stamina nhân soreRegenMult (2 chỗ animate)',
   (main3d.match(/coldStaminaMult \* soreRegenMult\(\)/g) || []).length === 2, '');
 check('wiring: tốc độ di chuyển nhân soreSpeedMult + phạt quá tải theo tỉ lệ túi/trần',
@@ -274,9 +274,9 @@ check('wiring: core restore merge kỹ năng mới cho save cũ',
 check('wiring: save3d SaveCtx có exercise host', saveSrc.includes('exercise?: ExerciseSaveHost'), '');
 check('wiring: check_all đăng ký check_exercise3d', checkAll.includes('check_exercise3d.mjs'), '');
 check('wiring: check_save3d EXPECTED_IDS có exercise cuối',
-  checkSave.includes("'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise'"), '');
+  checkSave.includes("'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise'"), '');
 check('wiring: check_save3d EXPECTED_KEYS có exercise cuối',
-  checkSave.includes("'animalCarcasses', 'dogs', 'cats', 'chickens', 'coops', 'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise'"), '');
+  checkSave.includes("'dogs', 'cats', 'chickens', 'coops', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise'"), '');
 check('wiring: README 17 kỹ năng', readme.includes('17 kỹ năng'), '');
 check('wiring: README có mục tập thể dục', readme.includes('### Tập thể dục 3D'), '');
 

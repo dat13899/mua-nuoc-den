@@ -166,14 +166,13 @@ check('wiring: grant nghề bằng xpToReachLevel(lv) trong startNewCharacterRun
 check('wiring: nghề Thợ mộc mới trong OCCUPATIONS (kit 2 ván + 2 đinh)',
   main3d.includes("id: 'carpenter', name: 'Thợ mộc'") && main3d.includes("start: [{ id: 'plank', qty: 2 }, { id: 'nails', qty: 2 }]"), '');
 const recipeXp = (id, skill) => new RegExp(`\\{ id: '${id}'[^\\n]*?xpSkill: '${skill}' \\}`).test(main3d);
-check('wiring: công thức [C] đồ gỗ → xpSkill carpentry (tường/bảng đinh/thùng mưa/giá phơi/chuồng gà/hố gai/rào điện)',
-  ['wall', 'nailboard', 'rain_barrel', 'drying_rack', 'chicken_coop', 'spike_pit', 'electric_fence'].every((id) => recipeXp(id, 'carpentry')), '');
+check('wiring: công thức [C] đồ gỗ → xpSkill carpentry (tường/bảng đinh/giá phơi/chuồng gà/hố gai/rào điện)',
+  ['wall', 'nailboard', 'drying_rack', 'chicken_coop', 'spike_pit', 'electric_fence'].every((id) => recipeXp(id, 'carpentry')), '');
 check('wiring: công thức [C] băng gạc/băng keo/băng vải → xpSkill firstAid; ướp muối → cooking',
   ['bandage', 'tape_bandage', 'thread_bandage'].every((id) => recipeXp(id, 'firstAid'))
   && ['salted_meat', 'salted_fish'].every((id) => recipeXp(id, 'cooking')), '');
-check('wiring: cổng cấp Mộc cho thùng mưa/giá phơi/chuồng gà/hố gai/rào điện (deep.skills.carpentry.level)',
-  main3d.includes('canCraftRainBarrel(countItem(\'plank\'), countItem(\'nails\'), countItem(\'cloth\'), deep.skills.carpentry.level)')
-  && main3d.includes('canCraftDryingRack(countItem(\'plank\'), countItem(\'rope\'), deep.skills.carpentry.level)')
+check('wiring: cổng cấp Mộc cho giá phơi/chuồng gà/hố gai/rào điện (deep.skills.carpentry.level)',
+  main3d.includes('canCraftDryingRack(countItem(\'plank\'), countItem(\'rope\'), deep.skills.carpentry.level)')
   && main3d.includes('canCraftChickenCoop(countItem(\'plank\'), countItem(\'nails\'), deep.skills.carpentry.level)')
   && main3d.includes('canCraftSpikePit(countItem(\'plank\'), countItem(\'nails\'), deep.skills.carpentry.level)')
   && main3d.includes('canCraftElectricFence(countItem(\'rope\'), countItem(\'scrap\'), countItem(\'car_battery\'), deep.skills.carpentry.level'), '');
@@ -206,8 +205,8 @@ check('wiring: autotest skillsplit tồn tại + đăng ký AUTOTEST_NAMES + dis
 check('wiring: check_autotest3d liệt kê skillsplit',
   checkAutotest.includes("'skillsplit'"), '');
 check('wiring: check_all đăng ký check_skillsplit3d', checkAll.includes('check_skillsplit3d.mjs'), '');
-check('wiring: README đếm 207 món / 85 sách / 10 nghề / 17 kỹ năng',
-  readme.includes('207 món') && readme.includes('85 sách kỹ năng') && readme.includes('10 nghề') && readme.includes('17 kỹ năng'), '');
+check('wiring: README đếm 205 món / 85 sách / 10 nghề / 17 kỹ năng',
+  readme.includes('205 món') && readme.includes('85 sách kỹ năng') && readme.includes('10 nghề') && readme.includes('17 kỹ năng'), '');
 
 console.log(`\nskillsplit3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

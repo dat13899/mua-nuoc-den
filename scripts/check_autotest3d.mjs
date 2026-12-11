@@ -54,7 +54,7 @@ const EXPECTED_AUTOTESTS = [
   'reload', 'nightwindows', 'streetprops', 'moodstats', 'skillsplit', 'interior', 'streetlife',
   'calories', 'jamsignal', 'moodleplus', 'playerrig', 'lootqty', 'deadcode', 'hudoverlap',
   'modalfilter', 'mobilereload', 'modalgrid', 'poimap', 'radioquest', 'moodlefix', 'poiloot',
-  'charpanel', 'safezone', 'toastfix', 'warmhanoi', 'shopsigns', 'herostand', 'nightrain',
+  'charpanel', 'safezone', 'toastfix', 'warmhanoi', 'shopsigns', 'herostand',
   'tutcombat', 'trunkloot', 'wildcull', 'lampcone', 'farmyield', 'interiorloot', 'hudbotfix',
   'botbtns', 'propband', 'smallfixes', 'streetpolish', 'trashloot', 'signtypes', 'narrowhud',
   'nightzombie', 'playernight', 'bandall', 'promptbag', 'dishloot',
@@ -213,12 +213,10 @@ assert(at.includes('lights: () => this.autotestLights()'), 'lights test must be 
   // M7: cửa sổ cố định +6000 đã lấp 74% (`drawCallsEst` ở +4468) —
   // cắt tới test kế tiếp (autotestMultifloor).
   const liBody = sliceBetween(at, 'async autotestLights', 'async autotestMultifloor');
-  assert(liBody.includes('planPuddles'), 'lights test must use the real planPuddles');
-  assert(liBody.includes('setPuddleWetness'), 'lights test must drive puddles through the real setPuddleWetness');
-  assert(liBody.includes('advanceClockNatural(90)'), 'lights test must fill puddles through the real clock advance (90 rain-min)');
-  assert(liBody.includes('fxMgr.setRaining(true)'), 'lights test must rain through the real fxMgr.setRaining');
+  // Vũng mưa đã bỏ hẳn (feat-norain): lights chỉ còn lit mesh đèn +
+  // cửa sổ sáng, không còn planPuddles / setPuddleWetness / mưa.
+  assert(liBody.includes('LAMP_GLOW_VERTS'), 'lights test must pin the lamp glow vertex count via LAMP_GLOW_VERTS (30, đợt 24 bỏ nón sáng)');
   assert(liBody.includes("applySkyLighting('night')"), 'lights test must check the lamps at night');
-  assert(liBody.includes('lights-puddlewater'), 'lights test must find the puddle mesh by name');
   assert(liBody.includes('drawCallsEst'), 'lights test must assert the draw-call budget');
 }
 assert(at.includes('city: () => this.autotestCity()'), 'city test must be registered in the tests map');

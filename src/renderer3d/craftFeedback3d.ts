@@ -13,7 +13,6 @@
 // (d) Debug "Cho đồ" quá nặng phải báo rõ: món nào + nặng bao
 //     nhiêu + túi còn trống bao nhiêu.
 import type { HideCraftRecipe } from './hidecraft3d';
-import { RAINBARREL3D } from './rainbarrel3d';
 
 export interface CraftNeed {
   id: string;
@@ -63,27 +62,6 @@ export function hideCraftBlocker(
     return `Thiếu ${alts}`;
   }
   return null;
-}
-
-/** Blocker thùng mưa (loop6-rainbarrel): cấp Mộc trước, rồi
- *  thiếu đồ — số lượng/cấp lấy từ RAINBARREL3D, không hardcode. */
-export function rainBarrelBlocker(
-  planks: number,
-  nails: number,
-  cloth: number,
-  carpentryLevel: number,
-): string | null {
-  const skill = skillBlocker('Mộc', RAINBARREL3D.minCrafting, carpentryLevel);
-  if (skill) return skill;
-  return missingItemsBlocker(
-    [
-      { id: 'plank', qty: RAINBARREL3D.craftPlanks },
-      { id: 'nails', qty: RAINBARREL3D.craftNails },
-      { id: 'cloth', qty: RAINBARREL3D.craftCloth },
-    ],
-    (id) => (id === 'plank' ? planks : id === 'nails' ? nails : cloth),
-    (id) => (id === 'plank' ? 'Ván gỗ' : id === 'nails' ? 'Đinh' : 'Vải'),
-  );
 }
 
 /** Rút gọn blocker để vừa nút bấm nhỏ: chỉ lấy món thiếu đầu tiên

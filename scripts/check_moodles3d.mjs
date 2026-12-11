@@ -55,8 +55,6 @@ check('fatigueSev: 95 -> bad, 90 -> bad, 80 -> warn, 70 -> null',
   m.fatigueSev(95) === 'bad' && m.fatigueSev(90) === 'bad' && m.fatigueSev(80) === 'warn' && m.fatigueSev(70) === null, '');
 check('poisonSev: 40 -> bad, 30 -> bad, 20 -> warn, 5 -> null',
   m.poisonSev(40) === 'bad' && m.poisonSev(30) === 'bad' && m.poisonSev(20) === 'warn' && m.poisonSev(5) === null, '');
-check('wetSev: 90 -> warn, 85 -> warn, 60 -> info, 50 -> null',
-  m.wetSev(90) === 'warn' && m.wetSev(85) === 'warn' && m.wetSev(60) === 'info' && m.wetSev(50) === null, '');
 check('knoxSev: nausea -> warn, fever/terminal -> bad, none/incubation/null -> null',
   m.knoxSev('nausea') === 'warn' && m.knoxSev('fever') === 'bad' && m.knoxSev('terminal') === 'bad'
   && m.knoxSev('none') === null && m.knoxSev('incubation') === null && m.knoxSev(null) === null, '');
@@ -86,11 +84,11 @@ check('cell: critical thêm class moodle-critical',
 check('moodleTipText: tên + mô tả + [mức độ]',
   m.moodleTipText({ id: 'x', icon: '💧', name: 'Khát', desc: 'Uống nước đi', sev: 'warn' }) === 'Khát: Uống nước đi [Cảnh báo]', '');
 
-// --- 3. Đủ 30 id, main3d dùng đủ, không còn span chữ dài ------------------
+// --- 3. Đủ 28 id, main3d dùng đủ, không còn span chữ dài ------------------
 // UI đợt 7: 3 moodle xe (vehicle / vehicle-damaged / vehicle-engineoff)
-// đã bỏ hẳn vì trùng 100% car-dash — còn 22 id; UI đợt 8 thêm low-hp → 23 id; UI đợt 9 thêm overload → 24 id; đợt 15 thêm panic → 25 id; đợt 16 thêm unhappy/bored/stressed → 28 id; đợt 17 thêm overweight/underweight → 30 id.
-check('MOODLE_IDS: 30 id duy nhất',
-  m.MOODLE_IDS.length === 30 && new Set(m.MOODLE_IDS).size === 30, String(m.MOODLE_IDS.length));
+// đã bỏ hẳn vì trùng 100% car-dash — còn 22 id; UI đợt 8 thêm low-hp → 23 id; UI đợt 9 thêm overload → 24 id; đợt 15 thêm panic → 25 id; đợt 16 thêm unhappy/bored/stressed → 28 id; đợt 17 thêm overweight/underweight → 30 id; feat-norain bỏ wet-cold + raincoat → 28 id.
+check('MOODLE_IDS: 28 id duy nhất',
+  m.MOODLE_IDS.length === 28 && new Set(m.MOODLE_IDS).size === 28, String(m.MOODLE_IDS.length));
 for (const id of m.MOODLE_IDS) {
   check(`main3d: dùng moodle id '${id}'`, main3d.includes(`'${id}',`), 'missing');
 }
@@ -100,12 +98,12 @@ check('main3d: import moodles3d + dùng moodleCellHtml',
 check('main3d: dùng helper mức độ thay vì hardcode ngưỡng',
   main3d.includes('hungerSev(state.food)') && main3d.includes('thirstSev(state.water)')
   && main3d.includes('fatigueSev(deep.fatigue)') && main3d.includes('poisonSev(deep.poison)')
-  && main3d.includes('wetSev(deep.wetness)') && main3d.includes('knoxSev('), '');
+  && main3d.includes('knoxSev('), '');
 check('main3d: xếp nặng trước tốt sau + vẽ lại tooltip sau sync',
   main3d.includes('MOODLE_SEV_RANK[a.sev] - MOODLE_SEV_RANK[b.sev]') && main3d.includes('syncMoodleTip()'), '');
-check('main3d: trigger cũ còn nguyên (chảy máu / Knox / ngộ độc / ướt / đói / khát / mệt)',
+check('main3d: trigger cũ còn nguyên (chảy máu / Knox / ngộ độc / đói / khát / mệt)',
   main3d.includes('isBleeding(med3d)') && main3d.includes("knoxStage(med3d)")
-  && main3d.includes('poisonSev(deep.poison)') && main3d.includes('wetSev(deep.wetness)')
+  && main3d.includes('poisonSev(deep.poison)')
   && main3d.includes('hungerSev(state.food)') && main3d.includes('thirstSev(state.water)') && main3d.includes('fatigueSev(deep.fatigue)'), '');
 check('main3d: tap tooltip — listener trên #moodles + #moodle-tip + show/hide',
   main3d.includes("moodlesEl.addEventListener('click'") && main3d.includes('showMoodleTip(cell)')

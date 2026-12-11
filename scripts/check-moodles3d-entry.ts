@@ -12,6 +12,5 @@ export {
   moodleTipText,
   poisonSev,
   thirstSev,
-  wetSev,
 } from '../src/renderer3d/moodles3d';
 export type { MoodleCellDef, MoodleSev } from '../src/renderer3d/moodles3d';

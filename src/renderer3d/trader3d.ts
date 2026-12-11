@@ -6,7 +6,7 @@
 // Thiết kế:
 // - Mỗi ngày game thương nhân đứng ở 1 trong 4 điểm cố định (mỗi quận
 //   1 điểm, gần landmark thật trong map): lịch đổi chỗ là hash theo
-//   ngày (hashDay như lịch trực thăng/mưa đợt 2) — cùng ngày thì cùng
+//   ngày (hashDay như lịch trực thăng/bão đợt 2) — cùng ngày thì cùng
 //   chỗ, khác ngày thì đổi chỗ; radio không dự báo được vị trí này.
 // - Bán đồ HIẾM khó lục được: đạn, kháng sinh, huyết thanh Knox (tối
 //   đa 1 liều/ngày, chỉ ~2/3 ngày có hàng), pin, bật lửa, cà-phê.
@@ -272,7 +272,7 @@ const BARTER_KNOWN_MISC = new Set([
   'deer_hide', 'sheet_rope', 'cabbage', 'carrot', 'potato', 'tomato',
   'plank', 'car_battery', 'brake_pads', 'cloth', 'molotov', 'screwdriver',
   'saw', 'nails', 'rope', 'thread', 'lighter', 'rice', 'bread', 'beer',
-  'raincoat', 'newspaper', 'alarm_clock', 'bulb',
+  'newspaper', 'alarm_clock', 'bulb',
 ]);
 
 /** Giá barter của 1 món theo thang 2D GĐ32 — fallback của

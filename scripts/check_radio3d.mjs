@@ -36,13 +36,12 @@ if (typeof m.tickRadio !== 'function' || !m.RADIO3D || !m.RADIO_ITEMS) {
 const {
   RADIO3D, RADIO_ITEMS, buildBroadcastText, deserializeRadio, directionName,
   freshRadio3d, hashDay, heliWillFly, nearestHerd, pickBroadcastKind,
-  rainWillFall, serializeRadio, tickRadio,
+  serializeRadio, tickRadio,
 } = m;
 
 // --- helpers ---------------------------------------------------------------
 const baseCtx = (over = {}) => ({
-  hasRadio: true, batteryCount: 5, day: 3, hour: 6, raining: false,
-  rainToday: false, rainTomorrow: false, herd: null, zombiesNear100: 2,
+  hasRadio: true, batteryCount: 5, day: 3, hour: 6, herd: null, zombiesNear100: 2,
   ...over,
 });
 // 1 slot = 360 phút game; tickRadio chỉ phát khi qua slot mới.
@@ -67,9 +66,6 @@ assert(!heliWillFly(1), 'heli must never fly on day 1');
 const heliDays = Array.from({ length: 29 }, (_, i) => heliWillFly(i + 2));
 const heliCount = heliDays.filter(Boolean).length;
 assert(heliCount >= 5 && heliCount <= 16, `heli rate over days 2-30 should be ~35% (got ${heliCount}/29)`);
-const rainDays = Array.from({ length: 29 }, (_, i) => rainWillFall(i + 2));
-const rainCount = rainDays.filter(Boolean).length;
-assert(rainCount >= 3 && rainCount <= 12, `rain rate over days 2-30 should be ~25% (got ${rainCount}/29)`);
 assert(RADIO3D.heliDurationSec === 30 && RADIO3D.heliNoiseRadius === 130, 'deep heli must last 30s with 130m noise (was 16s/95m)');
 assert(RADIO3D.broadcastEveryMin === 360 && RADIO3D.batteryMinutes === 720, 'broadcast every 6h, 1 battery per 12h listening');
 
@@ -150,12 +146,9 @@ assert(RADIO3D.broadcastEveryMin === 360 && RADIO3D.batteryMinutes === 720, 'bro
 
 // --- 7) nội dung bản tin ----------------------------------------------------
 {
-  const wRain = buildBroadcastText('weather', baseCtx({ raining: true, rainTomorrow: true }), 3, 12);
-  assert(wRain.includes('đang mưa') && wRain.includes('Ngày mai'), 'weather broadcast must report current rain + tomorrow');
-  const wDry = buildBroadcastText('weather', baseCtx({ raining: false, rainTomorrow: true }), 3, 12);
-  assert(wDry.includes('NGÀY MAI sẽ có mưa'), 'weather broadcast must forecast rain tomorrow');
   const wClear = buildBroadcastText('weather', baseCtx({}), 3, 12);
-  assert(wClear.includes('không mưa trong 12 giờ tới'), 'weather broadcast must cover the clear case');
+  assert(wClear.includes('Trời quang') && wClear.includes('thời tiết thuận lợi'), 'weather broadcast must report clear skies');
+  assert(!wClear.includes('mưa'), 'weather broadcast must not mention rain');
   const h = buildBroadcastText('herd', baseCtx({ herd: { dir: 'Đông-Nam', dist: 180 } }), 3, 12);
   assert(h.includes('Đông-Nam') && h.includes('180m'), 'herd broadcast must name direction + distance');
   const hDense = buildBroadcastText('herd', baseCtx({ herd: null, zombiesNear100: 22 }), 3, 12);
@@ -200,11 +193,10 @@ assert(radioSrc.includes('radio: serializeRadio(ctx.radio!.state())'), 'save mus
 assert(radioSrc.includes('deserializeRadio(data.radio)'), 'load must restore radio state');
 // S7: hourly blocks moved to their modules — tickRadio lives in
 // radio3d.ts (registerRadioHourly), heli in world3d.ts
-// (registerHelicopterHourly), 06:00 rain in weather3d.ts
+// (registerHelicopterHourly), 06:00 sky/storm toast in weather3d.ts
 // (registerSkyHourly); main3d only wires them at boot.
 assert(radioSrc.includes('tickRadio(h.radio(),'), 'hourly tick must call tickRadio');
 assert(world.includes('heliWillFly(day)'), 'heli trigger must use the deterministic heliWillFly schedule');
-assert(weather.includes('rainWillFall(day)'), '06:00 rain must use the deterministic rainWillFall schedule');
 assert(main.includes('policeRadioSpot') && main.includes("p.kind === 'police'"), 'fixed police radio must come from a police POI');
 assert(main.includes('radio.bunkerTaken') && main.includes('radio.policeTaken'), 'both fixed radios must be tracked once-only');
 assert(radioSrc.includes('heliLingerUntilAbsMin') && worldSim.includes('this.sim.radio.heliLingerUntilAbsMin = this.nowAbsMin() + RADIO3D.heliLingerMin'), 'heli linger group must be tracked in radio state');

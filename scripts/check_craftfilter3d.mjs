@@ -53,7 +53,7 @@ check('craftfilter3d: exports label + filter/sort/fav/save fns',
   typeof m.craftXpLabel === 'function' && typeof m.filterCraftRecipes === 'function'
   && typeof m.sortCraftRecipesFavFirst === 'function' && typeof m.sanitizeRecipeFavorites === 'function'
   && typeof m.toggleRecipeFavorite === 'function' && typeof m.registerCraftfilterSave === 'function'
-  && Array.isArray(m.CRAFT_RECIPE_IDS) && m.CRAFT_RECIPE_IDS.length === 38, '');
+  && Array.isArray(m.CRAFT_RECIPE_IDS) && m.CRAFT_RECIPE_IDS.length === 37, '');
 
 // --- 1. Nhãn XP theo kỹ năng (không mặc định "Chế tạo") -------------------
 check('xpLabel: crafting -> "+30 XP Chế tạo"',
@@ -74,7 +74,7 @@ check('xpLabel: đủ 6 nhãn kỹ năng, không nhãn nào trùng nhau',
   && m.CRAFT_XP_SKILL_LABEL.survival === 'Sinh tồn' && m.CRAFT_XP_SKILL_LABEL.carpentry === 'Mộc'
   && m.CRAFT_XP_SKILL_LABEL.cooking === 'Nấu ăn' && m.CRAFT_XP_SKILL_LABEL.firstAid === 'Sơ cứu', JSON.stringify(m.CRAFT_XP_SKILL_LABEL));
 
-// --- 2. Bảng XP 38 công thức — soi ĐÚNG số trong handler/data ----------
+// --- 2. Bảng XP 37 công thức — soi ĐÚNG số trong handler/data ----------
 // Số XP lấy từ handler click trong main3d (craftXp/addXp) và data
 // HERBAL_RECIPES / HIDE_CRAFT_RECIPES; check này pin lại để ai đổi
 // số XP trong handler mà quên preview (hoặc ngược lại) thì rớt.
@@ -86,7 +86,7 @@ const XP_EXPECT = {
   crowbar: [30, 'crafting'], screwdriver: [25, 'crafting'], saw: [30, 'crafting'],
   wrench: [30, 'crafting'], nailboard: [35, 'carpentry'], tape_bandage: [20, 'firstAid'],
   thread_bandage: [25, 'firstAid'], trap_snare: [15, 'survival'], trap_bird: [15, 'survival'],
-  rain_barrel: [50, 'carpentry'], drying_rack: [25, 'carpentry'], salted_meat: [15, 'cooking'],
+  drying_rack: [25, 'carpentry'], salted_meat: [15, 'cooking'],
   salted_fish: [15, 'cooking'], chicken_coop: [40, 'carpentry'], spike_pit: [25, 'carpentry'],
   electric_fence: [40, 'carpentry'],
   // herbal (Y tế, data herbal3d.ts): painkiller/bandage 20, trà 25, độc 10.
@@ -127,10 +127,10 @@ const dataBad = Object.entries(XP_EXPECT).filter(([id, [xp]]) => {
 }).map(([id]) => id);
 check('xp data: herbal/hide giữ đúng số XP trong data gốc',
   dataBad.length === 0, dataBad.join(','));
-check('allowlist: CRAFT_RECIPE_IDS = đúng 38 id trong bảng XP',
-  Object.keys(XP_EXPECT).length === 38
+check('allowlist: CRAFT_RECIPE_IDS = đúng 37 id trong bảng XP',
+  Object.keys(XP_EXPECT).length === 37
   && Object.keys(XP_EXPECT).every((id) => m.KNOWN_CRAFT_RECIPE_IDS.has(id))
-  && m.CRAFT_RECIPE_IDS.length === 38, '');
+  && m.CRAFT_RECIPE_IDS.length === 37, '');
 
 // --- 3. Lọc "chỉ hiện chế được" + favorite lên đầu ------------------------
 const rows = [

@@ -19,7 +19,7 @@ import type { DeepSurvivalState, SkillKey } from './survival3d';
 import type { GunMagState } from './reload3d';
 import type { Cold3DState } from './cold3d';
 import type { ClothingSlot, ClothingWorn } from './clothing3d';
-import { clothingWarmBonusC, clothingWetBlock, parseClothingSave, resolveClothingBlock } from './clothing3d';
+import { clothingWarmBonusC, parseClothingSave, resolveClothingBlock } from './clothing3d';
 import type { Appearance } from './charlook3d';
 import { APPEARANCE_DEFAULTS, sanitizeAppearance } from './charlook3d';
 import type { NpcBarterState } from './barter3d';
@@ -35,7 +35,7 @@ import type { Corpse3D } from './pillar2_3d';
 import { closestBoundaryPoint, houseHasAlarm, ringingAlarmForHouse } from './pillar2_3d';
 import type { SupplyDropCrate } from './supplydrop3d';
 import type { City3DBuildResult } from './cityMesh';
-import { buildingColors3D, CITY_BAND_H, CITY_BAND_OFF, CURB_H, hash01, LAMP_GLOW_VERTS, LIT_COLORS_3D, LIT_WINDOW_VERTS, PHOENIX_RED, planCityDetails, planPuddles, planStreetDetails, ROAD_DROP, updatePuddleWetness } from './cityMesh';
+import { buildingColors3D, CITY_BAND_H, CITY_BAND_OFF, CURB_H, hash01, LAMP_GLOW_VERTS, LIT_COLORS_3D, LIT_WINDOW_VERTS, PHOENIX_RED, planCityDetails, planStreetDetails, ROAD_DROP } from './cityMesh';
 import { PARKED_CAR_OFFSET } from './streetprops3d';
 import { SHOP_TYPES, SHOP_SIGNLESS_CATS, planShopFrontProps, shopKindForCat } from './shopsigns3d';
 import { MOON_DIR, NPC_PATROL_RADIUS, TRAFFIC_LAMP_DIM, TRAFFIC_LAMP_LIT, trafficLightPhase } from './streetlife3d';
@@ -208,7 +208,6 @@ export const AUTOTEST_NAMES = [
   'warmhanoi',
   'shopsigns',
   'herostand',
-  'nightrain',
   'tutcombat',
   'trunkloot',
   'wildcull',
@@ -327,9 +326,6 @@ export interface AutotestHost {
   igniteHouseFire(bIdx: number): boolean;
   houseFireStage(bIdx: number): 'none' | 'smolder' | 'burning' | 'burnt';
   houseFireIntensity(bIdx: number): number;
-  /** Đun sôi nước (boilwater3d, test hook): đặt nước + độ bẩn cho
-   *  thùng đầu tiên trong quận hiện tại (autotest `boilwater`). */
-  setBarrelWater(water: number, taint: number): boolean;
   /** Đợt 15 — băng đạn (reload3d, test hook): đặt đạn trong băng +
    *  trạng thái kẹt cho súng (false khi súng không có băng đạn /
    *  không trong túi), đọc trạng thái băng. Đợt 17 — jamsignal:
@@ -2729,7 +2725,7 @@ export class Autotest3D {
     if (!bite.knoxInfected || !m.knox) return atFail('cắn mà không nhiễm Knox (mong đợi ủ bệnh để kiểm dòng Knox)');
     this.h.state.hp = 55; this.h.state.food = 40; this.h.state.water = 30;
     this.h.state.stamina = 60; this.h.deep.fatigue = 65;
-    this.h.deep.tempC = 38.2; this.h.deep.wetness = 45;
+    this.h.deep.tempC = 38.2;
     this.h.addItem('bandage', 2);
     this.h.openHealthModal();
     await this.autotestFrames(2);
@@ -2744,9 +2740,9 @@ export class Autotest3D {
     if (!partCls('head').includes('hp-ok')) return atFail(`đầu không có vết thương mà class "${partCls('head')}" (mong đợi hp-ok xanh)`);
     if (!part('head').includes('không có vết thương')) return atFail('đầu thiếu ghi chú "không có vết thương"');
     const bars = document.querySelectorAll('#health-body .hp-bars .bar-row');
-    if (bars.length !== 7) return atFail(`thanh trạng thái có ${bars.length} thanh (mong đợi 7: Máu/Đói/Khát/Mệt/Thể lực/Thân nhiệt/Ướt)`);
+    if (bars.length !== 6) return atFail(`thanh trạng thái có ${bars.length} thanh (mong đợi 6: Máu/Đói/Khát/Mệt/Thể lực/Thân nhiệt)`);
     const barText = document.querySelector('#health-body .hp-bars')?.textContent ?? '';
-    for (const lbl of ['Máu', 'Đói', 'Khát', 'Mệt', 'Thể lực', 'Thân nhiệt', 'Ướt']) {
+    for (const lbl of ['Máu', 'Đói', 'Khát', 'Mệt', 'Thể lực', 'Thân nhiệt']) {
       if (!barText.includes(lbl)) return atFail(`thiếu thanh "${lbl}"`);
     }
     if (!barText.includes('55/100') || !barText.includes('38.2°C')) return atFail(`thanh không hiện đúng số (Máu 55/100, Thân nhiệt 38.2°C): "${barText.slice(0, 120)}"`);
@@ -2910,25 +2906,22 @@ export class Autotest3D {
     // 1) Lưu state gốc.
     const save = {
       food: h.state.food, water: h.state.water,
-      fatigue: h.deep.fatigue, poison: h.deep.poison, wetness: h.deep.wetness,
-      raining: h.fxMgr.raining,
+      fatigue: h.deep.fatigue, poison: h.deep.poison,
       wounds: h.med3d.wounds.map((w) => ({ ...w })),
       nextWoundId: h.med3d.nextWoundId,
       knox: h.med3d.knox ? { ...h.med3d.knox } : null,
-      raincoat: h.countItem('raincoat'), pouch: h.countItem('leather_pouch'),
+      pouch: h.countItem('leather_pouch'),
       vest: h.countItem('leather_vest'), helmet: h.countItem('moto_helmet'),
     };
     let woreHelmet = false;
     let fire: { x: number; z: number } | null = null;
     const restore = (): void => {
       h.state.food = save.food; h.state.water = save.water;
-      h.deep.fatigue = save.fatigue; h.deep.poison = save.poison; h.deep.wetness = save.wetness;
-      h.fxMgr.raining = save.raining;
+      h.deep.fatigue = save.fatigue; h.deep.poison = save.poison;
       h.med3d.wounds.length = 0; h.med3d.wounds.push(...save.wounds.map((w) => ({ ...w })));
       h.med3d.nextWoundId = save.nextWoundId;
       h.med3d.knox = save.knox ? { ...save.knox } : null;
       if (woreHelmet) h.toggleClothing('moto_helmet');
-      h.removeItem('raincoat', h.countItem('raincoat') - save.raincoat);
       h.removeItem('leather_pouch', h.countItem('leather_pouch') - save.pouch);
       h.removeItem('leather_vest', h.countItem('leather_vest') - save.vest);
       h.removeItem('moto_helmet', h.countItem('moto_helmet') - save.helmet);
@@ -2939,14 +2932,13 @@ export class Autotest3D {
       h.syncHud();
     };
     const fail = (msg: string): AutotestOutcome => { restore(); return atFail(msg); };
-    // 2) Đặt showcase: đói/khát/mệt/ngộ độc nặng (đỏ), ướt sũng (vàng),
-    // chảy máu (đỏ), mưa + áo mưa / bao da / áo da / đồ mặc / lửa trại (xanh lá).
+    // 2) Đặt showcase: đói/khát/mệt/ngộ độc nặng (đỏ),
+    // chảy máu (đỏ), bao da / áo da / đồ mặc / lửa trại (xanh lá).
     h.state.food = 5; h.state.water = 8;
-    h.deep.fatigue = 95; h.deep.poison = 40; h.deep.wetness = 90;
-    h.fxMgr.raining = true;
+    h.deep.fatigue = 95; h.deep.poison = 40;
     const hit = addWound3d(h.med3d, 'bite', 'torso', h.nowAbsMin(), () => 0);
     if (!hit.wound) return fail('không tạo được vết thương để test ô chảy máu');
-    if (!h.addItem('raincoat', 1) || !h.addItem('leather_pouch', 1) || !h.addItem('leather_vest', 1)) return fail('không cho được áo mưa / bao da / áo da vào túi');
+    if (!h.addItem('leather_pouch', 1) || !h.addItem('leather_vest', 1)) return fail('không cho được bao da / áo da vào túi');
     if (!h.addItem('moto_helmet', 1)) return fail('không cho được mũ bảo hiểm vào túi');
     h.toggleClothing('moto_helmet'); woreHelmet = true;
     const placed = h.placeCampfire(this.sim.player.x, this.sim.player.z, 50);
@@ -2956,8 +2948,8 @@ export class Autotest3D {
     // 3) Assert từng ô: có mặt, đúng mức độ, chỉ có icon, tooltip đủ nội dung.
     const expect: Array<[string, string]> = [
       ['hunger', 'bad'], ['thirst', 'bad'], ['fatigue', 'bad'], ['poison', 'bad'],
-      ['bleeding', 'bad'], ['wet-cold', 'warn'],
-      ['raincoat', 'good'], ['leather-pouch', 'good'], ['leather-vest', 'good'],
+      ['bleeding', 'bad'],
+      ['leather-pouch', 'good'], ['leather-vest', 'good'],
       ['worn', 'good'], ['campfire', 'good'],
     ];
     for (const [id, sev] of expect) {
@@ -3905,7 +3897,7 @@ export class Autotest3D {
 
   /** UI đợt 9 — nhạc nền + ambient procedural: vào game thì engine
    *  nhạc/ambient chạy (kiểm bằng state, headless không nghe được
-   *  bằng tai); ép mưa → mức mưa 0,12, trời quang → mưa 0 + gió 0,03;
+   *  bằng tai); trời quang → gió 0,03;
    *  spawn zombie gần (~5m) → mức rên > 0, xóa zombie → về 0; tắt
    *  nhạc/ambient trong Cài đặt thì node dừng + lưu localStorage;
    *  mute chung thì cả hai im (gain hiệu dụng 0) dù engine vẫn chạy. */
@@ -3926,17 +3918,6 @@ export class Autotest3D {
       while (!cond() && performance.now() - t0 < ms) await this.autotestSleep(200);
       return cond();
     };
-    // Ép thời tiết rồi chờ mức âm: tick giờ có thể đặt lại mưa theo
-    // dự báo nên khẳng định lại thời tiết mỗi vòng lặp.
-    const waitWeather = async (raining: boolean, cond: () => boolean, ms: number): Promise<boolean> => {
-      const t0 = performance.now();
-      while (performance.now() - t0 < ms) {
-        h.debug.debugSetWeather(raining);
-        if (cond()) return true;
-        await this.autotestSleep(200);
-      }
-      return cond();
-    };
     await this.autotestFreshStart();
     if (h.gamePhase !== 'playing') return fail('fresh start mà không vào chơi được');
     // 1) Engine chạy: nhạc + ambient đều bật, node đã start.
@@ -3944,12 +3925,10 @@ export class Autotest3D {
     // frame headless chậm, fresh start + loadZone mất hàng chục giây.
     if (!(await waitFor(() => st().musicRunning && st().ambientRunning, 30000))) return fail(`vào game mà engine chưa chạy: ${JSON.stringify(st())}`);
     if (!st().musicAudible || !st().ambientAudible) return fail(`engine chạy mà gain hiệu dụng 0: ${JSON.stringify(st())}`);
-    // 2) Ép mưa → mức mưa đúng 0,12; trời quang → mưa 0 + gió 0,03.
-    // Timeout 20s: mức mưa/gió chỉ đổi ở tick 2 lần/giây, frame
+    // 2) Trời quang → gió 0,03 (không còn mưa để ép).
+    // Timeout 20s: mức gió chỉ đổi ở tick 2 lần/giây, frame
     // headless chậm nên 5s có thể chưa đủ 1 tick.
-    if (!(await waitWeather(true, () => st().rain > 0, 20000))) return fail(`ép mưa mà mức mưa vẫn 0: ${JSON.stringify(st())}`);
-    if (Math.abs(st().rain - 0.12) > 0.001) return fail(`mức mưa sai: ${st().rain} (mong 0,12)`);
-    if (!(await waitWeather(false, () => st().rain === 0 && st().wind > 0, 20000))) return fail(`trời quang mà mưa/gió lệch: ${JSON.stringify(st())}`);
+    if (!(await waitFor(() => st().wind > 0, 20000))) return fail(`trời quang mà mức gió vẫn 0: ${JSON.stringify(st())}`);
     if (Math.abs(st().wind - 0.03) > 0.001) return fail(`mức gió sai: ${st().wind} (mong 0,03)`);
     // 3) Spawn zombie gần (~5m) → mức rên > 0; xóa zombie → về 0.
     h.debug.debugSpawnZombieNear();
@@ -3981,7 +3960,7 @@ export class Autotest3D {
     if (d.musicOn !== true || d.ambientOn !== true || d.sfxMuted !== false) return fail(`khôi phục mặc định mà localStorage lệch: ${JSON.stringify(d)}`);
     if (!(await waitFor(() => st().musicAudible && st().ambientAudible, 5000))) return fail(`khôi phục mặc định mà nhạc/ambient không audible lại: ${JSON.stringify(st())}`);
     h.closeAllModals();
-    return atOk('vào game engine nhạc/ambient chạy; mưa 0,12 / quang gió 0,03; zombie 5m rên > 0, xóa về 0; tắt nhạc/ambient trong Cài đặt thì dừng + lưu; mute chung thì im nhưng engine vẫn chạy; khôi phục mặc định bật lại');
+    return atOk('vào game engine nhạc/ambient chạy; trời quang gió 0,03; zombie 5m rên > 0, xóa về 0; tắt nhạc/ambient trong Cài đặt thì dừng + lưu; mute chung thì im nhưng engine vẫn chạy; khôi phục mặc định bật lại');
   }
 
   /** UI đợt 12 — mixer: thanh trượt riêng cho nhạc nền + ambient
@@ -4115,7 +4094,7 @@ export class Autotest3D {
     // đo ngay trong cùng 1 task JS (syncHud chạy mỗi frame nên phải đo
     // trước khi frame sau ghi đè lại textContent).
     const envEl = document.getElementById('hud-env')!;
-    envEl.textContent = 'Ướt 99% · Thân nhiệt 34.0°C · Điện: CẮT · Nước: CẮT · 🥶 Lạnh cóng · 💪 Đau cơ · 🔥 Cháy nhà · 🌲 Cây cháy · 🌾 Giá phơi khô xong';
+    envEl.textContent = 'Thân nhiệt 34.0°C · Điện: CẮT · Nước: CẮT · 🥶 Lạnh cóng · 💪 Đau cơ · 🔥 Cháy nhà · 🌲 Cây cháy · 🌾 Giá phơi khô xong';
     if (envEl.scrollHeight > envEl.clientHeight + 1) return atFail(`#hud-env dài mà vẫn wrap 2 dòng (scrollHeight ${envEl.scrollHeight} > clientHeight ${envEl.clientHeight})`);
     if (envEl.scrollWidth <= envEl.clientWidth) return atFail('#hud-env không cắt ngắn chuỗi dài (scrollWidth <= clientWidth)');
     h.syncHud();
@@ -7297,7 +7276,7 @@ export class Autotest3D {
    *  chip vẫn display:none ở đó; kiểm mắt riêng ở 390×844 +
    *  844×390). Điện/Nước CẮT ép bằng nhảy tới ngày cắt của quận như
    *  autotestPower (điện/nước sinh tồn tắt tự nhiên nên chip bám
-   *  được qua 60s giữ khung); ướt/thân nhiệt đặt tay rồi assert
+   *  được qua 60s giữ khung); thân nhiệt đặt tay rồi assert
    *  đồng bộ ngay (tick sinh tồn kéo về dần nên không giữ qua
    *  khung). Chạy cuối AUTOTEST_NAMES nên nhảy ngày không ảnh hưởng
    *  test khác. */
@@ -7309,17 +7288,13 @@ export class Autotest3D {
     const fail = (msg: string): AutotestOutcome => atFail(msg);
     // 0) Bình thường: không chip nào, không class has-alert; dòng env
     // đầy đủ vẫn có nội dung như cũ.
-    h.deep.wetness = 0; h.deep.tempC = 37.0; h.deep.powerOn = true; h.deep.waterGridOn = true; h.syncHud();
+    h.deep.tempC = 37.0; h.deep.powerOn = true; h.deep.waterGridOn = true; h.syncHud();
     if (chips().length !== 0) return fail(`bình thường mà còn chip env: ${chips().join(' | ')}`);
     if (hasAlert()) return fail('bình thường mà #hud-env-alert đã có class has-alert');
     if (!document.getElementById('hud-env')?.textContent?.includes('Điện: CÓ')) return fail('bình thường mà dòng #hud-env không còn "Điện: CÓ"');
-    // 1) Biên ngưỡng: ướt 0 không chip, ướt 1 có chip; thân nhiệt
-    // 36.0/37.8 không chip (biên trong), 35.9/37.9 có chip.
-    h.deep.wetness = 0; h.syncHud();
-    if (chips().some((c) => c.includes('Ướt'))) return fail('ướt 0 mà có chip Ướt (ngưỡng phải là >= 1%)');
-    h.deep.wetness = 1; h.syncHud();
-    if (!chips().includes('💦 Ướt 1%')) return fail(`ướt 1 mà không có chip "💦 Ướt 1%" (có: ${chips().join(' | ')})`);
-    h.deep.wetness = 0; h.deep.tempC = 36.0; h.syncHud();
+    // 1) Biên ngưỡng thân nhiệt: 36.0/37.8 không chip (biên trong),
+    // 35.9/37.9 có chip.
+    h.deep.tempC = 36.0; h.syncHud();
     if (chips().some((c) => c.includes('°C'))) return fail('thân nhiệt 36.0 mà có chip nhiệt (ngưỡng lạnh phải là < 36.0)');
     h.deep.tempC = 37.8; h.syncHud();
     if (chips().some((c) => c.includes('°C'))) return fail('thân nhiệt 37.8 mà có chip nhiệt (ngưỡng nóng phải là > 37.8)');
@@ -7327,21 +7302,20 @@ export class Autotest3D {
     if (!chips().includes('🌡 35.9°C')) return fail(`thân nhiệt 35.9 mà không có chip "🌡 35.9°C" (có: ${chips().join(' | ')})`);
     h.deep.tempC = 37.9; h.syncHud();
     if (!chips().includes('🌡 37.9°C')) return fail(`thân nhiệt 37.9 mà không có chip "🌡 37.9°C" (có: ${chips().join(' | ')})`);
-    // 2) Điện + Nước CẮT đặt tay: 2 chip đúng text, class has-alert bật.
-    h.deep.wetness = 45; h.deep.tempC = 38.2; h.deep.powerOn = false; h.deep.waterGridOn = false; h.syncHud();
+    // 2) Điện + Nước CẮT đặt tay: 3 chip đúng text, class has-alert bật.
+    h.deep.tempC = 38.2; h.deep.powerOn = false; h.deep.waterGridOn = false; h.syncHud();
     const c2 = chips();
-    if (!c2.includes('💦 Ướt 45%')) return fail(`ướt 45 mà không có chip "💦 Ướt 45%" (có: ${c2.join(' | ')})`);
     if (!c2.includes('🌡 38.2°C')) return fail(`thân nhiệt 38.2 mà không có chip "🌡 38.2°C" (có: ${c2.join(' | ')})`);
     if (!c2.includes('⚡ Điện CẮT')) return fail(`điện CẮT mà không có chip "⚡ Điện CẮT" (có: ${c2.join(' | ')})`);
     if (!c2.includes('💧 Nước CẮT')) return fail(`nước CẮT mà không có chip "💧 Nước CẮT" (có: ${c2.join(' | ')})`);
-    if (!hasAlert()) return fail('đủ 4 chip bất thường mà #hud-env-alert không có class has-alert');
+    if (!hasAlert()) return fail('đủ 3 chip bất thường mà #hud-env-alert không có class has-alert');
     // 3) Hồi về bình thường: chip biến hết, class tắt.
-    h.deep.wetness = 0; h.deep.tempC = 37.0; h.deep.powerOn = true; h.deep.waterGridOn = true; h.syncHud();
+    h.deep.tempC = 37.0; h.deep.powerOn = true; h.deep.waterGridOn = true; h.syncHud();
     if (chips().length !== 0) return fail(`hồi bình thường mà còn chip env: ${chips().join(' | ')}`);
     if (hasAlert()) return fail('hồi bình thường mà #hud-env-alert vẫn có class has-alert');
     // 4) Nhảy tới ngày cắt của quận như autotestPower (7..21, roll 1
     // lần lúc tạo run) để điện/nước CẮT tự nhiên rồi giữ khung 60s
-    // cho script kiểm mắt chụp chip ở màn hẹp; ướt/thân nhiệt đặt
+    // cho script kiểm mắt chụp chip ở màn hẹp; thân nhiệt đặt
     // tay sẽ trôi về trong lúc giữ nên cuối khung chỉ assert 2 chip
     // Điện/Nước CẮT.
     let blackoutDay = -1;
@@ -7352,13 +7326,13 @@ export class Autotest3D {
     this.h.debug.debugSetDay(blackoutDay);
     await this.autotestFrames(3);
     if (this.h.deep.powerOn) return fail(`tới ngày cắt ${blackoutDay} mà điện sinh tồn vẫn BẬT`);
-    h.deep.wetness = 45; h.deep.tempC = 38.2; h.syncHud();
+    h.deep.tempC = 38.2; h.syncHud();
     await this.autotestSleep(60000);
     const c4 = chips();
     if (!c4.includes('⚡ Điện CẮT')) return fail(`sau 60s giữ khung ngày cắt mà mất chip "⚡ Điện CẮT" (có: ${c4.join(' | ')})`);
     if (!c4.includes('💧 Nước CẮT')) return fail(`sau 60s giữ khung ngày cắt mà mất chip "💧 Nước CẮT" (có: ${c4.join(' | ')})`);
     if (!hasAlert()) return fail('sau 60s giữ khung ngày cắt mà #hud-env-alert mất class has-alert');
-    return atOk(`bình thường không chip / biên ướt 0-1 + nhiệt 36.0/37.8 trong, 35.9/37.9 ngoài / đặt tay đủ 4 chip Ướt 45% + 38.2°C + Điện CẮT + Nước CẮT / hồi bình thường tắt hết / ngày cắt ${blackoutDay} giữ 60s còn 2 chip Điện/Nước CẮT`);
+    return atOk(`bình thường không chip / biên nhiệt 36.0/37.8 trong, 35.9/37.9 ngoài / đặt tay đủ 3 chip 38.2°C + Điện CẮT + Nước CẮT / hồi bình thường tắt hết / ngày cắt ${blackoutDay} giữ 60s còn 2 chip Điện/Nước CẮT`);
   }
   /** UI đợt 13 — tìm kiếm + sắp xếp modal barter NPC kiểu Zomboid:
    *  mỗi phía (túi của bạn / đồ NPC) có ô tìm kiếm + dropdown Sắp
@@ -8875,7 +8849,7 @@ export class Autotest3D {
    *  rule CSS qua stylesheet ở mọi viewport + đo hình học thật
    *  (chiều cao render #moodles ≥ 30px, panel phải tràn, moodles +
    *  chips ở đầu panel) khi media màn ngắn/portrait áp dụng. Kịch
-   *  bản ép: moodle (panic/cảm xúc/mệt/ngộ độc/ướt/quá tải) + thuần
+   *  bản ép: moodle (panic/cảm xúc/mệt/ngộ độc/quá tải) + thuần
    *  tối đa 2 con mỗi loại thú + lái xe (car-dash) để panel tràn
    *  thật; giữ khung 30s để kiểm mắt, cuối test khôi phục toàn bộ
    *  state đã chạm. Chạy cuối AUTOTEST_NAMES nên state dơ không
@@ -8931,8 +8905,7 @@ export class Autotest3D {
     const baselineChips = chipCount();
     const save = {
       hp: h.state.hp, food: h.state.food, water: h.state.water, maxWeight: h.state.maxWeight,
-      fatigue: h.deep.fatigue, poison: h.deep.poison, wetness: h.deep.wetness,
-      raining: h.fxMgr.raining,
+      fatigue: h.deep.fatigue, poison: h.deep.poison,
       panic: h.panic().panic,
       unhappy: h.moodstats().unhappy, boredom: h.moodstats().boredom, stress: h.moodstats().stress,
       timeSpeed: h.timeSpeed, god: debugFlags.god, freezeTime: debugFlags.freezeTime,
@@ -8943,8 +8916,7 @@ export class Autotest3D {
       for (const t of tamedNow) t.o.tamed = false;
       h.state.hp = save.hp; h.state.food = save.food; h.state.water = save.water;
       h.state.maxWeight = save.maxWeight;
-      h.deep.fatigue = save.fatigue; h.deep.poison = save.poison; h.deep.wetness = save.wetness;
-      h.fxMgr.raining = save.raining;
+      h.deep.fatigue = save.fatigue; h.deep.poison = save.poison;
       h.panic().panic = save.panic;
       h.moodstats().unhappy = save.unhappy; h.moodstats().boredom = save.boredom; h.moodstats().stress = save.stress;
       h.timeSpeed = save.timeSpeed;
@@ -8955,12 +8927,11 @@ export class Autotest3D {
     debugFlags.freezeTime = true;
     debugFlags.god = true;
     // Ép moodle qua state (không chạm HP để god giữ 100): panic +
-    // 3 stat cảm xúc + mệt + ngộ độc + ướt + quá tải (túi khởi đầu
+    // 3 stat cảm xúc + mệt + ngộ độc + quá tải (túi khởi đầu
     // ~5kg > maxWeight 1).
     h.panic().panic = 100;
     h.moodstats().unhappy = 100; h.moodstats().boredom = 100; h.moodstats().stress = 100;
-    h.deep.fatigue = 95; h.deep.poison = 50; h.deep.wetness = 90;
-    h.fxMgr.raining = true;
+    h.deep.fatigue = 95; h.deep.poison = 50;
     h.state.maxWeight = 1;
     h.syncHud();
     await this.autotestFrames(2);
@@ -8975,7 +8946,7 @@ export class Autotest3D {
       return m ? Number(m[1]) : 0;
     };
     const totalMoodles = (): number => visibleIds().length + hiddenCount();
-    if (totalMoodles() < 5) return fail(`ép moodle mà chỉ có ${totalMoodles()} đang hoạt động (${visibleIds().length} ô hiện + ${hiddenCount()} ẩn, mong ≥ 5: panic/cảm xúc/mệt/ngộ độc/ướt/quá tải)`);
+    if (totalMoodles() < 5) return fail(`ép moodle mà chỉ có ${totalMoodles()} đang hoạt động (${visibleIds().length} ô hiện + ${hiddenCount()} ẩn, mong ≥ 5: panic/cảm xúc/mệt/ngộ độc/quá tải)`);
     // Thuần tối đa 2 con mỗi loại trong quận hiện tại (set cờ trực
     // tiếp — flow thuần thật đã có autotest petchips/dog/cat/chicken
     // riêng; ở đây chỉ cần chip hiện để ép panel tràn).
@@ -9184,7 +9155,7 @@ export class Autotest3D {
     h.syncHud();
     await this.autotestFrames(2);
     if (envEl.title !== envEl.textContent) return fail(`#hud-env title không bằng textContent: title="${envEl.title}" text="${envEl.textContent}"`);
-    if (!envEl.title.includes('Ướt') || envEl.title.length < 10) return fail(`#hud-env title rỗng/lạ: "${envEl.title}"`);
+    if (!envEl.title.includes('Thân nhiệt') || envEl.title.length < 10) return fail(`#hud-env title rỗng/lạ: "${envEl.title}"`);
     // 3) Hình học thật ở portrait: toast dài phải dùng gần hết chiều
     // rộng cho phép (trước fix chỉ 195px), không vượt 100vw-24px,
     // và thấp hơn hẳn cột hẹp cũ (82px cho cùng chuỗi).
@@ -9844,14 +9815,14 @@ export class Autotest3D {
     };
     const FORCED: string[] = [
       'low-hp', 'hunger', 'thirst', 'fatigue', 'poison', 'bleeding',
-      'panic', 'unhappy', 'bored', 'stressed', 'overload', 'wet-cold',
-      'raincoat', 'leather-pouch', 'leather-vest', 'worn', 'campfire',
+      'panic', 'unhappy', 'bored', 'stressed', 'overload',
+      'leather-pouch', 'leather-vest', 'worn', 'campfire',
     ];
     const FORCED_NAME: Record<string, string> = {
       'low-hp': 'Máu thấp', hunger: 'Đói nặng', thirst: 'Khát nặng', fatigue: 'Kiệt sức',
       poison: 'Ngộ độc', bleeding: 'Chảy máu', panic: 'Hoảng loạn', unhappy: 'Buồn bã',
-      bored: 'Chán', stressed: 'Căng thẳng', overload: 'Quá tải', 'wet-cold': 'Ướt sũng',
-      raincoat: 'Áo mưa', 'leather-pouch': 'Bao da', 'leather-vest': 'Áo da',
+      bored: 'Chán', stressed: 'Căng thẳng', overload: 'Quá tải',
+      'leather-pouch': 'Bao da', 'leather-vest': 'Áo da',
       worn: 'Đang mặc', campfire: 'Lửa trại',
     };
     // 0) Baseline: moodle có sẵn trước khi ép (game mới thường 0).
@@ -9860,15 +9831,14 @@ export class Autotest3D {
     const save = {
       hp: h.state.hp, food: h.state.food, water: h.state.water, maxWeight: h.state.maxWeight,
       equippedId: h.state.equippedId, hotbar: [...h.hotbar()],
-      fatigue: h.deep.fatigue, poison: h.deep.poison, wetness: h.deep.wetness,
-      raining: h.fxMgr.raining,
+      fatigue: h.deep.fatigue, poison: h.deep.poison,
       wounds: h.med3d.wounds.map((w) => ({ ...w })),
       nextWoundId: h.med3d.nextWoundId,
       knox: h.med3d.knox ? { ...h.med3d.knox } : null,
       panic: h.panic().panic,
       unhappy: h.moodstats().unhappy, boredom: h.moodstats().boredom, stress: h.moodstats().stress,
       pistol: h.countItem('pistol'), ammo9: h.countItem('ammo9'), katana: h.countItem('katana'),
-      raincoat: h.countItem('raincoat'), pouch: h.countItem('leather_pouch'),
+      pouch: h.countItem('leather_pouch'),
       vest: h.countItem('leather_vest'), helmet: h.countItem('moto_helmet'),
       timeSpeed: h.timeSpeed, god: debugFlags.god, freezeTime: debugFlags.freezeTime,
     };
@@ -9878,15 +9848,13 @@ export class Autotest3D {
     const restore = (): void => {
       h.state.hp = save.hp; h.state.food = save.food; h.state.water = save.water;
       h.state.maxWeight = save.maxWeight;
-      h.deep.fatigue = save.fatigue; h.deep.poison = save.poison; h.deep.wetness = save.wetness;
-      h.fxMgr.raining = save.raining;
+      h.deep.fatigue = save.fatigue; h.deep.poison = save.poison;
       h.med3d.wounds.length = 0; h.med3d.wounds.push(...save.wounds.map((w) => ({ ...w })));
       h.med3d.nextWoundId = save.nextWoundId;
       h.med3d.knox = save.knox ? { ...save.knox } : null;
       h.panic().panic = save.panic;
       h.moodstats().unhappy = save.unhappy; h.moodstats().boredom = save.boredom; h.moodstats().stress = save.stress;
       if (woreHelmet) h.toggleClothing('moto_helmet');
-      h.removeItem('raincoat', h.countItem('raincoat') - save.raincoat);
       h.removeItem('leather_pouch', h.countItem('leather_pouch') - save.pouch);
       h.removeItem('leather_vest', h.countItem('leather_vest') - save.vest);
       h.removeItem('moto_helmet', h.countItem('moto_helmet') - save.helmet);
@@ -9963,26 +9931,25 @@ export class Autotest3D {
     // còn sống sẽ đánh chết người chơi trong lúc giữ khung 30s).
     this.sim.zombies.splice(this.sim.zombies.indexOf(zb), 1);
     zb = null;
-    // 4) Ép tràn 17 moodle: 11 bad + 1 warn + 5 good. TẮT god khi đặt
+    // 4) Ép tràn 15 moodle: 11 bad + 0 warn + 4 good. TẮT god khi đặt
     // HP 10 (god bơm HP lên max mỗi frame), freezeTime để panic /
     // stress / đói-khát không xả trong lúc giữ khung kiểm mắt.
     debugFlags.god = false;
     debugFlags.freezeTime = true;
     h.state.hp = 10; h.state.food = 5; h.state.water = 5;
-    h.deep.fatigue = 95; h.deep.poison = 50; h.deep.wetness = 90;
-    h.fxMgr.raining = true;
+    h.deep.fatigue = 95; h.deep.poison = 50;
     const hit = addWound3d(h.med3d, 'bite', 'torso', h.nowAbsMin(), () => 0);
     if (!hit.wound) return fail('không tạo được vết thương để test ô chảy máu');
     h.panic().panic = 100;
     h.moodstats().unhappy = 100; h.moodstats().boredom = 100; h.moodstats().stress = 100;
-    if (!h.addItem('raincoat', 1) || !h.addItem('leather_pouch', 1) || !h.addItem('leather_vest', 1)) return fail('không cho được áo mưa / bao da / áo da vào túi');
+    if (!h.addItem('leather_pouch', 1) || !h.addItem('leather_vest', 1)) return fail('không cho được bao da / áo da vào túi');
     if (!h.addItem('moto_helmet', 1)) return fail('không cho được mũ bảo hiểm vào túi');
     h.toggleClothing('moto_helmet'); woreHelmet = true;
     const placed = h.placeCampfire(this.sim.player.x, this.sim.player.z, 50);
     if (!placed) return fail('không đặt được lửa trại cạnh người chơi');
     fire = placed;
     // Đặt maxWeight = 1 SAU khi cho đồ (addItem từ chối khi túi đã
-    // quá tải — đặt trước thì áo mưa/bao da/áo da không vào túi được).
+    // quá tải — đặt trước thì bao da/áo da không vào túi được).
     h.state.maxWeight = 1;
     h.syncHud();
     await this.autotestFrames(2);
@@ -10694,7 +10661,7 @@ export class Autotest3D {
     return atOk(`đường thụt ${ROAD_DROP}m (lớn ${plan.roadY.major}/thường ${plan.roadY.minor}/lối ${plan.roadY.path}), bó vỉa ${plan.curbs.length} dải cao 17cm (đỉnh mesh ${curbMaxY.toFixed(2)}), lan can ${plan.railings.length} đoạn, vạch ${plan.crosswalks.length}, phượng đỏ ${redTrees}/${lakeTrees.length} cây hồ, đèn ${lamps} / ghế ${benches} / thùng ${bins} / tủ ${cabinets} / rào ${barriers}, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
   }
 
-  // loop12-lights: đèn đường phát sáng thật ban đêm + vũng nước mưa —
+  // loop12-lights: đèn đường phát sáng thật ban đêm —
   // đọc số thật từ plan + mesh trong scene (không assert bằng mắt).
   // Chạy ở Hồ Hoàng Cầu (fresh start) nên hồ lớn luôn có để gộp vũng.
   async autotestLights(): Promise<AutotestOutcome> {
@@ -10704,11 +10671,9 @@ export class Autotest3D {
     const plan = planStreetDetails(map);
     const lamps = plan.props.filter((p) => p.kind === 'lamp').length;
     if (lamps < 10) return atFail(`chỉ có ${lamps} cột đèn (< 10)`);
-    const puddles = planPuddles(map);
-    if (puddles.length < 8) return atFail(`chỉ có ${puddles.length} vũng nước (< 8)`);
     // 1) Lit mesh: cửa sổ sáng + glow đèn gộp chung, đúng số đỉnh
-    // (cửa sổ 12 đỉnh/cái: ô sáng 6 + quầng 6; mỗi cột đèn 42 đỉnh:
-    // nón 12 + vệt 24 + quầng 6).
+    // (cửa sổ 12 đỉnh/cái: ô sáng 6 + quầng 6; mỗi cột đèn
+    // LAMP_GLOW_VERTS đỉnh: vệt 24 + quầng 6 — đợt 24 đã bỏ nón sáng).
     let litMesh: THREE.Mesh | null = null;
     this.h.cityResult.group.traverse((o) => {
       const mesh = o as THREE.Mesh;
@@ -10719,9 +10684,9 @@ export class Autotest3D {
     if (!litMesh) return atFail('không tìm thấy lit mesh trong scene');
     const lm: THREE.Mesh = litMesh;
     const city = planCityDetails(map);
-    const expectVerts = city.litWindows.length * LIT_WINDOW_VERTS + lamps * 42;
+    const expectVerts = city.litWindows.length * LIT_WINDOW_VERTS + lamps * LAMP_GLOW_VERTS;
     const litVerts = (lm.geometry.getAttribute('position') as THREE.BufferAttribute).count;
-    if (litVerts !== expectVerts) return atFail(`lit mesh có ${litVerts} đỉnh, mong đợi ${expectVerts} (cửa sổ ${city.litWindows.length * LIT_WINDOW_VERTS} + đèn ${lamps * 42})`);
+    if (litVerts !== expectVerts) return atFail(`lit mesh có ${litVerts} đỉnh, mong đợi ${expectVerts} (cửa sổ ${city.litWindows.length * LIT_WINDOW_VERTS} + đèn ${lamps * LAMP_GLOW_VERTS})`);
     // 2) Ban đêm đèn sáng (opacity >= 0.9), ban ngày tắt hẳn.
     this.h.applySkyLighting('night');
     await this.autotestFrames(2);
@@ -10729,47 +10694,11 @@ export class Autotest3D {
     this.h.applySkyLighting('day');
     await this.autotestFrames(2);
     if (lm.visible) return atFail('ban ngày mà lit mesh vẫn hiện (đèn phải tắt hẳn)');
-    // 3) Vũng: máy trạng thái thuần (đầy sau 90' mưa, khô sau 6h tạnh).
-    if (updatePuddleWetness(0, true, 90) !== 1) return atFail('90 phút mưa phải đầy vũng (wet=1)');
-    if (updatePuddleWetness(0, true, 45) !== 0.5) return atFail('45 phút mưa phải nửa vũng (wet=0.5)');
-    if (updatePuddleWetness(1, false, 6 * 60) !== 0) return atFail('6 giờ sau tạnh phải khô hẳn (wet=0)');
-    // 4) Mesh vũng: gộp vào mesh nước đầu tiên (tên lights-puddlewater),
-    // shader nước clone có uniform uWet + attribute aPuddle. Đi qua đúng
-    // đường thật: bật mưa rồi tua đồng hồ tự nhiên (advanceClockNatural)
-    // — tick game tự đầy/khô vũng, không set tay rồi đọc trong cùng
-    // frame (tick animate sẽ áp lại puddleWet ngay frame sau).
-    let puddleMesh: THREE.Mesh | null = null;
-    this.h.cityResult.group.traverse((o) => {
-      const mesh = o as THREE.Mesh;
-      if (mesh.isMesh && mesh.name === 'lights-puddlewater') puddleMesh = mesh;
-    });
-    if (!puddleMesh) return atFail('không tìm thấy mesh vũng nước (lights-puddlewater) trong scene');
-    const pm: THREE.Mesh = puddleMesh;
-    const pMat = pm.material as THREE.ShaderMaterial;
-    if (!pMat.uniforms || !pMat.uniforms.uWet) return atFail('mesh vũng thiếu uniform uWet (không phải shader nước clone)');
-    if (!pm.geometry.getAttribute('aPuddle')) return atFail('mesh vũng thiếu attribute aPuddle');
-    // Setter thuần (đọc ngay trong cùng frame, trước khi tick áp lại).
-    this.h.cityResult.setPuddleWetness(1);
-    if (pMat.uniforms.uWet.value !== 1) return atFail(`setPuddleWetness(1) mà uWet=${pMat.uniforms.uWet.value}`);
-    if (this.h.cityResult.getPuddleWetness() !== 1) return atFail('getPuddleWetness sau khi đầy phải là 1');
-    this.h.cityResult.setPuddleWetness(0);
-    if (pMat.uniforms.uWet.value !== 0) return atFail(`setPuddleWetness(0) mà uWet=${pMat.uniforms.uWet.value}`);
-    // Đường thật: mưa 90 phút game -> đầy; tạnh 6 giờ game -> khô.
-    this.h.fxMgr.setRaining(true);
-    this.h.debug.advanceClockNatural(90);
-    await this.autotestFrames(2);
-    if (this.h.cityResult.getPuddleWetness() !== 1) return atFail(`mưa 90' mà vũng chỉ ${this.h.cityResult.getPuddleWetness()} (mong đợi 1)`);
-    if (pMat.uniforms.uWet.value !== 1) return atFail(`mưa 90' mà uWet=${pMat.uniforms.uWet.value} (mong đợi 1)`);
-    this.h.fxMgr.setRaining(false);
-    this.h.debug.advanceClockNatural(6 * 60);
-    await this.autotestFrames(2);
-    if (this.h.cityResult.getPuddleWetness() !== 0) return atFail(`tạnh 6h mà vũng vẫn ${this.h.cityResult.getPuddleWetness()} (mong đợi 0)`);
-    if (pMat.uniforms.uWet.value !== 0) return atFail(`tạnh 6h mà uWet=${pMat.uniforms.uWet.value} (mong đợi 0)`);
-    // 5) Ngân sách draw call: loop12-lights không được thêm draw call nào.
+    // 3) Ngân sách draw call: loop12-lights không được thêm draw call nào.
     if (this.h.cityResult.stats.drawCallsEst > 23) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
     // Khôi phục ánh sáng theo giờ hiện tại (test đã đổi day/night).
     this.h.applySkyLighting(this.h.debug.debugModeForHour(Math.floor(this.h.state.gameMinutes / 60)));
-    return atOk(`đèn ${lamps} cột (nón sáng + vệt r=2.2m + quầng đầu đèn, 42 verts/cột, chỉ sáng ban đêm), vũng ${puddles.length}/quận (đầy sau 90' mưa, khô sau 6h tạnh, shader nước phản chiếu, gộp vào mesh hồ), drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
+    return atOk(`đèn ${lamps} cột (vệt r=2.2m + quầng đầu đèn, ${LAMP_GLOW_VERTS} verts/cột, chỉ sáng ban đêm), drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
   }
 
   /** Đợt 15 — đèn cửa sổ sáng ban đêm kiểu Zomboid: đêm thì nhà sáng
@@ -10813,9 +10742,9 @@ export class Autotest3D {
     });
     if (!litMesh) return atFail('không tìm thấy lit mesh trong scene');
     const lm: THREE.Mesh = litMesh;
-    const expectVerts = plan.litWindows.length * LIT_WINDOW_VERTS + lamps * 42;
+    const expectVerts = plan.litWindows.length * LIT_WINDOW_VERTS + lamps * LAMP_GLOW_VERTS;
     const litVerts = (lm.geometry.getAttribute('position') as THREE.BufferAttribute).count;
-    if (litVerts !== expectVerts) return atFail(`lit mesh có ${litVerts} đỉnh, mong đợi ${expectVerts} (cửa sổ ${plan.litWindows.length * LIT_WINDOW_VERTS} + đèn ${lamps * 42})`);
+    if (litVerts !== expectVerts) return atFail(`lit mesh có ${litVerts} đỉnh, mong đợi ${expectVerts} (cửa sổ ${plan.litWindows.length * LIT_WINDOW_VERTS} + đèn ${lamps * LAMP_GLOW_VERTS})`);
     // 3) Ban đêm đèn sáng (opacity >= 0.9), ban ngày tắt hẳn.
     this.h.applySkyLighting('night');
     await this.autotestFrames(2);
@@ -10835,124 +10764,6 @@ export class Autotest3D {
     // Khôi phục ánh sáng theo giờ hiện tại (test đã đổi day/night).
     this.h.applySkyLighting(this.h.debug.debugModeForHour(Math.floor(this.h.state.gameMinutes / 60)));
     return atOk(`cửa sáng ${plan.litWindows.length}/${plan.windows.length} (${(frac * 100).toFixed(0)}%, ${withLit.size} nhà, ấm ${(warmShare * 100).toFixed(0)}%), ô sáng + quầng 12 đỉnh/cửa gộp chung lit mesh, đêm sáng/ngày tắt, cắt điện tắt trừ máy phát, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
-  }
-
-  /** Đợt 21 Hướng 3 — "Đêm + mưa đọc được": đêm có vũng sáng đèn +
-   *  cửa sáng lọt khung phố; mưa có hạt dày lọt khung + đường tối
-   *  màu theo độ ướt (đi qua đúng đường thật: mưa 90' game -> đầy).
-   *  Chiếu vị trí đèn/cửa/hạt lên màn hình bằng đúng công thức camera
-   *  của main3d (dist 42/phi 0.66, 4 hướng nhìn) — không đếm chay
-   *  theo plan. Chạy cuối AUTOTEST_NAMES nên state dơ không ảnh
-   *  hưởng test khác. */
-  async autotestNightrain(): Promise<AutotestOutcome> {
-    const map = this.sim.currentMap;
-    if (!map) return atFail('không có map đang load');
-    if (!this.h.cityResult) return atFail('không có cityResult (chưa buildCity3D)');
-    // 1) Plan: đủ đèn/vũng, đèn gần spawn (phân bố đều, không dồn JSON).
-    const street = planStreetDetails(map);
-    const lamps = street.props.filter((p) => p.kind === 'lamp');
-    if (lamps.length < 100) return atFail(`chỉ có ${lamps.length} cột đèn (< 100)`);
-    const puddles = planPuddles(map);
-    if (puddles.length < 8) return atFail(`chỉ có ${puddles.length} vũng nước (< 8)`);
-    const px = this.sim.player.x, pz = this.sim.player.z;
-    const nearestLamp = Math.min(...lamps.map((p) => Math.hypot(p.x + p.ux * 1.3 - px, p.z + p.uz * 1.3 - pz)));
-    if (nearestLamp > 200) return atFail(`đèn gần spawn nhất ${nearestLamp.toFixed(0)}m (> 200m — phân bố dồn)`);
-    // 2) Đêm: lit mesh sáng + đếm vũng đèn/cửa sáng lọt khung 4 hướng.
-    const theta0 = this.h.cam.theta;
-    this.h.cam.dist = 42;
-    this.h.cam.phi = 0.66;
-    this.h.cam.targetX = px;
-    this.h.cam.targetZ = pz;
-    await this.autotestFrames(3);
-    const W = window.innerWidth, H = window.innerHeight;
-    const cam = new THREE.PerspectiveCamera(46, W / H, 3.0, 1600);
-    const setCam = () => {
-      const d = this.h.cam.dist, ph = this.h.cam.phi, th = this.h.cam.theta;
-      cam.position.set(
-        this.h.cam.targetX + d * Math.sin(ph) * Math.sin(th),
-        Math.max(5, d * Math.cos(ph)),
-        this.h.cam.targetZ + d * Math.sin(ph) * Math.cos(th),
-      );
-      cam.lookAt(this.h.cam.targetX, 1.5, this.h.cam.targetZ);
-      cam.updateMatrixWorld(true);
-      cam.updateProjectionMatrix();
-    };
-    const v = new THREE.Vector3();
-    const inFrame = (x: number, y: number, z: number): boolean => {
-      v.set(x, y, z).project(cam);
-      return v.z <= 1 && v.z >= -1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1;
-    };
-    this.h.applySkyLighting('night');
-    await this.autotestFrames(3);
-    let litMesh: THREE.Mesh | null = null;
-    this.h.cityResult.group.traverse((o) => {
-      const mesh = o as THREE.Mesh;
-      if (mesh.isMesh && mesh.material && (mesh.material as THREE.MeshBasicMaterial).isMeshBasicMaterial && (mesh.material as THREE.MeshBasicMaterial).transparent) litMesh = mesh;
-    });
-    if (!litMesh) return atFail('không tìm thấy lit mesh trong scene');
-    const lm: THREE.Mesh = litMesh;
-    if (!lm.visible || (lm.material as THREE.MeshBasicMaterial).opacity < 0.9) {
-      return atFail(`ban đêm mà lit mesh không sáng (visible=${lm.visible}, opacity=${(lm.material as THREE.MeshBasicMaterial).opacity})`);
-    }
-    const city = planCityDetails(map);
-    let poolsIn = 0, winsIn = 0;
-    for (let ti = 0; ti < 4; ti++) {
-      this.h.cam.theta = theta0 + (ti * Math.PI) / 2;
-      await this.autotestFrames(2);
-      setCam();
-      for (const p of lamps) {
-        const hx = p.x + p.ux * 1.3, hz = p.z + p.uz * 1.3;
-        if (Math.hypot(hx - px, hz - pz) > 120) continue;
-        if (inFrame(hx, 0.17, hz)) poolsIn++;
-      }
-      for (const w of city.litWindows) {
-        if (Math.hypot(w.x - px, w.z - pz) > 120) continue;
-        const toCamX = cam.position.x - w.x, toCamZ = cam.position.z - w.z;
-        const tl = Math.hypot(toCamX, toCamZ) || 1;
-        if ((w.nx * toCamX + w.nz * toCamZ) / tl < 0.15) continue;
-        if (inFrame(w.x, w.y, w.z)) winsIn++;
-      }
-    }
-    if (poolsIn < 2) return atFail(`chỉ ${poolsIn} vũng đèn lọt khung đêm 4 hướng (cần >= 2)`);
-    if (winsIn < 4) return atFail(`chỉ ${winsIn} cửa sáng lọt khung đêm 4 hướng (cần >= 4)`);
-    // 3) Mưa (đường thật): mưa 90' game -> vũng đầy + đường tối + hạt lọt khung.
-    this.h.cam.theta = theta0;
-    await this.autotestFrames(2);
-    setCam();
-    this.h.applySkyLighting('day');
-    this.h.fxMgr.setRaining(true);
-    this.h.debug.advanceClockNatural(90);
-    await this.autotestFrames(2);
-    if (this.h.cityResult.getPuddleWetness() !== 1) return atFail(`mưa 90' mà vũng chỉ ${this.h.cityResult.getPuddleWetness()} (mong đợi 1)`);
-    let roadMat: THREE.MeshLambertMaterial | null = null;
-    this.h.cityResult.group.traverse((o) => {
-      const mesh = o as THREE.Mesh;
-      if (mesh.isMesh && mesh.name === 'b2-road') roadMat = mesh.material as THREE.MeshLambertMaterial;
-    });
-    if (!roadMat) return atFail('không tìm thấy mesh đường (b2-road) trong scene');
-    const rm: THREE.MeshLambertMaterial = roadMat;
-    if (rm.color.r >= 0.65) return atFail(`mưa 90' mà nhựa đường không tối (color.r=${rm.color.r.toFixed(2)}, mong đợi < 0.65)`);
-    const rainMesh = (this.h.fxMgr as unknown as { rainMesh?: THREE.InstancedMesh }).rainMesh;
-    if (!rainMesh || !rainMesh.visible) return atFail('mưa mà rainMesh không hiện');
-    // Đợt 21: mesh mưa phải tắt frustum culling — sphere cache từ
-    // ma trận 0 (r≈2m tại gốc) làm cả mesh bị cull, mưa "có" mà
-    // không vẽ (probe đo thật: calls/tris BẬT = TẮT). Đếm hạt theo
-    // ma trận không đủ; pin thuộc tính này để lỗi không tái diễn.
-    if (rainMesh.frustumCulled) return atFail('rainMesh còn frustumCulled=true (mưa bị cull, không vẽ)');
-    const pos = rainMesh.instanceMatrix.array as Float32Array;
-    let dropIn = 0;
-    for (let i = 0; i < rainMesh.count; i++) {
-      if (inFrame(pos[i * 16 + 12], pos[i * 16 + 13], pos[i * 16 + 14])) dropIn++;
-    }
-    if (dropIn < 50) return atFail(`chỉ ${dropIn} hạt mưa lọt khung (cần >= 50)`);
-    // 4) Ngân sách draw call: nightrain không được thêm draw call nào.
-    if (this.h.cityResult.stats.drawCallsEst > 23) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
-    // Khôi phục: hết mưa + ánh sáng theo giờ hiện tại.
-    this.h.fxMgr.setRaining(false);
-    this.h.cityResult.setPuddleWetness(0);
-    this.h.cityResult.setRainFactor(0);
-    this.h.applySkyLighting(this.h.debug.debugModeForHour(Math.floor(this.h.state.gameMinutes / 60)));
-    return atOk(`đèn ${lamps.length} cột (vũng r=3.2m, lọt khung đêm 4 hướng: ${poolsIn} vũng + ${winsIn} cửa sáng), mưa 90' đầy vũng + nhựa tối ${rm.color.r.toFixed(2)} + ${dropIn} hạt lọt khung, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
   }
 
   /** Đợt 22 — loot cốp xe đỗ (TB-1): đứng cạnh xe đỗ, [E] mở modal
@@ -13154,12 +12965,9 @@ export class Autotest3D {
     if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
     if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
     if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
-    // Ép khô ráo xác định: mưa làm lửa lớn chậm (+5/h thay vì +20/h)
-    // nên test ép trời quang + đặt giờ 08:00 trước mỗi lần tua (không
-    // vượt mốc 06:00 — sky block quyết mưa lại ở 06:00; bão thì mùa
-    // bão bắt đầu ngày 30 nên ngày 1–2 không bao giờ bão).
+    // Đặt giờ 08:00 trước mỗi lần tua (không vượt mốc 06:00;
+    // bão thì mùa bão bắt đầu ngày 30 nên ngày 1–2 không bao giờ bão).
     this.h.debug.debugSetTime(8);
-    this.h.fxMgr.setRaining(false);
     // 1) Nhà A: nhà có cửa gần người chơi nhất lúc bắt đầu.
     const centerOf = (bIdx: number) => houseCenter(map.buildings[bIdx].poly);
     let aIdx = -1; let aDist = Infinity;
@@ -13228,7 +13036,6 @@ export class Autotest3D {
     // 4) Nhà B: bén lửa, tua 12h -> cháy rụi (1 tầng cần 9h), save giữ.
     if (!this.h.igniteHouseFire(bIdx)) return atFail(`không bén được lửa nhà B (bIdx ${bIdx})`);
     this.h.debug.debugSetTime(8);
-    this.h.fxMgr.setRaining(false);
     this.h.debug.advanceClockNatural(12 * 60);
     if (this.h.houseFireStage(bIdx) !== 'burnt') return atFail(`tua 12h nhà B phải burnt, được ${this.h.houseFireStage(bIdx)} ${this.h.houseFireIntensity(bIdx)}%`);
     this.h.autosaveTick();
@@ -13513,63 +13320,15 @@ export class Autotest3D {
     return atOk(`đêm ngày 2, 23:00 ở Ga Hà Nội: prompt chợ đen + ${ambush ? 'trả 2 thuốc lá cho kẻ chặn đường' : 'đêm nay không có kẻ chặn'} + mở modal chợ đen + đổi 3 đồ hộp (45 điểm) lấy 1 đạn 9mm giá chợ đen (45 điểm), kho chợ −1`);
   }
 
-  /** Đợt 4-boilwater: đặt thùng mưa -> múc chai nước bẩn (Shift+[E])
-   *  -> đun sôi ở lửa trại [K] thành nước sạch -> uống chai đã đun
-   *  (không độc) + uống chai bẩn sống (đỡ khát, toast cảnh báo). */
+  /** Đợt 4-boilwater: cho 1 chai nước bẩn (múc từ hồ) -> đun sôi ở
+   *  lửa trại [K] thành nước sạch -> uống chai đã đun (không độc)
+   *  + uống chai bẩn sống (đỡ khát, toast cảnh báo). */
   async autotestBoilwater(): Promise<AutotestOutcome> {
     if (!this.sim.currentMap) return atFail('không có map');
-    // Dời NPC / thương nhân / người nhờ giúp / chó / mèo ra xa để [E]
-    // không bị cướp (barrel-fill 84 thua chó 15/mèo 16 khi đứng gần).
-    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
-    for (const d of this.sim.dogs) { d.x += 500; d.z += 500; }
-    for (const c of this.sim.cats) { c.x += 500; c.z += 500; }
-    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
-    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
-    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
-    // 1) Đặt thùng: cầm thùng đã chế sẵn, thử các điểm quanh người
-    // chơi tới khi đặt được (chỗ phải ngoài trời + không trên đường).
-    this.h.addItem('rain_barrel', 1);
-    const barrels0 = this.sim.rainBarrels.length;
-    let placed = false;
-    for (const [dx, dz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [6, 0], [-6, 0], [0, 6], [0, -6], [10, 0], [-10, 0], [0, 10], [0, -10]] as const) {
-      const spot = this.h.debug.debugFindWalkable(this.sim.currentMap, this.sim.player.x + dx, this.sim.player.z + dz);
-      if (!spot) continue;
-      this.sim.player.x = spot.x; this.sim.player.z = spot.z;
-      this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
-      await this.autotestFrames(2);
-      this.h.tryInteractE();
-      await this.autotestFrames(2);
-      if (this.sim.rainBarrels.length > barrels0) { placed = true; break; }
-    }
-    if (!placed) return atFail('thử 13 điểm quanh người chơi mà không đặt được thùng mưa (prompt: "' + this.autotestPrompt() + '")');
-    // [E] ở một điểm thử có thể đã mở modal loot (tủ gần điểm spawn)
-    // thay vì đặt thùng — prompt chỉ refresh khi không có modal mở,
-    // nên đóng hết modal rồi mới đọc prompt ở các bước sau.
-    this.h.closeAllModals();
-    await this.autotestFrames(2);
-    // 2) Đổ nước bẩn vào thùng (test hook — mưa thật thì ngẫu nhiên),
-    // prompt phải báo nước rất bẩn + gợi ý Shift+[E] múc chai.
-    if (!this.h.setBarrelWater(50, 80)) return atFail('setBarrelWater hook không tìm được thùng vừa đặt');
-    await this.autotestFrames(2);
-    const p0 = this.autotestPrompt();
-    const dbg = `player=(${this.sim.player.x.toFixed(1)},${this.sim.player.z.toFixed(1)}) zone=${this.h.state.zoneSlug} barrels=${JSON.stringify(this.sim.rainBarrels.map((b) => [b.x, b.z, b.water, b.taint, b.zone]))}`;
-    if (!/rất bẩn/.test(p0)) return atFail(`thùng nước 80% bẩn mà prompt là "${p0}" (mong đợi "rất bẩn") [${dbg}]`);
-    if (!/Shift\+\[E\] múc chai/.test(p0)) return atFail(`prompt thùng không gợi ý Shift+[E] múc chai: "${p0}"`);
-    // 3) Shift+[E] múc 1 chai nước bẩn: thùng 50 -> 40, túi +1 chai bẩn.
-    this.h.keys.add('ShiftLeft');
-    await this.autotestFrames(2);
-    const p1 = this.autotestPrompt();
-    if (!/Múc 1 chai nước bẩn/.test(p1)) {
-      this.h.keys.delete('ShiftLeft');
-      return atFail(`giữ Shift cạnh thùng bẩn mà prompt là "${p1}" (mong đợi "Múc 1 chai nước bẩn")`);
-    }
-    this.h.tryInteractE();
-    await this.autotestFrames(2);
-    this.h.keys.delete('ShiftLeft');
-    const barrel = this.sim.rainBarrels[this.sim.rainBarrels.length - 1];
-    if (this.h.countItem('dirty_water') !== 1) return atFail(`Shift+[E] múc mà túi không có chai nước bẩn (toast: "${this.autotestLastToast()}")`);
-    if (Math.floor(barrel.water) !== 40) return atFail(`múc 1 chai mà thùng còn ${Math.floor(barrel.water)} đơn vị (mong đợi 40)`);
-    // 4) Đun sôi ở lửa trại [K]: đặt lửa trại tại chỗ, mở modal nấu,
+    // 1) Chai nước bẩn (múc từ hồ — cho trực tiếp, múc thật ở bờ
+    // hồ đã có check node phủ).
+    this.h.addItem('dirty_water', 1);
+    // 2) Đun sôi ở lửa trại [K]: đặt lửa trại tại chỗ, mở modal nấu,
     // bấm Đun sôi nước -> -1 chai bẩn, +1 chai sạch, đồng hồ +10 phút.
     this.h.placeCampfire(this.sim.player.x, this.sim.player.z, 50);
     await this.autotestFrames(2);
@@ -13590,13 +13349,13 @@ export class Autotest3D {
     // nhận 10–11 phút, tính cả qua nửa đêm.
     let dMin = this.h.state.gameMinutes - mins0 + 1440 * (this.h.state.day - day0);
     if (dMin < 10 || dMin > 11) return atFail(`đun sôi mà đồng hồ không +10 phút (trước ${mins0} ngày ${day0}, sau ${this.h.state.gameMinutes} ngày ${this.h.state.day} = +${dMin.toFixed(1)} phút)`);
-    // 5) Uống chai đã đun: +45 Khát, không độc.
+    // 3) Uống chai đã đun: +45 Khát, không độc.
     const thirst0 = this.h.state.water;
     this.h.deep.poison = 0;
     this.h.useInventoryItem('water_bottle');
     if (this.h.state.water <= thirst0) return atFail(`uống chai đã đun mà Khát không tăng (${thirst0} -> ${this.h.state.water})`);
     if (this.h.deep.poison !== 0) return atFail(`uống chai đã đun mà ngộ độc ${this.h.deep.poison}% (mong đợi 0)`);
-    // 6) Uống chai bẩn sống: vẫn +45 Khát nhưng toast phải cảnh báo
+    // 4) Uống chai bẩn sống: vẫn +45 Khát nhưng toast phải cảnh báo
     // nước bẩn (ngộ độc 50% nên chỉ kiểm toast + khát, không đoán
     // số độc — roll xác định đã có trong check node).
     this.h.addItem('dirty_water', 1);
@@ -13605,13 +13364,13 @@ export class Autotest3D {
     const rawToast = this.autotestLastToast();
     if (this.h.state.water <= thirst1 && this.h.state.water < 100) return atFail(`uống chai bẩn mà Khát không tăng (${thirst1} -> ${this.h.state.water})`);
     if (!/nước bẩn/.test(rawToast)) return atFail(`uống chai bẩn mà toast không nhắc nước bẩn: "${rawToast}"`);
-    return atOk('thùng mưa đặt được -> Shift+[E] múc 1 chai bẩn (thùng 50->40) -> [K] đun sôi thành chai sạch (+10 phút) -> uống chai sạch không độc; uống chai bẩn sống vẫn đỡ khát + toast cảnh báo');
+    return atOk('chai bẩn múc từ hồ -> [K] đun sôi thành chai sạch (+10 phút) -> uống chai sạch không độc; uống chai bẩn sống vẫn đỡ khát + toast cảnh báo');
   }
 
   /** Đợt 5-preserve: chế giá phơi [C] -> đặt giá [E] -> ướp muối
    *  thịt [C] -> treo thịt muối + bắp cải lên giá -> tua 25 giờ
    *  nắng (bắp cải khô xong, thịt muối ~35%) -> [E] thu hoạch rau
-   *  khô -> 1 giờ mưa làm thịt ướt lại -5% -> 03:00 thú phá mất
+   *  khô -> 03:00 thú phá mất
    *  thịt muối (Math.random stub 0) -> ăn rau khô +20 Đói, không độc. */
   async autotestPreserve(): Promise<AutotestOutcome> {
     if (!this.sim.currentMap) return atFail('không có map');
@@ -13663,18 +13422,14 @@ export class Autotest3D {
     this.h.tryInteractE();
     await this.autotestFrames(2);
     if (slotCount() !== 2 || rack.slots[1]!.foodId !== 'cabbage') return atFail(`[E] lần 2 mà giá không treo bắp cải (slots=${JSON.stringify(rack.slots)})`);
-    // 5) Tua 25 giờ nắng: ngày 1 là ngày mưa nên ép trời quang;
-    // tua theo từng chặng 08:00->19:00 để không vượt mốc 06:00
-    // (sky block quyết mưa lại ở 06:00). Bắp cải cần 24 giờ nắng,
+    // 5) Tua 25 giờ nắng: tua theo từng chặng 08:00->19:00 để
+    // không vượt mốc 06:00. Bắp cải cần 24 giờ nắng,
     // thịt muối cần 72.
     this.h.debug.debugSetTime(8);
-    this.h.fxMgr.setRaining(false);
     this.h.debug.advanceClockNatural(11 * 60);
     this.h.debug.debugSetTime(8);
-    this.h.fxMgr.setRaining(false);
     this.h.debug.advanceClockNatural(11 * 60);
     this.h.debug.debugSetTime(8);
-    this.h.fxMgr.setRaining(false);
     this.h.debug.advanceClockNatural(3 * 60);
     const cabbage = rack.slots.find((s) => s.foodId === 'cabbage');
     const meat = rack.slots.find((s) => s.foodId === 'salted_meat');
@@ -13685,13 +13440,7 @@ export class Autotest3D {
     await this.autotestFrames(2);
     if (this.h.countItem('dried_veg') !== 1) return atFail(`[E] thu hoạch mà túi không có Rau củ khô (toast: "${this.autotestLastToast()}")`);
     if (slotCount() !== 1 || rack.slots[0]!.foodId !== 'salted_meat') return atFail(`thu hoạch xong mà giá còn ${JSON.stringify(rack.slots)} (mong đợi chỉ còn thịt muối)`);
-    // 7) 1 giờ mưa (11:00->12:00): thịt ướt lại -5%.
-    const meatBefore = meat.progress;
-    this.h.fxMgr.setRaining(true);
-    this.h.debug.advanceClockNatural(60);
-    this.h.fxMgr.setRaining(false);
-    if (meat.progress >= meatBefore || meat.progress < meatBefore - 6) return atFail(`1 giờ mưa mà thịt muối ${meatBefore}% -> ${meat.progress}% (mong đợi -5%)`);
-    // 8) 03:00 thú phá: stub Math.random = 0 để roll phá trúng
+    // 7) 03:00 thú phá: stub Math.random = 0 để roll phá trúng
     // (8% cơ bản) — lấy trộm ô đầu tiên (thịt muối).
     this.h.debug.debugSetTime(2);
     const realRandom = Math.random;
@@ -13702,17 +13451,17 @@ export class Autotest3D {
       Math.random = realRandom;
     }
     if (slotCount() !== 0) return atFail(`03:00 thú phá mà giá còn ${JSON.stringify(rack.slots)} (mong đợi trống)`);
-    // 9) Ăn rau khô đã thu: +20 Đói, không độc.
+    // 8) Ăn rau khô đã thu: +20 Đói, không độc.
     this.h.state.food = 50;
     this.h.deep.poison = 0;
     this.h.useInventoryItem('dried_veg');
     if (this.h.state.food !== 70) return atFail(`ăn rau khô mà Đói 50 -> ${this.h.state.food} (mong đợi 70)`);
     if (this.h.deep.poison !== 0) return atFail(`ăn rau khô mà ngộ độc ${this.h.deep.poison}% (mong đợi 0)`);
-    return atOk('chế giá phơi [C] -> đặt giá [E] -> ướp muối thịt [C] -> treo thịt muối + bắp cải -> 25 giờ nắng: bắp cải khô 100%, thịt muối ~35% -> [E] thu hoạch rau khô -> 1 giờ mưa thịt ướt lại -5% -> 03:00 thú phá mất thịt muối -> ăn rau khô +20 Đói, không độc');
+    return atOk('chế giá phơi [C] -> đặt giá [E] -> ướp muối thịt [C] -> treo thịt muối + bắp cải -> 25 giờ nắng: bắp cải khô 100%, thịt muối ~35% -> [E] thu hoạch rau khô -> 03:00 thú phá mất thịt muối -> ăn rau khô +20 Đói, không độc');
   }
 
 
-  /** loop12-A3: quần áo & giáp — mặc/tháo 4 slot, ấm/ướt, roll đỡ
+  /** loop12-A3: quần áo & giáp — mặc/tháo 4 slot, ấm, roll đỡ
    *  cắn thật bằng zombie sống, độ bền + vá, save/load giữ đồ mặc. */
   async autotestClothing(): Promise<AutotestOutcome> {
     await this.autotestFreshStart();
@@ -13732,7 +13481,6 @@ export class Autotest3D {
       return atFail(`mặc 4 slot mà trạng thái lệch: ${JSON.stringify(this.h.clothingWorn)}`);
     }
     if (clothingWarmBonusC(this.h.clothingWorn) !== 7) return atFail(`ấm cộng dồn phải là 1+4+1+1=7°C, đang ${clothingWarmBonusC(this.h.clothingWorn)}`);
-    if (Math.abs(clothingWetBlock(this.h.clothingWorn) - 0.3) > 1e-9) return atFail(`chống ướt phải lấy max 0.3 (ủng), đang ${clothingWetBlock(this.h.clothingWorn)}`);
     // 2) Mặc món mới cùng slot thì món cũ về túi (không mất).
     this.h.toggleClothing('winter_beanie');
     const headId: string | undefined = this.h.clothingWorn.head?.id;
@@ -14357,7 +14105,6 @@ export class Autotest3D {
     warmhanoi: () => this.autotestWarmhanoi(),
     shopsigns: () => this.autotestShopsigns(),
     herostand: () => this.autotestHerostand(),
-    nightrain: () => this.autotestNightrain(),
     tutcombat: () => this.autotestTutcombat(),
     trunkloot: () => this.autotestTrunkloot(),
     trashloot: () => this.autotestTrashloot(),

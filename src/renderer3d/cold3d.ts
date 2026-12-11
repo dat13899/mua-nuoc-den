@@ -1,31 +1,30 @@
-// Cảm lạnh vì ướt + lạnh 3D (đợt 2 — vòng lặp tính năng) — pure
+// Cảm lạnh vì lạnh 3D (đợt 2 — vòng lặp tính năng) — pure
 // module, không THREE/DOM, để node-check được như power3d.ts.
 //
-// Theo LOGIC THẬT của Project Zomboid (B41/B42): người chơi ướt
-// (đi mưa, lội nước) + lạnh (nhiệt độ cảm giác thấp, mặc không đủ
-// ấm) thì có nguy cơ cảm lạnh. Cảm lạnh thì ho/hắt hơi — tiếng ho
-// kéo zombie tới như tiếng ồn nhỏ (vanilla: ho/hắt hơi làm ồn,
-// zombie nghe thấy); ốm thì yếu đi (hồi thể lực chậm, sốt nhẹ
-// rút máu). Cảm không chữa + vẫn lạnh/ướt thì nặng thành viêm
-// phổi — cần kháng sinh + nghỉ ngơi mới khỏi (vanilla: cảm khỏi
-// khi giữ ấm + nghỉ ngơi; kháng sinh chữa viêm phổi là mở rộng
-// của đợt này, ghi rõ — kháng sinh vốn đã chữa nhiễm trùng vết
-// thương trong game).
+// Theo LOGIC THẬT của Project Zomboid (B41/B42): người chơi lạnh
+// (nhiệt độ cảm giác thấp, mặc không đủ ấm) thì có nguy cơ cảm
+// lạnh. Cảm lạnh thì ho/hắt hơi — tiếng ho kéo zombie tới như
+// tiếng ồn nhỏ (vanilla: ho/hắt hơi làm ồn, zombie nghe thấy); ốm
+// thì yếu đi (hồi thể lực chậm, sốt nhẹ rút máu). Cảm không chữa
+// + vẫn lạnh thì nặng thành viêm phổi — cần kháng sinh + nghỉ ngơi
+// mới khỏi (vanilla: cảm khỏi khi giữ ấm + nghỉ ngơi; kháng sinh
+// chữa viêm phổi là mở rộng của đợt này, ghi rõ — kháng sinh vốn
+// đã chữa nhiễm trùng vết thương trong game).
 //
 // Cơ chế (số liệu cân bằng riêng cho 3D, ghi rõ từng số):
-// - "Phơi nhiễm" (exposure 0..100): tích khi lạnh/ướt, giảm khi
-//   ấm/khô. Đủ 100 thì mắc cảm lạnh.
-// - Tích/giờ: ướt (≥50) + cảm giác <20°C: +6; ướt + cảm giác
-//   <24°C: +3; thân nhiệt <36,5°C (kể cả khô): +3; thân nhiệt
-//   <35,5°C (hạ thân nhiệt — survival đã rút máu dưới 35,3°C):
-//   +10. Gần lửa/máy phát đang chạy: tích chậm một nửa; đang
-//   ngủ: tích chậm một nửa (ngủ trong nhà/xe, xem confirmSleep).
+// - "Phơi nhiễm" (exposure 0..100): tích khi lạnh, giảm khi ấm.
+//   Đủ 100 thì mắc cảm lạnh.
+// - Tích/giờ: cảm giác <20°C: +6; cảm giác <24°C: +3; thân nhiệt
+//   <36,5°C: +3; thân nhiệt <35,5°C (hạ thân nhiệt — survival đã
+//   rút máu dưới 35,3°C): +10. Gần lửa/máy phát đang chạy: tích
+//   chậm một nửa; đang ngủ: tích chậm một nửa (ngủ trong nhà/xe,
+//   xem confirmSleep).
 // - Giảm/giờ (khi không tích): gần lửa 8, trong nhà 5, ngoài
-//   trời khô 3; đang ngủ: giảm nhanh gấp đôi (nghỉ ngơi chữa cảm).
+//   trời 3; đang ngủ: giảm nhanh gấp đôi (nghỉ ngơi chữa cảm).
 // - Cảm lạnh: ho 55%/giờ (ồn 12m), sốt rút 0,5 máu/giờ, hồi thể
-//   lực ×0,7. Khỏi khi exposure về 0 (giữ ấm + khô + nghỉ).
-// - Viêm phổi: cảm lạnh ≥24 giờ MÀ exposure vẫn ≥80 (vẫn lạnh/
-//   ướt, không chữa) → viêm phổi. Ho 85%/giờ (ồn 18m), rút 1,5
+//   lực ×0,7. Khỏi khi exposure về 0 (giữ ấm + nghỉ).
+// - Viêm phổi: cảm lạnh ≥24 giờ MÀ exposure vẫn ≥80 (vẫn lạnh,
+//   không chữa) → viêm phổi. Ho 85%/giờ (ồn 18m), rút 1,5
 //   máu/giờ, hồi thể lực ×0,4. Khỏi nhờ kháng sinh đang có tác
 //   dụng (1 nhịp giờ) → lùi về cảm lạnh (exposure 50, đếm lại
 //   giờ ốm từ 0); rồi khỏi hẳn như cảm thường.
@@ -33,10 +32,9 @@
 //   như vanilla: giảm đau chỉ giảm triệu chứng).
 //
 // Nhiệt độ cảm giác (thật, không phải dự báo): trung bình tháng
-// Hà Nội (seasonal3d) + dao động xác định ±2°C theo ngày, mưa
-// −3°C, bão −2°C — cùng công thức radio3d forecast dùng, nhưng
-// đây là ĐIỀU KIỆN THẬT lúc tick (mưa/bão thật), không phải tin
-// dự báo (tin có thể sai 15% với mưa).
+// Hà Nội (seasonal3d) + dao động xác định ±2°C theo ngày, bão
+// −2°C — cùng công thức radio3d forecast dùng, nhưng đây là ĐIỀU
+// KIỆN THẬT lúc tick (bão thật), không phải tin dự báo.
 //
 // Tick: block giờ 'cold' trong clock registry (sau 'power',
 // trước 'zombiepop'; block 'carparts' đứng sau zombiepop). Ngủ không chạy
@@ -59,7 +57,7 @@ export const COLD_STAGE_NAME: Record<ColdStage, string> = {
 };
 
 export interface Cold3DState {
-  /** 0..100 — tích khi lạnh/ướt, giảm khi ấm/khô. */
+  /** 0..100 — tích khi lạnh, giảm khi ấm. */
   exposure: number;
   stage: ColdStage;
   /** phút game tuyệt đối lúc vào giai đoạn hiện tại */
@@ -77,24 +75,22 @@ export function freshCold3d(): Cold3DState {
 export const COLD3D = {
   /** exposure đủ ngưỡng này thì mắc cảm lạnh. */
   catchAt: 100,
-  /** exposure lúc vừa mắc cảm (còn ướt nên chưa khỏi ngay). */
+  /** exposure lúc vừa mắc cảm (chưa khỏi ngay). */
   catchExposure: 60,
   /** exposure lúc viêm phổi lùi về cảm nhờ kháng sinh. */
   pneumoniaCuredExposure: 50,
-  /** ướt từ ngưỡng này mới tính là "ướt" để tích phơi nhiễm. */
-  wetThreshold: 50,
-  /** cảm giác dưới ngưỡng này + ướt = lạnh (tích nhanh). */
+  /** cảm giác dưới ngưỡng này = lạnh (tích nhanh). */
   coldFeelsLikeC: 20,
-  /** cảm giác dưới ngưỡng này + ướt = mát lạnh (tích chậm). */
+  /** cảm giác dưới ngưỡng này = mát lạnh (tích chậm). */
   coolFeelsLikeC: 24,
   /** thân nhiệt dưới ngưỡng này = đang rét (tích cả khi khô). */
   chilledTempC: 36.5,
   /** thân nhiệt dưới ngưỡng này = hạ thân nhiệt (tích rất nhanh). */
   hypothermiaTempC: 35.5,
-  /** Tích/giờ: ướt + lạnh. */
-  buildWetCold: 6,
-  /** Tích/giờ: ướt + mát lạnh. */
-  buildWetCool: 3,
+  /** Tích/giờ: lạnh. */
+  buildCold: 6,
+  /** Tích/giờ: mát lạnh. */
+  buildCool: 3,
   /** Tích/giờ: thân nhiệt thấp (kể cả khô). */
   buildChilled: 3,
   /** Tích/giờ: hạ thân nhiệt. */
@@ -105,9 +101,9 @@ export const COLD3D = {
   sleepingBuildMult: 0.5,
   /** Giảm/giờ khi không tích: gần lửa. */
   decayNearHeat: 8,
-  /** Giảm/giờ khi không tích: trong nhà (khô). */
+  /** Giảm/giờ khi không tích: trong nhà. */
   decayIndoors: 5,
-  /** Giảm/giờ khi không tích: ngoài trời khô. */
+  /** Giảm/giờ khi không tích: ngoài trời. */
   decayOutdoors: 3,
   /** Đang ngủ: giảm nhanh bấy nhiêu lần (nghỉ ngơi chữa cảm). */
   sleepingDecayMult: 2,
@@ -127,13 +123,13 @@ export const COLD3D = {
 } as const;
 
 /** Nhiệt độ cảm giác THẬT (°C) của ngày `day`: trung bình tháng Hà
- *  Nội + dao động xác định ±2°C theo ngày, mưa −3°C, bão −2°C.
+ *  Nội + dao động xác định ±2°C theo ngày, bão −2°C.
  *  Dao động hash ngày: ((day × 2654435761) % 5) − 2 — xác định,
  *  không Math.random (save/load + check lặp lại được). */
-export function feelsLikeCForDay(day: number, raining: boolean, storm: boolean): number {
+export function feelsLikeCForDay(day: number, storm: boolean): number {
   const gd = gameDateForDay(day);
   const hashVar = ((Math.max(1, Math.floor(day)) * 2654435761) % 5) - 2;
-  return ambientCForMonth(gd.month) + hashVar - (raining ? 3 : 0) - (storm ? 2 : 0);
+  return ambientCForMonth(gd.month) + hashVar - (storm ? 2 : 0);
 }
 
 /** Hệ số hồi thể lực theo giai đoạn ốm (main3d áp ở 2 chỗ hồi). */
@@ -173,8 +169,6 @@ export function coldCoughToast(stage: ColdStage): string {
 }
 
 export interface ColdEnv {
-  /** độ ướt 0..100 (deep.wetness) */
-  wetness: number;
   /** thân nhiệt °C (deep.tempC) */
   bodyTempC: number;
   /** nhiệt độ cảm giác thật °C (feelsLikeCForDay) */
@@ -203,14 +197,13 @@ export interface ColdTickResult {
 }
 
 /** Tích phơi nhiễm 1 giờ: trả số điểm tích (>0) hoặc 0 khi điều
- *  kiện không đủ lạnh/ướt để tích. Gần lửa / đang ngủ làm chậm. */
+ *  kiện không đủ lạnh để tích. Gần lửa / đang ngủ làm chậm. */
 export function coldExposureBuildPerHour(env: ColdEnv): number {
-  const wet = env.wetness >= COLD3D.wetThreshold;
   let build = 0;
   if (env.bodyTempC < COLD3D.hypothermiaTempC) build = Math.max(build, COLD3D.buildHypothermia);
   else if (env.bodyTempC < COLD3D.chilledTempC) build = Math.max(build, COLD3D.buildChilled);
-  if (wet && env.feelsLikeC < COLD3D.coldFeelsLikeC) build = Math.max(build, COLD3D.buildWetCold);
-  else if (wet && env.feelsLikeC < COLD3D.coolFeelsLikeC) build = Math.max(build, COLD3D.buildWetCool);
+  if (env.feelsLikeC < COLD3D.coldFeelsLikeC) build = Math.max(build, COLD3D.buildCold);
+  else if (env.feelsLikeC < COLD3D.coolFeelsLikeC) build = Math.max(build, COLD3D.buildCool);
   if (build <= 0) return 0;
   if (env.nearHeat) build *= COLD3D.nearHeatBuildMult;
   if (env.sleeping) build *= COLD3D.sleepingBuildMult;
@@ -274,7 +267,7 @@ export function tickCold3d(
         result.coughRadius = COLD3D.coughRadius[s.stage];
       }
       // Viêm phổi: cảm ≥24h mà exposure vẫn ≥80 (không chữa, vẫn
-      // lạnh/ướt) thì nặng lên.
+      // lạnh) thì nặng lên.
       if (
         s.stage === 'cold' &&
         s.sickHours >= COLD3D.pneumoniaSickHours &&
@@ -284,7 +277,7 @@ export function tickCold3d(
         s.stageStartMin = nowMin;
         result.events.push('pneumonia');
       }
-      // Khỏi hẳn: exposure về 0 (giữ ấm + khô + nghỉ đủ).
+      // Khỏi hẳn: exposure về 0 (giữ ấm + nghỉ đủ).
       if (s.stage === 'cold' && s.exposure <= 0) {
         s.stage = 'none';
         s.stageStartMin = nowMin;
@@ -299,7 +292,7 @@ export function tickCold3d(
 }
 
 /** Ngủ: tiến cảm lạnh theo số giờ ngủ THỰC (confirmSleep gọi —
- *  ngủ không chạy runHourlyTick nên tick riêng; ngủ ấm/khô là
+ *  ngủ không chạy runHourlyTick nên tick riêng; ngủ ấm là
  *  đường chữa chính: tích chậm một nửa, giảm nhanh gấp đôi). */
 export function advanceColdForSleep(
   s: Cold3DState,
@@ -316,9 +309,7 @@ export function advanceColdForSleep(
 export interface ColdHourlyHost {
   /** trạng thái cảm sống (đối tượng giữ tham chiếu, tick sửa tại chỗ) */
   cold(): Cold3DState;
-  wetness(): number;
   bodyTempC(): number;
-  raining(): boolean;
   stormToday(): boolean;
   nearHeat(): boolean;
   indoors(): boolean;
@@ -339,9 +330,8 @@ export function registerColdHourly(): void {
     if (!h) return;
     const s = h.cold();
     const r = tickCold3d(s, 1, {
-      wetness: h.wetness(),
       bodyTempC: h.bodyTempC(),
-      feelsLikeC: feelsLikeCForDay(ctx.day, h.raining(), h.stormToday()),
+      feelsLikeC: feelsLikeCForDay(ctx.day, h.stormToday()),
       nearHeat: h.nearHeat(),
       indoors: h.indoors(),
       sleeping: false,

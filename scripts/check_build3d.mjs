@@ -48,7 +48,6 @@ const weatherSrc = readFileSync('src/renderer3d/weather3d.ts', 'utf8'); // S6c1:
 const generatorSrc = readFileSync('src/renderer3d/generator3d.ts', 'utf8'); // S6c1: generator entry lives here
 const supplydropSrc = readFileSync('src/renderer3d/supplydrop3d.ts', 'utf8'); // S6c2: supply-crate entry lives here
 const farmingSrc = readFileSync('src/renderer3d/farming3d.ts', 'utf8'); // S6c2: fishing-reel/farm/fishing-cast entries live here
-const rainbarrelSrc = readFileSync('src/renderer3d/rainbarrel3d.ts', 'utf8'); // S6c2: rain-barrel entry lives here
 const animalsSrc = readFileSync('src/renderer3d/animals3d.ts', 'utf8'); // S6c2: butcher entry lives here
 const cookingSrc = readFileSync('src/renderer3d/cooking3d.ts', 'utf8'); // S6c2: campfire entry lives here
 const pillar2Src = readFileSync('src/renderer3d/pillar2_3d.ts', 'utf8'); // S6c2: corpse/alarm entries live here
@@ -58,7 +57,7 @@ const survivorSrc = readFileSync('src/renderer3d/survivor3d.ts', 'utf8'); // sur
 const fireSrc = readFileSync('src/renderer3d/fire3d.ts', 'utf8'); // fire-douse entry lives here (đợt 3)
 const marketSrc = readFileSync('src/renderer3d/market3d.ts', 'utf8'); // market entry lives here (đợt 4)
 const blackmarketSrc = readFileSync('src/renderer3d/blackmarket3d.ts', 'utf8'); // blackmarket entry lives here (đợt 5)
-const boilwaterSrc = readFileSync('src/renderer3d/boilwater3d.ts', 'utf8'); // barrel-fill + scoop-water entries live here (đợt 4)
+const boilwaterSrc = readFileSync('src/renderer3d/boilwater3d.ts', 'utf8'); // scoop-water entry lives here (đợt 4)
 const preserveSrc = readFileSync('src/renderer3d/preserve3d.ts', 'utf8'); // drying-rack entry lives here (đợt 5)
 const traps2Src = readFileSync('src/renderer3d/traps23d.ts', 'utf8'); // spike-pit + electric-fence entries live here (đợt 6)
 const interiorSrc = readFileSync('src/renderer3d/interior3d.ts', 'utf8');
@@ -486,8 +485,7 @@ check('main3d: barricading grants +10 XP Mộc (carpentry)', /addXp\('carpentry'
 check('main3d: unbarricading returns the plank (nails lost)', (() => {
   // S6a: tryDoorInteract/tryWindowInteract moved to build3d.ts
   // (tryDoorInteract3D / tryWindowInteract3D) — scope to the two
-  // unbarricade paths there (addItem('nails') exists elsewhere —
-  // rain-barrel dismantle refunds its own nails).
+  // unbarricade paths there (addItem('nails') exists elsewhere).
   const door = buildSrc.slice(buildSrc.indexOf('export function tryDoorInteract3D'), buildSrc.indexOf('export function tryClimbWindow3D'));
   const win = buildSrc.slice(buildSrc.indexOf('export function tryWindowInteract3D'), buildSrc.indexOf('export function registerDoorInteracts'));
   return door.includes("addItem('plank', 1)") && !door.includes("addItem('nails'")
@@ -536,7 +534,7 @@ check('build3d: window entry prompt shows plank count + what is missing', /id: '
 // to escape3d.ts, bunker to world3d.ts, police-radio to radio3d.ts,
 // portal to weather3d.ts, generator to generator3d.ts.
 // S6c2: supply-crate to supplydrop3d.ts, fishing-reel/farm/
-// fishing-cast to farming3d.ts, rain-barrel to rainbarrel3d.ts,
+// fishing-cast to farming3d.ts,
 // butcher to animals3d.ts, campfire to cooking3d.ts, corpse/
 // alarm to pillar2_3d.ts (forage already in forage3d.ts).
 const regPairs = [
@@ -559,7 +557,6 @@ const regPairs = [
   ...generatorSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...supplydropSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...farmingSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
-  ...rainbarrelSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...animalsSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...cookingSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...pillar2Src.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
@@ -595,14 +592,14 @@ check('registry: door entry act opens/closes via tryDoorInteract3D',
     ['bunker', 20], ['police-radio', 25], ['portal', 30], ['generator', 35],
     ['container', 40], ['supply-crate', 45], ['door', 50], ['fuel-pump', 51], ['sheet-rope', 54], ['window-unboard', 55],
     ['stairs', 58], ['fishing-reel', 60], ['vehicle', 70], ['trap', 80],
-    ['barrel-fill', 84], ['rain-barrel', 85], ['drying-rack', 86], ['fire-douse', 87], ['butcher', 88], ['campfire', 89], ['farm', 90],
+    ['drying-rack', 86], ['fire-douse', 87], ['butcher', 88], ['campfire', 89], ['farm', 90],
     ['chicken-coop', 91], ['spike-pit', 92], ['electric-fence', 93], ['forage', 95], ['corpse', 96], ['alarm', 97], ['scoop-water', 99], ['fishing-cast', 100],
   ];
   let okOrder = regPairs.length === order.length;
   for (let i = 0; okOrder && i < order.length; i++) {
     if (regPairs[i][0] !== order[i][0] || regPairs[i][1] !== order[i][1]) okOrder = false;
   }
-  check('[E] order kept: trader -> market -> blackmarket -> quest -> escape -> survivor -> npc -> dog-fetch -> dog -> cat -> chicken -> bunker -> radio -> portal -> generator -> container -> crate -> door -> fuel-pump -> sheet-rope -> window -> stairs -> reel -> vehicle -> trap -> barrel-fill -> barrel -> rack -> butcher -> campfire -> farm -> chicken-coop -> spike-pit -> electric-fence -> forage -> corpse -> alarm -> scoop-water -> fish', okOrder, `got ${JSON.stringify(regPairs)}`);
+  check('[E] order kept: trader -> market -> blackmarket -> quest -> escape -> survivor -> npc -> dog-fetch -> dog -> cat -> chicken -> bunker -> radio -> portal -> generator -> container -> crate -> door -> fuel-pump -> sheet-rope -> window -> stairs -> reel -> vehicle -> trap -> rack -> butcher -> campfire -> farm -> chicken-coop -> spike-pit -> electric-fence -> forage -> corpse -> alarm -> scoop-water -> fish', okOrder, `got ${JSON.stringify(regPairs)}`);
 }
 
 // --- S6a: mock-host tests for tryDoorInteract3D / tryWindowInteract3D ------

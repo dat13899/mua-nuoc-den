@@ -43,7 +43,7 @@ const checkClock = readFileSync('scripts/check_clock3d.mjs', 'utf8');
 const checkSave = readFileSync('scripts/check_save3d.mjs', 'utf8');
 
 const mkEnv = (over = {}) => ({
-  wetness: 0, bodyTempC: 37, feelsLikeC: 25, nearHeat: false, indoors: false,
+  bodyTempC: 37, feelsLikeC: 25, nearHeat: false, indoors: false,
   sleeping: false, onAntibiotics: () => false, nowMin: 0, ...over,
 });
 // rng không bao giờ ho (xác định, không ồn trong test tích/khỏi)
@@ -63,27 +63,24 @@ check('cold3d: exports tick + hourly + save + feels-like', src.includes('export 
 
 // --- 1. Nhiệt độ cảm giác thật -------------------------------------------
 {
-  const jan = m.feelsLikeCForDay(1, false, false);
+  const jan = m.feelsLikeCForDay(1, false);
   check('feelsLike: tháng 1 ~17°C ±2 (khô, không bão)', jan >= 15 && jan <= 19, String(jan));
-  check('feelsLike: xác định theo ngày (load lại giống nhau)', m.feelsLikeCForDay(1, false, false) === jan, '');
-  const janRain = m.feelsLikeCForDay(1, true, false);
-  check('feelsLike: mưa −3°C so với khô', janRain === jan - 3, `${janRain} vs ${jan}`);
-  const janStorm = m.feelsLikeCForDay(1, true, true);
-  check('feelsLike: bão thêm −2°C', janStorm === jan - 5, String(janStorm));
-  const jul = m.feelsLikeCForDay(200, false, false);
+  check('feelsLike: xác định theo ngày (load lại giống nhau)', m.feelsLikeCForDay(1, false) === jan, '');
+  const janStorm = m.feelsLikeCForDay(1, true);
+  check('feelsLike: bão −2°C', janStorm === jan - 2, String(janStorm));
+  const jul = m.feelsLikeCForDay(200, false);
   check('feelsLike: tháng 7 ~30°C ±2', jul >= 28 && jul <= 32, String(jul));
 }
 
 // --- 2. Tích phơi nhiễm ---------------------------------------------------
-check('build: ướt + cảm giác 15°C -> 6/giờ', m.coldExposureBuildPerHour(mkEnv({ wetness: 80, feelsLikeC: 15 })) === 6, '');
-check('build: ướt + cảm giác 22°C -> 3/giờ', m.coldExposureBuildPerHour(mkEnv({ wetness: 80, feelsLikeC: 22 })) === 3, '');
-check('build: ướt + cảm giác 26°C -> 0 (mưa hè ấm không cảm)', m.coldExposureBuildPerHour(mkEnv({ wetness: 80, feelsLikeC: 26 })) === 0, '');
+check('build: cảm giác 15°C -> 6/giờ', m.coldExposureBuildPerHour(mkEnv({ feelsLikeC: 15 })) === 6, '');
+check('build: cảm giác 22°C -> 3/giờ', m.coldExposureBuildPerHour(mkEnv({ feelsLikeC: 22 })) === 3, '');
+check('build: cảm giác 26°C -> 0', m.coldExposureBuildPerHour(mkEnv({ feelsLikeC: 26 })) === 0, '');
 check('build: khô + thân nhiệt 36,0°C -> 3/giờ', m.coldExposureBuildPerHour(mkEnv({ bodyTempC: 36.0 })) === 3, '');
 check('build: khô + thân nhiệt 35,0°C -> 10/giờ (hạ thân nhiệt)', m.coldExposureBuildPerHour(mkEnv({ bodyTempC: 35.0 })) === 10, '');
-check('build: ướt dưới 50 không tính', m.coldExposureBuildPerHour(mkEnv({ wetness: 49, feelsLikeC: 15 })) === 0, '');
-check('build: gần lửa tích chậm một nửa (6 -> 3)', m.coldExposureBuildPerHour(mkEnv({ wetness: 80, feelsLikeC: 15, nearHeat: true })) === 3, '');
-check('build: đang ngủ tích chậm một nửa (6 -> 3)', m.coldExposureBuildPerHour(mkEnv({ wetness: 80, feelsLikeC: 15, sleeping: true })) === 3, '');
-check('build: gần lửa + ngủ -> 1,5/giờ', m.coldExposureBuildPerHour(mkEnv({ wetness: 80, feelsLikeC: 15, nearHeat: true, sleeping: true })) === 1.5, '');
+check('build: gần lửa tích chậm một nửa (6 -> 3)', m.coldExposureBuildPerHour(mkEnv({ feelsLikeC: 15, nearHeat: true })) === 3, '');
+check('build: đang ngủ tích chậm một nửa (6 -> 3)', m.coldExposureBuildPerHour(mkEnv({ feelsLikeC: 15, sleeping: true })) === 3, '');
+check('build: gần lửa + ngủ -> 1,5/giờ', m.coldExposureBuildPerHour(mkEnv({ feelsLikeC: 15, nearHeat: true, sleeping: true })) === 1.5, '');
 
 // --- 3. Giảm phơi nhiễm ---------------------------------------------------
 check('decay: gần lửa 8/giờ', m.coldExposureDecayPerHour(mkEnv({ nearHeat: true })) === 8, '');
@@ -224,7 +221,7 @@ check('toast cough: cảm nhắc ho + zombie', m.coldCoughToast('cold').includes
   check('hourly: thứ tự cold sau power, trước zombiepop',
     JSON.stringify(m.hourlyEntryIds()) === JSON.stringify(['sky', 'lightning', 'siege', 'helicopter', 'escape', 'dog', 'radio', 'power', 'cold', 'zombiepop']),
     JSON.stringify(m.hourlyEntryIds()));
-  // mock host: ướt + lạnh, exposure 99 -> tick 1h phải mắc cảm, ho, trừ máu, mult 0,7
+  // mock host: lạnh, exposure 99 -> tick 1h phải mắc cảm, ho, trừ máu, mult 0,7
   const s = { exposure: 99, stage: 'none', stageStartMin: 0, sickHours: 0, coughSuppressUntilMin: 0 };
   const coughs = [];
   let hpApplied = 0;
@@ -237,9 +234,7 @@ check('toast cough: cảm nhắc ho + zombie', m.coldCoughToast('cold').includes
     toast: (t) => toasts.push(t), save: () => {},
     cold: {
       cold: () => s,
-      wetness: () => 80,
       bodyTempC: () => 37,
-      raining: () => true,
       stormToday: () => false,
       nearHeat: () => false,
       indoors: () => false,
@@ -256,7 +251,7 @@ check('toast cough: cảm nhắc ho + zombie', m.coldCoughToast('cold').includes
   } finally {
     Math.random = origRandom;
   }
-  check('hourly: 1h ướt+lạnh (exposure 99) -> mắc cảm', s.stage === 'cold' && toasts.some((t) => t.includes('cảm lạnh')), `${s.stage} ${JSON.stringify(toasts)}`);
+  check('hourly: 1h lạnh (exposure 99) -> mắc cảm', s.stage === 'cold' && toasts.some((t) => t.includes('cảm lạnh')), `${s.stage} ${JSON.stringify(toasts)}`);
   check('hourly: ho phát ồn 12m qua host', coughs.length === 1 && coughs[0] === 12, JSON.stringify(coughs));
   check('hourly: toast ho có chữ zombie', toasts.some((t) => t.includes('zombie')), JSON.stringify(toasts));
   check('hourly: sốt trừ 0,5 máu qua host', hpApplied === -0.5, String(hpApplied));
@@ -296,8 +291,8 @@ check('wiring: clock3d HourlyCtx có cold host', clockSrc.includes('cold?: ColdH
 check('wiring: save3d SaveCtx có cold host', saveSrc.includes('cold?: ColdSaveHost'), '');
 check('wiring: check_all đăng ký check_cold3d', checkAll.includes('check_cold3d.mjs'), '');
 check('wiring: check_clock3d pin thứ tự có cold', checkClock.includes("'power', 'cold', 'fire', 'treefire', 'market', 'blackmarket', 'preserve', 'zombiepop', 'carparts'"), '');
-check('wiring: check_save3d EXPECTED_IDS có cold cuối', checkSave.includes("'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires'"), '');
-check('wiring: check_save3d EXPECTED_KEYS có cold cuối', checkSave.includes("'animalCarcasses', 'dogs', 'cats', 'chickens', 'coops', 'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires'"), '');
+check('wiring: check_save3d EXPECTED_IDS có cold cuối', checkSave.includes("'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires'"), '');
+check('wiring: check_save3d EXPECTED_KEYS có cold cuối', checkSave.includes("'dogs', 'cats', 'chickens', 'coops', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires'"), '');
 
 console.log(`\ncold3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

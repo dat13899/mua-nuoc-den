@@ -2,7 +2,7 @@
 // (plan cache BỀN qua lần chạy + buildCity3D nhận plans đã tính sẵn).
 //
 // 1. buildCity3D với plans từ cache bền cho cùng stats (triangles,
-//    drawCallsEst) + windows/street/puddles/shopFront y hệt bản live
+//    drawCallsEst) + windows/street/shopFront y hệt bản live
 //    (plan lại từ đầu) — chứng minh dùng chung plans không đổi kết
 //    quả build.
 // 2. buildCity3D KHÔNG mutate plans của caller: trees.length của plan
@@ -11,7 +11,7 @@
 // 3. powerOut BYPASS plans: build có power opts + plans thường vẫn ra
 //    bản blackout (lit mesh chỉ còn quầng đèn đường, 0 cửa sáng) —
 //    chứng minh plans bị bỏ qua khi có power, plan tính live như cũ.
-// 4. Cache BỀN qua lần chạy: sau khi đọc plans, 3 file plan của
+// 4. Cache BỀN qua lần chạy: sau khi đọc plans, 2 file plan của
 //    hoang-cau phải tồn tại trong thư mục cache bền
 //    (~/.cache/mua-nuoc-den-check/plan-cache/<key>/); đọc lần 2 trả
 //    nội dung y hệt (hit path, không tính lại).
@@ -63,8 +63,6 @@ assert(shared.windows.length === live.windows.length,
   `injected build windows ${shared.windows.length} != live ${live.windows.length}`);
 assert(shared.street.curbs.length === live.street.curbs.length,
   `injected build curbs ${shared.street.curbs.length} != live ${live.street.curbs.length}`);
-assert(shared.puddles.length === live.puddles.length,
-  `injected build puddles ${shared.puddles.length} != live ${live.puddles.length}`);
 assert(JSON.stringify(shared.shopFront) === JSON.stringify(live.shopFront),
   `injected build shopFront ${JSON.stringify(shared.shopFront)} != live ${JSON.stringify(live.shopFront)}`);
 console.log(`ok: injected == live (tris=${live.stats.triangles} calls=${live.stats.drawCallsEst} windows=${live.windows.length})`);
@@ -103,7 +101,7 @@ if (process.env.CHECK_CACHE_DIR) {
 }
 const key = getPlanCacheKey();
 const cacheDir = join(root, 'plan-cache', key);
-for (const kind of ['city', 'street', 'puddles']) {
+for (const kind of ['city', 'street']) {
   assert(existsSync(join(cacheDir, `${kind}-hoang-cau.json`)),
     `cache bền thiếu file ${kind}-hoang-cau.json (key ${key}, dir ${cacheDir})`);
 }

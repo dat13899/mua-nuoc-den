@@ -76,7 +76,7 @@ try {
   process.exit(1);
 }
 const {
-  missingItemsBlocker, skillBlocker, hideCraftBlocker, rainBarrelBlocker,
+  missingItemsBlocker, skillBlocker, hideCraftBlocker,
   shortBlocker, fitsWeight, overweightAddText, debugGiveOverweightText,
 } = F;
 let H = null;
@@ -121,16 +121,6 @@ check('(a) skill: đủ cấp → null',
   skillBlocker('Chế tạo', 3, 3) === null && skillBlocker('Chế tạo', 3, 5) === null, '');
 check('(a) skill: cấp lẻ 2.9 làm tròn xuống 2 → vẫn thiếu',
   skillBlocker('Chế tạo', 3, 2.9) === 'Cần Chế tạo 3 (đang 2)', skillBlocker('Chế tạo', 3, 2.9) ?? '');
-
-// --- (a) rain barrel: bug gốc ---------------------------------------------
-check('(a) rain barrel: đủ đồ + Mộc 2 → báo THIẾU CẤP, không báo thiếu đồ',
-  rainBarrelBlocker(4, 4, 1, 2) === 'Cần Mộc 3 (đang 2)', rainBarrelBlocker(4, 4, 1, 2) ?? '');
-check('(a) rain barrel: đủ đồ + Mộc 3 → null (chế được)',
-  rainBarrelBlocker(4, 4, 1, 3) === null, '');
-check('(a) rain barrel: thiếu 2 ván + đủ cấp → báo thiếu ván, không báo thiếu cấp',
-  rainBarrelBlocker(2, 4, 1, 5) === 'Thiếu Ván gỗ ×2 (có 2/4)', rainBarrelBlocker(2, 4, 1, 5) ?? '');
-check('(a) rain barrel: vừa thiếu cấp vừa thiếu đồ → cấp báo trước',
-  rainBarrelBlocker(0, 0, 0, 0) === 'Cần Mộc 3 (đang 0)', rainBarrelBlocker(0, 0, 0, 0) ?? '');
 
 // --- (a) hide recipes -------------------------------------------------------
 const hideNames = {
@@ -198,14 +188,13 @@ const interior = readFileSync('src/interior.ts', 'utf8');
 
 check('(a) wiring: main3d import blocker helpers từ craftFeedback3d',
   main3d.includes("from './craftFeedback3d'")
-  && ['missingItemsBlocker', 'hideCraftBlocker', 'rainBarrelBlocker', 'shortBlocker']
+  && ['missingItemsBlocker', 'hideCraftBlocker', 'shortBlocker']
     .every((f) => main3d.includes(f)), '');
 check('(a) wiring: nút chế hiện shortBlocker(blocker), không còn "Thiếu đồ" làm nhãn nút chế',
   main3d.includes("shortBlocker(r.blocker ?? 'Thiếu đồ')")
   && !/data-craft="\$\{r\.id\}"\}>\$\{r\.ok \? 'Chế tạo' : 'Thiếu đồ'\}/.test(main3d), '');
-check('(a) wiring: rain_barrel dùng rainBarrelBlocker, hide dùng hideCraftBlocker',
-  main3d.includes('blocker: rainBarrelBlocker(countItem(')
-  && main3d.includes('blocker: hideCraftBlocker(r, (id) => countItem(id), deep.skills.crafting.level, itemName)'), '');
+check('(a) wiring: hide dùng hideCraftBlocker',
+  main3d.includes('blocker: hideCraftBlocker(r, (id) => countItem(id), deep.skills.crafting.level, itemName)'), '');
 check('(a) wiring: toast khi bấm nút chế kẹt lấy blockerById (không toast chung chung)',
   main3d.includes('blockerById.get(id) ?? ') && main3d.includes('const blockerById = new Map(recipes.map((r) => [r.id, r.blocker]));'), '');
 check('(a) wiring: nút nấu cũng hiện shortBlocker(cookBlocker(r)) + toast cookBlocker',

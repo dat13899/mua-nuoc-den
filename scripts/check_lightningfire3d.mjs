@@ -119,7 +119,6 @@ const mkStrikeWorld = (over = {}) => {
   const trees = [{ x: 20, z: 0 }, { x: 26, z: 0 }, { x: 100, z: 0 }];
   const w = {
     fires: [], treeFires: [],
-    raining: false,
     px: 50, pz: 50, inside: -1,
     zombies: [],
     hp: 0, damaged: [], alerts: [],
@@ -127,7 +126,6 @@ const mkStrikeWorld = (over = {}) => {
   };
   const host = {
     zone: () => 'hoang-cau',
-    raining: () => w.raining,
     fires: () => w.fires,
     houseFloors: (bIdx) => houses.find((h) => h.bIdx === bIdx)?.floors ?? 1,
     nearestHouseDist: (x, z) => {
@@ -163,18 +161,18 @@ const rng1 = () => 0.999; // luôn trượt roll
 {
   const { w, host } = mkStrikeWorld();
   const r = m.resolveLightningStrike(host, 32, 3000, 3, 0, rng0); // sát tường nhà 0 (dist 0)
-  check('strike: sét sát nhà khô -> bén nhà 0 (độ cháy 100, cháy lớn — sống qua giờ bão đầu)',
+  check('strike: sét sát nhà -> bén nhà 0 (độ cháy 100, cháy lớn — sống qua giờ bão đầu)',
     r.houseIgnited === 0 && w.fires.length === 1 && w.fires[0].intensity === 100 && w.fires[0].stage === 'smolder',
     JSON.stringify(r));
   check('strike: nhà đã cháy thì sét không bén lại',
     m.resolveLightningStrike(host, 32, 3000, 3, 0, rng0).houseIgnited === null && w.fires.length === 1, '');
 }
 {
-  const { w, host } = mkStrikeWorld({ raining: true });
-  const r = m.resolveLightningStrike(host, 32, 3000, 3, 0, () => 0.2); // mưa: 0.5×0.25=0.125, roll 0.2 trượt
-  check('strike: mưa giảm bén nhà (roll 0.2 > 0.125 thì không bén)', r.houseIgnited === null && w.fires.length === 0, JSON.stringify(r));
-  const r2 = m.resolveLightningStrike(host, 32, 3000, 3, 0, () => 0.1); // roll 0.1 < 0.125 -> bén
-  check('strike: mưa vẫn bén được khi roll thấp (0.1 < 0.125)', r2.houseIgnited === 0, JSON.stringify(r2));
+  const { w, host } = mkStrikeWorld();
+  const r = m.resolveLightningStrike(host, 32, 3000, 3, 0, () => 0.6); // bén nhà 50%, roll 0.6 trượt
+  check('strike: sét bén nhà 50% (roll 0.6 > 0.5 thì không bén)', r.houseIgnited === null && w.fires.length === 0, JSON.stringify(r));
+  const r2 = m.resolveLightningStrike(host, 32, 3000, 3, 0, () => 0.4); // roll 0.4 < 0.5 -> bén
+  check('strike: sét bén nhà 50% (roll 0.4 < 0.5 thì bén)', r2.houseIgnited === 0, JSON.stringify(r2));
 }
 {
   const { w, host } = mkStrikeWorld();
@@ -186,16 +184,18 @@ const rng1 = () => 0.999; // luôn trượt roll
 {
   const { w, host } = mkStrikeWorld();
   const r = m.resolveLightningStrike(host, 32, 3000, 20, 0, rng0); // đúng gốc cây (20,0)
-  check('strike: sét sát cây khô -> bén cây (20,0)',
+  check('strike: sét sát cây -> bén cây (20,0)',
     r.treeIgnited !== null && r.treeIgnited.x === 20 && w.treeFires.length === 1 && w.treeFires[0].hoursLeft === 3,
     JSON.stringify(r));
   check('strike: cây đã cháy thì sét không bén lại',
     m.resolveLightningStrike(host, 32, 3000, 20, 0, rng0).treeIgnited === null && w.treeFires.length === 1, '');
 }
 {
-  const { w, host } = mkStrikeWorld({ raining: true });
-  const r = m.resolveLightningStrike(host, 32, 3000, 20, 0, () => 0.2);
-  check('strike: mưa giảm bén cây (roll 0.2 > 0.125 thì không bén)', r.treeIgnited === null && w.treeFires.length === 0, JSON.stringify(r));
+  const { w, host } = mkStrikeWorld();
+  const r = m.resolveLightningStrike(host, 32, 3000, 20, 0, () => 0.6); // bén cây 50%, roll 0.6 trượt
+  check('strike: sét bén cây 50% (roll 0.6 > 0.5 thì không bén)', r.treeIgnited === null && w.treeFires.length === 0, JSON.stringify(r));
+  const r2 = m.resolveLightningStrike(host, 32, 3000, 20, 0, () => 0.4); // roll 0.4 < 0.5 -> bén
+  check('strike: sét bén cây 50% (roll 0.4 < 0.5 thì bén)', r2.treeIgnited !== null && r2.treeIgnited.x === 20, JSON.stringify(r2));
 }
 
 // --- 6. Sét giật người + giết zombie -------------------------------------------
@@ -223,10 +223,9 @@ const rng1 = () => 0.999; // luôn trượt roll
 // --- 7. Tick cây cháy: giờ / lan / tắt -----------------------------------------
 const mkTreeWorld = (over = {}) => {
   const trees = [{ x: 20, z: 0 }, { x: 26, z: 0 }, { x: 100, z: 0 }];
-  const w = { treeFires: [], raining: false, alerts: [], ...over };
+  const w = { treeFires: [], alerts: [], ...over };
   const host = {
     zone: () => 'hoang-cau',
-    raining: () => w.raining,
     trees: () => trees,
     treeFires: () => w.treeFires,
     alert: (x, z, r) => w.alerts.push({ x, z, r }),
@@ -250,10 +249,16 @@ const mkTreeWorld = (over = {}) => {
     JSON.stringify(w.treeFires));
 }
 {
-  const { w, host } = mkTreeWorld({ raining: true });
+  const { w, host } = mkTreeWorld();
   w.treeFires.push(m.newTreeFire3D('hoang-cau', 20, 0, 32, 3000));
-  const r = m.tickTreeFiresHourly(host, 32, 3060, () => 0.05); // mưa: 0.12×0.25=0.03, roll 0.05 trượt
-  check('tick: mưa giảm lan cây (roll 0.05 > 0.03 thì không lan)', r.spreadTo === 0 && w.treeFires.length === 1, JSON.stringify(r));
+  const r = m.tickTreeFiresHourly(host, 32, 3060, () => 0.2); // lan cây 12%, roll 0.2 trượt
+  check('tick: lan cây 12% (roll 0.2 > 0.12 thì không lan)', r.spreadTo === 0 && w.treeFires.length === 1, JSON.stringify(r));
+}
+{
+  const { w, host } = mkTreeWorld();
+  w.treeFires.push(m.newTreeFire3D('hoang-cau', 20, 0, 32, 3000));
+  const r = m.tickTreeFiresHourly(host, 32, 3060, () => 0.05); // roll 0.05 < 0.12 -> lan
+  check('tick: lan cây 12% (roll 0.05 < 0.12 thì lan)', r.spreadTo === 1 && w.treeFires.length === 2, JSON.stringify(r));
 }
 {
   const { w, host } = mkTreeWorld();
@@ -353,8 +358,7 @@ check('wording: toast sét bén nhà/cây/giật/gần/giết có đủ từ kh�
     JSON.stringify(m.hourlyEntryIds()));
   // Fixture sét xa: ngày 34 giờ 1 (không gần) — Math.random stub 0.5
   // -> góc 180°, dist 40+0.5×50=65m; người chơi (100,100) -> điểm sét (35,100).
-  // Ngày bão mưa cả ngày nên host strike raining=true.
-  const { w, host } = mkStrikeWorld({ px: 100, pz: 100, raining: true });
+  const { w, host } = mkStrikeWorld({ px: 100, pz: 100 });
   // Đặt lại thế giới mock quanh điểm sét (35,100): nhà tường sát đó,
   // cây đúng đó, zombie đúng đó + 1 zombie xa.
   const strikeHost = {
@@ -369,7 +373,7 @@ check('wording: toast sét bén nhà/cây/giật/gần/giết có đủ từ kh�
   const flashes = [];
   let hookCalls = [];
   const sky = {
-    setSky: () => {}, setRaining: () => {}, setStorm: () => {},
+    setSky: () => {},
     flashLightning: (x, z) => flashes.push({ x, z }),
     zombies: () => w.zombies,
     redirectZombie: () => {},
@@ -381,7 +385,6 @@ check('wording: toast sét bén nhà/cây/giật/gần/giết có đủ từ kh�
   const fireHost = {
     fires: () => w.fires,
     zone: () => 'hoang-cau',
-    raining: () => true, // ngày bão mưa cả ngày
     stormToday: () => true,
     litCampfires: () => [],
     houses: () => [{ bIdx: 0, x: 35, z: 100, floors: 1 }],
@@ -395,7 +398,6 @@ check('wording: toast sét bén nhà/cây/giật/gần/giết có đủ từ kh�
   };
   const treeHost = {
     zone: () => 'hoang-cau',
-    raining: () => true,
     trees: () => [{ x: 35, z: 100 }, { x: 100, z: 100 }],
     treeFires: () => w.treeFires,
     alert: (x, z, r) => w.alerts.push({ x, z, r }),
@@ -419,7 +421,7 @@ check('wording: toast sét bén nhà/cây/giật/gần/giết có đủ từ kh�
     JSON.stringify(hookCalls));
   check('hourly: sét giết zombie đúng điểm sét, zombie xa sống',
     w.zombies[0].alive === false && w.zombies[1].alive === true, JSON.stringify(w.zombies.map((z) => z.alive)));
-  check('hourly: sét bén nhà sát điểm sét (vào houseFires, mưa vẫn bén khi roll 0)',
+  check('hourly: sét bén nhà sát điểm sét (vào houseFires, roll 0 bén)',
     w.fires.length === 1 && w.fires[0].bIdx === 0, JSON.stringify(w.fires));
   check('hourly: nhà sét bén sống qua giờ bão đầu (100 - 30 bão = 70, còn cháy lớn)',
     w.fires.length === 1 && w.fires[0].intensity === 70 && w.fires[0].stage === 'burning', JSON.stringify(w.fires));
@@ -436,13 +438,12 @@ check('wording: toast sét bén nhà/cây/giật/gần/giết có đủ từ kh�
   const w2 = { fires: [], treeFires: [], hp: 0, alerts: [], zombies: [{ alive: true, hp: 100, x: 106, z: 100 }] };
   const toasts2 = [];
   const sky2 = {
-    setSky: () => {}, setRaining: () => {}, setStorm: () => {},
+    setSky: () => {},
     flashLightning: () => {},
     zombies: () => w2.zombies,
     redirectZombie: () => {},
     onLightningStrike: (sx, sz) => m.resolveLightningStrike({
       zone: () => 'hoang-cau',
-      raining: () => true,
       fires: () => w2.fires,
       houseFloors: () => 1,
       nearestHouseDist: () => ({ bIdx: 0, dist: 100 }),
@@ -474,7 +475,7 @@ check('wording: toast sét bén nhà/cây/giật/gần/giết có đủ từ kh�
   check('hourly: sét gần giết zombie đúng điểm sét',
     w2.zombies[0].alive === false, JSON.stringify(w2.zombies.map((z) => z.alive)));
   // Thiếu host thì block bỏ qua, không crash
-  const ctxNoHost = { ...ctx, sky: { setSky: () => {}, setRaining: () => {}, setStorm: () => {}, flashLightning: () => {}, zombies: () => [], redirectZombie: () => {} }, fire: undefined, treefire: undefined };
+  const ctxNoHost = { ...ctx, sky: { setSky: () => {}, flashLightning: () => {}, zombies: () => [], redirectZombie: () => {} }, fire: undefined, treefire: undefined };
   let threw = false;
   try { m.runHourlyCallbacks(ctxNoHost); } catch { threw = true; }
   check('hourly: thiếu host sky/fire/treefire thì bỏ qua (không crash)', !threw, '');

@@ -19,7 +19,7 @@
 //     đã băng (nhẹ, đang lành).
 //
 // Thanh trạng thái (kiểu Zomboid): Máu, Đói, Khát, Mệt, Thể lực,
-// Thân nhiệt, Ướt — thanh ngang có số/%, màu xanh→vàng→đỏ theo mức.
+// Thân nhiệt — thanh ngang có số/%, màu xanh→vàng→đỏ theo mức.
 
 import { isWoundInfected, knoxHoursLeft, knoxStage, type BodyPart3D, type Medical3DState, type Wound3D } from './medical3d';
 
@@ -112,7 +112,7 @@ export function worstSeverity(wounds: readonly Wound3D[]): PartSeverity {
 
 // --- thanh trạng thái -------------------------------------------------------
 
-export type HealthBarKind = 'hp' | 'food' | 'water' | 'fatigue' | 'stamina' | 'temp' | 'wet';
+export type HealthBarKind = 'hp' | 'food' | 'water' | 'fatigue' | 'stamina' | 'temp';
 
 export interface HealthBarDef {
   kind: HealthBarKind;
@@ -134,7 +134,6 @@ export interface HealthBarsInput {
   stamina: number;
   staminaMax: number;
   tempC: number;
-  wetness: number; // 0..100 (cao = ướt)
 }
 
 const GREEN = '#2ecc71';
@@ -148,7 +147,7 @@ export function colorForGoodPct(pct: number): string {
   return RED;
 }
 
-/** Màu theo % "xấu" (mệt/ướt: cao = xấu): xanh <25, vàng 25–50, đỏ ≥50. */
+/** Màu theo % "xấu" (mệt: cao = xấu): xanh <25, vàng 25–50, đỏ ≥50. */
 export function colorForBadPct(pct: number): string {
   if (pct < 25) return GREEN;
   if (pct < 50) return YELLOW;
@@ -165,7 +164,7 @@ export function colorForTemp(tempC: number): string {
 
 const clamp01 = (v: number): number => Math.round(Math.max(0, Math.min(100, v)) * 10) / 10;
 
-/** 7 thanh trạng thái kiểu Zomboid, theo đúng thứ tự hiển thị. */
+/** 6 thanh trạng thái kiểu Zomboid, theo đúng thứ tự hiển thị. */
 export function healthBarDefs(input: HealthBarsInput): HealthBarDef[] {
   const hpPct = clamp01((input.hp / Math.max(1, input.maxHp)) * 100);
   const staminaPct = clamp01((input.stamina / Math.max(1, input.staminaMax)) * 100);
@@ -177,7 +176,6 @@ export function healthBarDefs(input: HealthBarsInput): HealthBarDef[] {
     { kind: 'fatigue', label: 'Mệt', valueText: `${Math.round(input.fatigue)}%`, pct: clamp01(input.fatigue), color: colorForBadPct(input.fatigue) },
     { kind: 'stamina', label: 'Thể lực', valueText: `${Math.round(input.stamina)}/${Math.round(input.staminaMax)}`, pct: staminaPct, color: colorForGoodPct(staminaPct) },
     { kind: 'temp', label: 'Thân nhiệt', valueText: `${input.tempC.toFixed(1)}°C`, pct: tempPct, color: colorForTemp(input.tempC) },
-    { kind: 'wet', label: 'Ướt', valueText: `${Math.round(input.wetness)}%`, pct: clamp01(input.wetness), color: colorForBadPct(input.wetness) },
   ];
 }
 

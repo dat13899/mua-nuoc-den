@@ -104,8 +104,6 @@ export const CTX_INSPECT_DESC: Record<string, string> = {
   'fishing-reel': 'Cần câu đang chờ cá cắn — đứng yên!',
   vehicle: 'Xe — lên xe lái, lục cốp, sửa phụ tùng, đổ xăng.',
   trap: 'Bẫy đã đặt — kiểm tra xem có dính con gì không.',
-  'barrel-fill': 'Thùng chứa nước — múc nước mang theo.',
-  'rain-barrel': 'Thùng hứng nước mưa — nước bẩn dần theo ngày.',
   'drying-rack': 'Giá phơi — phơi khô thực phẩm để giữ lâu.',
   'fire-douse': 'Đám cháy — dập bằng chai nước.',
   butcher: 'Xác thú — xẻ thịt lấy thịt/da/gân/xương.',

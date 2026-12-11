@@ -53,13 +53,12 @@ check('sfx3d: không tải file nhạc ngoài (no fetch/new Audio/mp3/ogg/wav)',
   && !/\.ogg/.test(sfxSrc) && !/\.wav/.test(sfxSrc), 'tải nhạc ngoài');
 
 // --- 1. Hằng số mức âm --------------------------------------------------
-check('AMBIENCE3D: mọi gain trong (0, 1)', ['musicGain', 'rainGain', 'stormRainGain', 'windGain', 'stormWindGain', 'groanGainNear', 'groanGainFar']
+check('AMBIENCE3D: mọi gain trong (0, 1)', ['musicGain', 'windGain', 'stormWindGain', 'groanGainNear', 'groanGainFar']
   .every((k) => m.AMBIENCE3D[k] > 0 && m.AMBIENCE3D[k] < 1), JSON.stringify(m.AMBIENCE3D));
 check('AMBIENCE3D: nhạc pad 0,06 — nhỏ hơn hiệu ứng (0,14–0,34)',
   m.AMBIENCE3D.musicGain === 0.06, String(m.AMBIENCE3D.musicGain));
-check('AMBIENCE3D: mưa bão to hơn mưa thường (0,18 > 0,12), gió bão to hơn gió quang (0,07 > 0,03)',
-  m.AMBIENCE3D.stormRainGain === 0.18 && m.AMBIENCE3D.rainGain === 0.12
-  && m.AMBIENCE3D.stormWindGain === 0.07 && m.AMBIENCE3D.windGain === 0.03, '');
+check('AMBIENCE3D: gió bão to hơn gió quang (0,07 > 0,03)',
+  m.AMBIENCE3D.stormWindGain === 0.07 && m.AMBIENCE3D.windGain === 0.03, '');
 check('AMBIENCE3D: rên gần to hơn rên xa (0,14 > 0,02), bán kính 30m, rên cách 5–10s, hợp âm 8s',
   m.AMBIENCE3D.groanGainNear === 0.14 && m.AMBIENCE3D.groanGainFar === 0.02
   && m.AMBIENCE3D.groanRadiusM === 30 && m.AMBIENCE3D.groanMinMs === 5000
@@ -79,12 +78,8 @@ check('chordAt: quay vòng Am–F–Dm–E (step 0 == step 4, step 1 == step 5)'
   && JSON.stringify(m.chordAt(3)) === JSON.stringify(m.AMBIENCE_CHORDS[3]), '');
 
 // --- 3. Mức ambient theo môi trường ---------------------------------------
-check('rainLevel: quang 0, mưa thường 0,12, mưa bão 0,18',
-  m.rainLevel(false, false) === 0 && m.rainLevel(false, true) === 0
-  && m.rainLevel(true, false) === 0.12 && m.rainLevel(true, true) === 0.18, '');
-check('windLevel: quang 0,03, mưa thường chìm còn 0,015, bão 0,07',
-  m.windLevel(false, false) === 0.03 && m.windLevel(true, false) === 0.015
-  && m.windLevel(true, true) === 0.07 && m.windLevel(false, true) === 0.07, '');
+check('windLevel: quang 0,03, bão 0,07',
+  m.windLevel(false) === 0.03 && m.windLevel(true) === 0.07, '');
 check('groanLevel: ngoài 30m = 0, sát người 0,14, càng gần càng to (5m > 15m > 25m > 0)',
   m.groanLevel(31) === 0 && m.groanLevel(30) === 0 && m.groanLevel(0) === 0.14
   && m.groanLevel(5) > m.groanLevel(15) && m.groanLevel(15) > m.groanLevel(25) && m.groanLevel(25) > 0, '');
@@ -120,16 +115,16 @@ check('sfx3d: music/ambient gain nối vào sfxDest (dưới master gain chung, 
 check('sfx3d: nhạc pad qua lowpass 650Hz, hợp âm từ chordAt, mỗi hợp 8s',
   sfxSrc.includes('frequency.value = 650') && sfxSrc.includes('chordAt(chordStep)')
   && sfxSrc.includes('AMBIENCE3D.chordSec'), '');
-check('sfx3d: noise mưa/gió loop qua lowpass (mưa 1200Hz, gió 300Hz)',
-  sfxSrc.includes('startNoiseLoop(c, 1200)') && sfxSrc.includes('startNoiseLoop(c, 300)')
+check('sfx3d: noise gió loop qua lowpass 300Hz',
+  sfxSrc.includes('startNoiseLoop(c, 300)')
   && sfxSrc.includes('src.loop = true'), '');
-check('sfx3d: tickAmbience dùng rainLevel/windLevel/groanLevel + rên theo bán kính 30m',
-  sfxSrc.includes('rainLevel(env.raining, env.storm)') && sfxSrc.includes('windLevel(env.raining, env.storm)')
+check('sfx3d: tickAmbience dùng windLevel/groanLevel + rên theo bán kính 30m',
+  sfxSrc.includes('windLevel(env.storm)')
   && sfxSrc.includes('groanLevel(env.nearestZombieM)') && sfxSrc.includes('AMBIENCE3D.groanRadiusM'), '');
-check('sfx3d: ambienceState báo musicRunning/ambientRunning + audible + mức rain/wind/groan',
+check('sfx3d: ambienceState báo musicRunning/ambientRunning + audible + mức wind/groan',
   sfxSrc.includes('musicRunning:') && sfxSrc.includes('ambientRunning:')
   && sfxSrc.includes('musicAudible:') && sfxSrc.includes('ambientAudible:')
-  && sfxSrc.includes('rain: curRain') && sfxSrc.includes('wind: curWind') && sfxSrc.includes('groan: curGroan'), '');
+  && sfxSrc.includes('wind: curWind') && sfxSrc.includes('groan: curGroan'), '');
 
 // --- 6. Wiring main3d -------------------------------------------------------
 check('main3d: applySettings áp nhạc/ambient theo cài đặt',
@@ -140,11 +135,11 @@ check('main3d: listener đổi checkbox nhạc/ambient áp dụng ngay + lưu',
   main3d.includes("settings.musicOn = (e.target as HTMLInputElement).checked")
   && main3d.includes("settings.ambientOn = (e.target as HTMLInputElement).checked"), '');
 const tickSlice = main3d.slice(main3d.indexOf('tickAmbience({'));
-check('main3d: animate tick nhạc/ambient 2 lần/giây theo đồng hồ tường, dùng zombie gần nhất + mưa + bão',
+check('main3d: animate tick nhạc/ambient 2 lần/giây theo đồng hồ tường, dùng zombie gần nhất + bão',
   main3d.includes('tickAmbience({') && main3d.includes('lastAmbienceTickMs')
   && main3d.includes('nowMs - lastAmbienceTickMs >= 500')
   && main3d.includes('nearestLiveZombieWithin(AMBIENCE3D.groanRadiusM)')
-  && tickSlice.includes('stormWillHappen(state.day)') && tickSlice.includes('fxMgr.raining'), '');
+  && tickSlice.includes('stormWillHappen(state.day)'), '');
 check('main3d: host expose ambience() cho autotest',
   main3d.includes('ambience: () => ambienceState()'), '');
 check('main3d: không bump save v5 (cài đặt nhạc/ambient lưu localStorage, không động save game)',
@@ -164,9 +159,8 @@ check('autotest: AUTOTEST_NAMES có ambience sau charlook (test thứ 68)',
 check('autotest: dispatch ambience',
   autoSrc.includes('ambience: () => this.autotestAmbience()') && autoSrc.includes('async autotestAmbience()'), '');
 const atSlice = autoSrc.slice(autoSrc.indexOf('async autotestAmbience'));
-check('autotest: ambience kiểm mưa 0,12 / gió 0,03, zombie rên, tắt nhạc/ambient, mute chung',
-  atSlice.includes('0.12') && atSlice.includes('0.03') && atSlice.includes('debugSetWeather')
-  && atSlice.includes('debugSpawnZombieNear') && atSlice.includes('set-music-on')
+check('autotest: ambience kiểm gió 0,03, zombie rên, tắt nhạc/ambient, mute chung',
+  atSlice.includes('0.03') && atSlice.includes('debugSpawnZombieNear') && atSlice.includes('set-music-on')
   && atSlice.includes('set-ambient-on') && atSlice.includes('musicRunning')
   && atSlice.includes('groan') && atSlice.includes('settings-reset'), '');
 check('autotest: host interface có ambience()',

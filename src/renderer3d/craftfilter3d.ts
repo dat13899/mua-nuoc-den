@@ -48,16 +48,16 @@ export function craftXpLabel(xp: number, skill: CraftXpSkill): string {
   return `+${xp} XP ${CRAFT_XP_SKILL_LABEL[skill]}`;
 }
 
-/** 38 id công thức [C] — thứ tự = thứ tự hiện trong modal. Dùng
+/** 37 id công thức [C] — thứ tự = thứ tự hiện trong modal. Dùng
  *  làm allowlist khi restore favorite từ save (id lạ / công thức đã
  *  bỏ thì loại, không throw). Khớp danh sách trong renderCraftModal
- *  (25 inline + 4 herbal + 9 hidecraft); check_craftfilter3d.mjs
- *  soi đủ 38 id này có mặt trong main3d/herbal3d/hidecraft3d. */
+ *  (24 inline + 4 herbal + 9 hidecraft); check_craftfilter3d.mjs
+ *  soi đủ 37 id này có mặt trong main3d/herbal3d/hidecraft3d. */
 export const CRAFT_RECIPE_IDS: readonly string[] = [
   'bandage', 'molotov', 'wall', 'generator', 'campfire', 'upgrade',
   'spear', 'torch', 'hammer', 'crowbar', 'screwdriver', 'saw', 'wrench',
   'nailboard', 'tape_bandage', 'thread_bandage', 'trap_snare', 'trap_bird',
-  'rain_barrel', 'drying_rack', 'salted_meat', 'salted_fish',
+  'drying_rack', 'salted_meat', 'salted_fish',
   'chicken_coop', 'spike_pit', 'electric_fence',
   'herbal_painkiller', 'herbal_bandage', 'fever_tea', 'herbal_poison',
   'bowstring', 'bow', 'arrow', 'bone_glue', 'bone_knife',

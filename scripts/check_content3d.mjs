@@ -75,7 +75,7 @@ const countEntries = (s, indent) => (s.match(new RegExp(`^${indent}\\{ id: '`, '
 
 // --- 1. Catalog sizes -------------------------------------------------------
 const itemsBlock = section(main3d, 'const ITEMS: Record<string, ItemDef> = {', '\n};');
-check('ITEMS has 207 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 rain barrel + 1 alarm clock + 4 seasonal + 8 hidecraft + 7 clothing + 4 Hanoi food + 85 skill books + 1 dirty water + 9 preserve + 6 car parts + 4 chicken + 4 herbal + 2 traps2 + 1 alcohol + 3 panic meds + 2 moodstats press + 3 dishloot)', countIds(itemsBlock) === 207, String(countIds(itemsBlock)));
+check('ITEMS has 205 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 alarm clock + 3 seasonal + 8 hidecraft + 7 clothing + 4 Hanoi food + 85 skill books + 1 dirty water + 9 preserve + 6 car parts + 4 chicken + 4 herbal + 2 traps2 + 1 alcohol + 3 panic meds + 2 moodstats press + 3 dishloot)', countIds(itemsBlock) === 205, String(countIds(itemsBlock)));
 const occBlock = section(main3d, 'const OCCUPATIONS = [', '\n];');
 check('OCCUPATIONS has 10 entries (5 + 4 + 1)', countEntries(occBlock, '  ') === 10, String(countEntries(occBlock, '  ')));
 const traitBlock = section(main3d, 'const TRAITS = [', '\n];');
@@ -93,7 +93,7 @@ const hideRecipeCount = (hideBlock.match(/^    id: '/gm) || []).length;
 const herbalSrc = readFileSync('src/renderer3d/herbal3d.ts', 'utf8');
 const herbalBlock = section(herbalSrc, 'HERBAL_RECIPES: readonly HerbalRecipe3D[] = [', '\n];');
 const herbalRecipeCount = (herbalBlock.match(/^    id: '/gm) || []).length;
-check('craft recipes total 38 (25 literal + 9 hidecraft + 4 herbal)', countEntries(recipeBlock, '    ') + hideRecipeCount + herbalRecipeCount === 38, String(countEntries(recipeBlock, '    ') + hideRecipeCount + herbalRecipeCount));
+check('craft recipes total 37 (24 literal + 9 hidecraft + 4 herbal)', countEntries(recipeBlock, '    ') + hideRecipeCount + herbalRecipeCount === 37, String(countEntries(recipeBlock, '    ') + hideRecipeCount + herbalRecipeCount));
 const HERBAL_ITEMS = ['herbal_painkiller', 'herbal_bandage', 'fever_tea', 'herbal_poison'];
 for (const id of HERBAL_ITEMS) check(`ITEMS has herbal item '${id}'`, itemsBlock.includes(`id: '${id}'`));
 for (const id of HERBAL_ITEMS) check(`herbal recipe '${id}' in the table`, herbalBlock.includes(`id: '${id}'`));
@@ -124,16 +124,16 @@ check('alarm clock weighs 1.0 (vanilla)', itemsBlock.includes(`alarm_clock: { id
 check('loot3d rolls alarm_clock on shelf/desk/counter', lootSrc.includes(`push('alarm_clock', 1)`));
 // loop12-A3: 7 món quần áo mặc được (xem clothing3d.ts) — 6 món lục
 // tủ quần áo, giáp da thú chỉ chế được [C] (2 Da hươu + 2 Gân thú
-// + 1 Chỉ). Hiệu ứng thật (đỡ cắn / ấm / ướt / độ bền / vá) được
+// + 1 Chỉ). Hiệu ứng thật (đỡ cắn / ấm / độ bền / vá) được
 // pin ở scripts/check_clothing3d.mjs; ở đây chỉ pin "có trong catalog".
 const CLOTHING_ITEMS = ['moto_helmet', 'winter_beanie', 'winter_jacket', 'leather_jacket', 'hide_armor', 'work_gloves', 'military_boots'];
 for (const id of CLOTHING_ITEMS) check(`ITEMS has clothing item '${id}'`, itemsBlock.includes(`id: '${id}'`));
 check(`hidecraft recipe 'hide_armor' in the table`, hideBlock.includes(`id: 'hide_armor'`));
-// loop7-seasonal: 4 món mới — bánh chưng/mứt Tết (ăn Tết), áo mưa
-// (chống ướt), bao lì xì (mở ra đồ nhỏ). Hiệu ứng thật của chúng
-// được pin ở scripts/check_seasonal3d.mjs (ăn +40/+15, chặn ướt
-// 70%, mở lì xì, hỏng 4 ngày); ở đây chỉ pin "có trong catalog".
-const SEASONAL_ITEMS = ['banh_chung', 'mut_tet', 'raincoat', 'li_xi'];
+// loop7-seasonal: 3 món mới — bánh chưng/mứt Tết (ăn Tết),
+// bao lì xì (mở ra đồ nhỏ). Hiệu ứng thật của chúng
+// được pin ở scripts/check_seasonal3d.mjs (ăn +40/+15,
+// mở lì xì, hỏng 4 ngày); ở đây chỉ pin "có trong catalog".
+const SEASONAL_ITEMS = ['banh_chung', 'mut_tet', 'li_xi'];
 for (const id of SEASONAL_ITEMS) check(`ITEMS has seasonal item '${id}'`, itemsBlock.includes(`id: '${id}'`));
 // feat-hanoifood: 4 món Hà Nội trong literal ITEMS (bánh phở/bún
 // khô + bánh mì + hạt rau thơm) — 5 món nấu (phở/bún chả/bánh mì/
@@ -268,8 +268,8 @@ check('loot3d keeps the loop1 seed/worm rolls (farming untouched)',
 // --- 10. README documents the new catalog ----------------------------------
 {
   const readme = readFileSync('README.md', 'utf8');
-  check('README: 207 món / 10 nghề / 15 trait / 38 công thức',
-    readme.includes('207 món') && readme.includes('10 nghề') && readme.includes('15 trait') && readme.includes('38 công thức'));
+  check('README: 205 món / 10 nghề / 15 trait / 37 công thức',
+    readme.includes('205 món') && readme.includes('10 nghề') && readme.includes('15 trait') && readme.includes('37 công thức'));
   check('README lists the new occupations + traits',
     readme.includes('Nông dân') && readme.includes('Đầu bếp') && readme.includes('Y tá')
     && readme.includes('Thợ điện') && readme.includes('Dũng cảm') && readme.includes('Dân dã') && readme.includes('Sợ máu'));

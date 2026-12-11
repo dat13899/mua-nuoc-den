@@ -13,7 +13,7 @@
 // - Tết Bính Ngọ 2026: Mùng 1 = 17/2/2026 = ngày game 48. Tuần Tết
 //   (loot Tết + đèn lồng) = ngày 45–55 (14/2–24/2).
 // - Mùa Hà Nội (tháng dương lịch):
-//     Mùa mưa      tháng 5–10: mưa nhiều, nóng ẩm.
+//     Mùa nóng      tháng 5–10: nóng ẩm.
 //     Mùa lạnh/khô tháng 11–4: khô, lạnh (tháng 1 ~17°C, tháng 7 ~30°C).
 //     Mùa nồm ẩm   tháng 2–4: CHỒNG lên mùa lạnh — ẩm mốc, đồ ăn
 //       nhanh ôi, hay cảm cúm (không phải mùa riêng thứ ba mà là
@@ -38,12 +38,10 @@ export const SEASONAL3D = {
   tetStartDay: 45,
   /** Cuối tuần Tết: ngày 55 = 24/2/2026. */
   tetEndDay: 55,
-  /** Áo mưa chặn 70% tốc độ ướt khi đi mưa ngoài trời. */
-  raincoatWetBlock: 0.7,
 } as const;
 
-/** Mùa chính theo tháng: mưa (5–10) hoặc lạnh/khô (11–4). */
-export type SeasonKey3D = 'rainy' | 'cold';
+/** Mùa chính theo tháng: nóng (5–10) hoặc lạnh/khô (11–4). */
+export type SeasonKey3D = 'hot' | 'cold';
 
 export interface GameDate3D {
   /** Số ngày game (1 = 1/1/2026). */
@@ -85,7 +83,7 @@ export function gameDateForDay(day: number): GameDate3D {
   const d = Math.max(1, Math.floor(day) || 1);
   const t = new Date(EPOCH_MS + (d - 1) * DAY_MS);
   const month = t.getUTCMonth() + 1;
-  const season: SeasonKey3D = month >= 5 && month <= 10 ? 'rainy' : 'cold';
+  const season: SeasonKey3D = month >= 5 && month <= 10 ? 'hot' : 'cold';
   return {
     day: d,
     year: t.getUTCFullYear(),
@@ -97,7 +95,7 @@ export function gameDateForDay(day: number): GameDate3D {
   };
 }
 
-/** Mùa chính của ngày game: 'rainy' (tháng 5–10) hoặc 'cold' (tháng 11–4). */
+/** Mùa chính của ngày game: 'hot' (tháng 5–10) hoặc 'cold' (tháng 11–4). */
 export function seasonKeyForDay(day: number): SeasonKey3D {
   return gameDateForDay(day).season;
 }
@@ -118,11 +116,11 @@ export function isTetDay(day: number): boolean {
 export function seasonNameForDay(day: number): string {
   const gd = gameDateForDay(day);
   if (gd.humid) return 'Nồm';
-  return gd.season === 'rainy' ? 'Mưa' : 'Lạnh';
+  return gd.season === 'hot' ? 'Nóng' : 'Lạnh';
 }
 
 /** Nhãn mùa cho HUD đồng hồ: "🧧 Tết" trong tuần Tết, còn lại
- *  "Mùa mưa" / "Mùa lạnh" / "Mùa nồm". */
+ *  "Mùa nóng" / "Mùa lạnh" / "Mùa nồm". */
 export function seasonLabelForDay(day: number): string {
   if (isTetDay(day)) return '🧧 Tết';
   return `Mùa ${seasonNameForDay(day)}`;

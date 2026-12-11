@@ -46,7 +46,7 @@ if (typeof m.planCityDetails !== 'function' || typeof m.buildCity3D !== 'functio
   console.log('FAIL: planCityDetails/buildCity3D missing from src/renderer3d/cityMesh.ts');
   process.exit(1);
 }
-const { planCityDetails, planStreetDetails, buildCity3D, CITY_LIT_FRAC, LIT_COLORS_3D, LIT_WINDOW_VERTS, LIT_HALO_DIM, LAMP_GLOW_VERTS, hash01 } = m;
+const { planCityDetails, planStreetDetails, buildCity3D, CITY_LIT_FRAC, CITY_LIT_FRAC_GROUND, CITY_LIT_FRAC_UPPER, LIT_COLORS_3D, LIT_WINDOW_VERTS, LIT_HALO_DIM, LAMP_GLOW_VERTS, hash01 } = m;
 
 const citySrc = readFileSync('src/renderer3d/cityMesh.ts', 'utf8');
 const autoSrc = readFileSync('src/renderer3d/autotest3d.ts', 'utf8');
@@ -81,6 +81,8 @@ const warmShare = (plan) => {
 
 // ---------- 0. Tĩnh: hằng số + palette + quầng ---------------------------
 check('CITY_LIT_FRAC trong [0.30, 0.40] (đủ sáng mà tiết chế)', CITY_LIT_FRAC >= 0.30 && CITY_LIT_FRAC <= 0.40, String(CITY_LIT_FRAC));
+check('CITY_LIT_FRAC_GROUND = 0.43 (tầng trệt sáng nhiều hơn — chỉ tầng trệt đọc được từ góc phố, port từ nightrain)', CITY_LIT_FRAC_GROUND === 0.43, String(CITY_LIT_FRAC_GROUND));
+check('CITY_LIT_FRAC_UPPER = 0.23 (tầng trên thấp hơn)', CITY_LIT_FRAC_UPPER === 0.23, String(CITY_LIT_FRAC_UPPER));
 check('LIT_WINDOW_VERTS = 12 (ô sáng 6 + quầng 6)', LIT_WINDOW_VERTS === 12, String(LIT_WINDOW_VERTS));
 check('LIT_HALO_DIM trong (0.3, 0.6) (quầng mờ hơn ô sáng)', LIT_HALO_DIM > 0.3 && LIT_HALO_DIM < 0.6, String(LIT_HALO_DIM));
 check('palette >= 4 màu', LIT_COLORS_3D.length >= 4, String(LIT_COLORS_3D.length));
@@ -104,6 +106,15 @@ for (const zone of ZONES) {
   check(`${zone}: phủ nhà sáng trong [0.6, 0.97] (đa số sáng, vẫn có nhà tối hẳn)`, coverage >= 0.6 && coverage <= 0.97, coverage.toFixed(3));
   const ws = warmShare(plan);
   check(`${zone}: tỉ lệ cửa vàng ấm trong [0.6, 0.9] (đa số ấm)`, ws >= 0.6 && ws <= 0.9, ws.toFixed(3));
+  // Bias đợt 21 (port từ nightrain §1): tầng trệt sáng nhiều hơn tầng
+  // trên +0.1 — chỉ tầng trệt đọc được từ góc phố.
+  const gWin = plan.windows.filter((w) => w.floor === 0);
+  const uWin = plan.windows.filter((w) => w.floor > 0);
+  const gLit = plan.litWindows.filter((w) => w.floor === 0).length;
+  const uLit = plan.litWindows.filter((w) => w.floor > 0).length;
+  const gFrac = gWin.length ? gLit / gWin.length : 0;
+  const uFrac = uWin.length ? uLit / uWin.length : 0;
+  check(`${zone}: tầng trệt sáng (${gFrac.toFixed(2)}) nhiều hơn tầng trên (${uFrac.toFixed(2)})`, gFrac > uFrac + 0.1, `${gFrac.toFixed(2)} vs ${uFrac.toFixed(2)}`);
   const plan2 = planCityDetails(map);
   check(`${zone}: plan deterministic (load lại y hệt)`,
     plan2.litWindows.length === plan.litWindows.length
@@ -127,7 +138,7 @@ for (const zone of ZONES) {
   // Đợt 2 tốc độ: số đèn từ cache dùng chung (y hệt gọi live).
   const lamps = getCachedPlan('street', 'hoang-cau').props.filter((p) => p.kind === 'lamp').length;
   const expectVerts = plan.litWindows.length * LIT_WINDOW_VERTS + lamps * LAMP_GLOW_VERTS;
-  check('build: lit mesh đủ đỉnh (cửa 12 + đèn 42)',
+  check('build: lit mesh đủ đỉnh (cửa 12 + đèn 30)',
     !!litMesh && litMesh.geometry.attributes.position.count === expectVerts,
     litMesh ? `${litMesh.geometry.attributes.position.count} vs ${expectVerts}` : 'không có lit mesh');
   // Spot-check hình học: 4 góc quầng + 4 góc ô sáng của cửa đầu tiên

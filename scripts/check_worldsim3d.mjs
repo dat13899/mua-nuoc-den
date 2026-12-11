@@ -1,8 +1,8 @@
 // World sim 3D check (refactor S10d): module thuần worldSim3d.ts —
 // WorldSim (tickFarmDays/tickTrapDays/checkTrapOnApproach/
-// tickRainBarrelsHere/tickFrame/tickDogs/reset) phải giữ y hệt hành
+// tickFrame/tickDogs/reset) phải giữ y hệt hành
 // vi cũ trong main3d.ts: luống lớn theo ngày, bẫy roll theo ngày +
-// khi tới gần, thùng hứng mưa theo giờ game, tick frame NPC/thú/
+// khi tới gần, tick frame NPC/thú/
 // trực thăng + trực thăng kéo zombie + co-op, chó đi theo/sủa/chết,
 // trickle thú mỗi 30s. Sim struct sống trong sim3d.ts (main3d giữ
 // 1 struct làm nguồn sự thật duy nhất).
@@ -47,7 +47,6 @@ check('main3d: holds one Sim struct', main3d.includes('const sim: Sim = {'), 'no
 check('main3d: constructs WorldSim from sim + host', main3d.includes('new WorldSim(sim, worldSimHost)'), 'no WorldSim instance');
 check('main3d: animate calls worldSim.tickFarmDays', main3d.includes('worldSim.tickFarmDays();'), 'no tickFarmDays call');
 check('main3d: animate calls worldSim.tickTrapDays', main3d.includes('worldSim.tickTrapDays();'), 'no tickTrapDays call');
-check('main3d: animate calls worldSim.tickRainBarrelsHere', main3d.includes('worldSim.tickRainBarrelsHere();'), 'no tickRainBarrelsHere call');
 check('main3d: animate checks trap on approach through sim', main3d.includes('worldSim.checkTrapOnApproach(nearT)'), 'no checkTrapOnApproach call');
 check('main3d: animate calls worldSim.tickFrame', main3d.includes('worldSim.tickFrame(dt, elapsed);'), 'no tickFrame call');
 check('main3d: animate calls worldSim.tickDogs', main3d.includes('worldSim.tickDogs(dt, elapsed);'), 'no tickDogs call');
@@ -81,7 +80,7 @@ let newDog3D;
 function makeWorld(over = {}) {
   const toasts = [];
   const calls = {
-    refreshPlotMeshes: 0, refreshTrapVisuals: 0, refreshBarrelVisuals: 0,
+    refreshPlotMeshes: 0, refreshTrapVisuals: 0,
     refreshAnimalVisuals: 0, refreshTraderVisual: 0, removeDogMesh: [],
     playBark: 0, playHurt: 0, syncDogMesh: 0, syncHud: 0, saveGame: 0,
     closeAllModals: 0, spawnTracer: 0, alerts: [], damages: [],
@@ -94,14 +93,12 @@ function makeWorld(over = {}) {
     currentMap: { landuse: [] },
     farmPlots: [], farmLastDay: 1, farmVersion: 0,
     forageTraps: [], trapLastDay: 1, trapVersion: 0,
-    rainBarrels: [], barrelLastAbsMin: 0, barrelVersion: 0,
     dogs: [], dogVersion: 0, activeDog: null,
     zombies: [],
     zombieIndex: { queryRadius: () => [] },
     zombieSim: {},
     combat: { alert: (x, z, r) => calls.alerts.push([x, z, r]), damage: (z, dmg) => calls.damages.push(z) },
     inv: { add: () => true },
-    fxMgr: { raining: false },
     radio: { heliLingerUntilAbsMin: 0 },
     interiorMgr: { getStairwell: () => null },
     worldMgr: {
@@ -118,7 +115,6 @@ function makeWorld(over = {}) {
     showToast: (m) => toasts.push(m),
     refreshPlotMeshes: () => calls.refreshPlotMeshes++,
     refreshTrapVisuals: () => calls.refreshTrapVisuals++,
-    refreshBarrelVisuals: () => calls.refreshBarrelVisuals++,
     refreshAnimalVisuals: () => calls.refreshAnimalVisuals++,
     refreshTraderVisual: () => calls.refreshTraderVisual++,
     removeDogMesh: (id) => calls.removeDogMesh.push(id),
@@ -197,24 +193,7 @@ const trap = () => ({ id: 1, x: 0, z: 0, kind: 'snare', bait: 'worm', placedDay:
   check('trap approach: due trap catches on walk-up', t4.caught !== null && toasts.some((x) => x.includes('Bấm [E] thu hoạch')), toasts.join('|'));
 }
 
-// --- 5. Rain barrel: tickRainBarrelsHere --------------------------------------
-{
-  const { sim, calls, ws } = makeWorld();
-  sim.rainBarrels = [{ x: 0, z: 0, water: 0, zone: 'hoang-cau' }];
-  sim.fxMgr.raining = true;
-  ws.tickRainBarrelsHere();
-  check('barrel: first call only initialises the clock', sim.barrelLastAbsMin > 0 && sim.rainBarrels[0].water === 0, `water ${sim.rainBarrels[0].water}`);
-  sim.state.gameMinutes = 600; // +60 game-min = 1 game-hour of rain
-  ws.tickRainBarrelsHere();
-  check('barrel: fills 4 units per rainy game-hour', sim.rainBarrels[0].water === 4 && sim.barrelVersion === 1 && calls.refreshBarrelVisuals === 1, `water ${sim.rainBarrels[0].water}`);
-  sim.fxMgr.raining = false;
-  sim.state.gameMinutes = 660;
-  const before = sim.rainBarrels[0].water;
-  ws.tickRainBarrelsHere();
-  check('barrel: no fill when not raining (clock still advances)', sim.rainBarrels[0].water === before && sim.barrelVersion === 1, `water ${sim.rainBarrels[0].water}`);
-}
-
-// --- 6. Frame: tickFrame -------------------------------------------------------
+// --- 5. Frame: tickFrame -------------------------------------------------------
 {
   const { sim, calls, ws } = makeWorld();
   sim.noiseEvents = [{ x: 1, z: 2, radius: 10 }];
@@ -257,7 +236,7 @@ const trap = () => ({ id: 1, x: 0, z: 0, kind: 'snare', bait: 'worm', placedDay:
   check('frame: no trickle before 30s', w2.calls.spawnAnimal.length === 0, `${w2.calls.spawnAnimal.length} spawns`);
 }
 
-// --- 7. Dogs: tickDogs ---------------------------------------------------------
+// --- 6. Dogs: tickDogs ---------------------------------------------------------
 {
   const { sim, calls, ws } = makeWorld();
   const dead = newDog3D(7, 5, 5, 'hoang-cau', () => 0.5);
@@ -309,7 +288,7 @@ const trap = () => ({ id: 1, x: 0, z: 0, kind: 'snare', bait: 'worm', placedDay:
   check('dog: other-zone dog skipped', d.x === 10 && d.z === 0, `moved to ${d.x},${d.z}`);
 }
 
-// --- 8. reset() ----------------------------------------------------------------
+// --- 7. reset() ----------------------------------------------------------------
 {
   const { sim, calls, toasts, ws } = makeWorld();
   sim.worldMgr.heliActive = true;

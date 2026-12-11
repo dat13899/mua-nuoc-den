@@ -164,7 +164,7 @@ check('farm: herbs grows in 5 days, yields 2-3, seed_herbs -> herbs',
 {
   const p = freshPlot3D(0.5, 0.5);
   p.crop = 'herbs';
-  for (let d = 0; d < 5; d++) { p.water = 100; tickPlotDay(p, false, 1); }
+  for (let d = 0; d < 5; d++) { p.water = 100; tickPlotDay(p, 1); }
   check('farm: watered herbs matures in 5 days', isMature3D(p) && p.progress >= 0.999, p.progress);
   check('farm: herbs yield 2-3 at Lv.1', harvestYield3D('herbs', () => 0, 1) === 2 && harvestYield3D('herbs', () => 0.999, 1) === 3, '');
 }

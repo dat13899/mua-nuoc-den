@@ -32,7 +32,6 @@ const weather3d = readFileSync('src/renderer3d/weather3d.ts', 'utf8'); // S6c1: 
 const generator3d = readFileSync('src/renderer3d/generator3d.ts', 'utf8'); // S6c1: generator entry lives here
 const supplydrop3d = readFileSync('src/renderer3d/supplydrop3d.ts', 'utf8'); // S6c2: supply-crate entry lives here
 const farming3d = readFileSync('src/renderer3d/farming3d.ts', 'utf8'); // S6c2: fishing-reel/farm/fishing-cast entries live here
-const rainbarrel3d = readFileSync('src/renderer3d/rainbarrel3d.ts', 'utf8'); // S6c2: rain-barrel entry lives here
 const animals3d = readFileSync('src/renderer3d/animals3d.ts', 'utf8'); // S6c2: butcher entry lives here
 const cooking3d = readFileSync('src/renderer3d/cooking3d.ts', 'utf8'); // S6c2: campfire entry lives here
 const pillar2_3d = readFileSync('src/renderer3d/pillar2_3d.ts', 'utf8'); // S6c2: corpse/alarm entries live here
@@ -42,7 +41,7 @@ const survivor3d = readFileSync('src/renderer3d/survivor3d.ts', 'utf8'); // surv
 const fire3d = readFileSync('src/renderer3d/fire3d.ts', 'utf8'); // fire-douse entry lives here (đợt 3)
 const market3d = readFileSync('src/renderer3d/market3d.ts', 'utf8'); // market entry lives here (đợt 4)
 const blackmarket3d = readFileSync('src/renderer3d/blackmarket3d.ts', 'utf8'); // blackmarket entry lives here (đợt 5)
-const boilwater3d = readFileSync('src/renderer3d/boilwater3d.ts', 'utf8'); // barrel-fill + scoop-water entries live here (đợt 4)
+const boilwater3d = readFileSync('src/renderer3d/boilwater3d.ts', 'utf8'); // scoop-water entry lives here (đợt 4)
 const preserve3d = readFileSync('src/renderer3d/preserve3d.ts', 'utf8'); // drying-rack entry lives here (đợt 5)
 const traps23d = readFileSync('src/renderer3d/traps23d.ts', 'utf8'); // spike-pit + electric-fence entries live here (đợt 6)
 
@@ -117,7 +116,7 @@ const regBlock = regStart >= 0 && regEnd > regStart ? main3d.slice(regStart, reg
 // in escape3d.ts, bunker in world3d.ts, police-radio in radio3d.ts,
 // portal in weather3d.ts, generator in generator3d.ts.
 // S6c2: supply-crate in supplydrop3d.ts, fishing-reel/farm/
-// fishing-cast in farming3d.ts, rain-barrel in rainbarrel3d.ts,
+// fishing-cast in farming3d.ts,
 // butcher in animals3d.ts, campfire in cooking3d.ts, corpse/
 // alarm in pillar2_3d.ts (forage already in forage3d.ts).
 const regPairs = [
@@ -140,7 +139,6 @@ const regPairs = [
   ...generator3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...supplydrop3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...farming3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
-  ...rainbarrel3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...animals3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...cooking3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...pillar2_3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
@@ -159,11 +157,11 @@ const wantPairs = [
   ['bunker', 20], ['police-radio', 25], ['portal', 30], ['generator', 35],
   ['container', 40], ['supply-crate', 45], ['door', 50], ['fuel-pump', 51], ['sheet-rope', 54], ['window-unboard', 55],
   ['stairs', 58], ['fishing-reel', 60], ['vehicle', 70], ['trap', 80],
-  ['barrel-fill', 84], ['rain-barrel', 85], ['drying-rack', 86], ['fire-douse', 87], ['butcher', 88], ['campfire', 89], ['farm', 90],
+  ['drying-rack', 86], ['fire-douse', 87], ['butcher', 88], ['campfire', 89], ['farm', 90],
   ['chicken-coop', 91], ['spike-pit', 92], ['electric-fence', 93], ['forage', 95], ['corpse', 96], ['alarm', 97], ['scoop-water', 99], ['fishing-cast', 100],
 ];
 check(
-  'prompt: registry has exactly the 40 [E] entries in true handler order',
+  'prompt: registry has exactly the 38 [E] entries in true handler order',
   JSON.stringify(regPairs) === JSON.stringify(wantPairs),
   `got ${JSON.stringify(regPairs)}`,
 );
@@ -271,9 +269,6 @@ check(
   farming3d.includes("id: 'farm', priority: 90") &&
   main3d.includes('registerFishingInteracts();') &&
   main3d.includes('registerFarmInteracts();') &&
-  rainbarrel3d.includes('export function registerRainBarrelInteracts()') &&
-  rainbarrel3d.includes("id: 'rain-barrel', priority: 85") &&
-  main3d.includes('registerRainBarrelInteracts();') &&
   animals3d.includes('export function registerButcherInteracts()') &&
   animals3d.includes("id: 'butcher', priority: 88") &&
   main3d.includes('registerButcherInteracts();') &&

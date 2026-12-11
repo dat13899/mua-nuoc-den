@@ -42,7 +42,7 @@ const {
   registerRadioHourly, registerSurvivorHourly, registerPowerHourly, registerColdHourly, registerFireHourly, registerTreeFireHourly, registerMarketHourly, registerBlackMarketHourly, registerPreserveHourly, registerZombiePopHourly, registerCarPartsHourly,
   buildForecast, freshSiege3d, freshEscape3d, freshRadio3d, newDog3D, initZombiePop,
   siegeWillHappen, stormWillHappen, lightningStrikesThisHour,
-  heliWillFly, rainWillFall, isFlightDay,
+  heliWillFly, isFlightDay,
 } = m;
 
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
@@ -131,25 +131,28 @@ const mkCtx = (over) => ({
 });
 const resetToasts = () => { toasts.length = 0; };
 
-// --- 4) sky: 17:00 sunset, 06:00 day + rain schedule -------------------
+// --- 4) sky: 17:00 sunset, 06:00 day + storm toast --------------------
 {
   const calls = [];
   const sky = {
     setSky: (mode) => calls.push(['sky', mode]),
-    setRaining: (b) => calls.push(['rain', b]),
-    setStorm: (b) => calls.push(['storm', b]),
     flashLightning: () => calls.push(['flash']),
     zombies: () => [], redirectZombie: () => {},
   };
   runHourlyCallbacks(mkCtx({ hour: 17, prevAbsMin: 10 * 1440 + 16 * 60, nowAbsMin: 10 * 1440 + 17 * 60, sky }));
   assert(calls.some(([k, v]) => k === 'sky' && v === 'sunset'), 'sky: 17:00 must set sunset');
   calls.length = 0;
-  // Day 1: no storm (storms start day 30) — 06:00 sets day + rain schedule.
+  // Day 1: no storm (storms start day 30) — 06:00 sets day only.
   runHourlyCallbacks(mkCtx({ day: 1, hour: 6, prevAbsMin: 5 * 60, nowAbsMin: 6 * 60, sky }));
-  assert(calls.some(([k, v]) => k === 'sky' && v === 'day')
-    && calls.some(([k, v]) => k === 'rain' && v === rainWillFall(1))
-    && calls.some(([k, v]) => k === 'storm' && v === false),
-    `sky: 06:00 day 1 must set day + rain=${rainWillFall(1)} + storm=false: got ${JSON.stringify(calls)}`);
+  assert(calls.some(([k, v]) => k === 'sky' && v === 'day'),
+    `sky: 06:00 day 1 must set day: got ${JSON.stringify(calls)}`);
+  // Storm day: 06:00 also warns with the storm toast.
+  let stormDay = -1;
+  for (let d = 30; d <= 120 && stormDay < 0; d++) if (stormWillHappen(d)) stormDay = d;
+  assert(stormDay > 0, 'test fixture: no storm day found in days 30-120');
+  resetToasts();
+  runHourlyCallbacks(mkCtx({ day: stormDay, hour: 6, prevAbsMin: (stormDay - 1) * 1440 + 5 * 60, nowAbsMin: (stormDay - 1) * 1440 + 6 * 60, sky }));
+  assert(toasts.some((t) => t.includes('SIÊU BÃO')), `sky: 06:00 storm day ${stormDay} must toast storm warning: got ${JSON.stringify(toasts)}`);
 }
 
 // --- 5) lightning: strikes only on a storm hour, scares zombies -------
@@ -172,8 +175,7 @@ const resetToasts = () => { toasts.length = 0; };
     }
     const allZombies = [{ alive: false, x: 100, z: 100 }, { alive: true, x: 500, z: 500 }, ...ring];
     const sky = {
-      setSky: () => {}, setRaining: () => {}, setStorm: () => {},
-      flashLightning: () => redirected.push('flash'),
+      setSky: () => {}, flashLightning: () => redirected.push('flash'),
       zombies: () => allZombies,
       redirectZombie: (i) => redirected.push(i),
     };
@@ -273,7 +275,6 @@ const resetToasts = () => { toasts.length = 0; };
     alertZombies: () => {},
     herdTargets: () => [null, null, null, null, null, null],
     zombiesNear100: () => 0,
-    raining: () => false,
     zoneName: () => 'Hoàng Cầu',
     siegeTomorrow: () => false,
     stormTomorrow: () => false,

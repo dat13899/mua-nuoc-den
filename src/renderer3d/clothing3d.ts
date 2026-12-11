@@ -5,10 +5,10 @@
 // VANILLA vs MỚI (Project Zomboid B41/B42 — ghi rõ từng món):
 //  - Ý TƯỞNG theo vanilla: Zomboid có quần áo mặc theo slot
 //    (đầu/thân/tay/chân) với kháng cắn/xước (bite/scratch defense)
-//    theo vùng, giữ ấm (insulation) và chống ướt (water resistance);
+//    theo vùng, giữ ấm (insulation);
 //    mặc đồ dày thì ấm nhưng nặng — đúng luật đó.
 //  - MỞ RỘNG CỦA ĐỢT NÀY (không phải vanilla): 3D trước đợt này
-//    CHỈ có đồ thụ động trong túi (áo mưa chặn ướt 70%, áo da thô
+//    CHỈ có đồ thụ động trong túi (áo da thô
 //    giảm cắn 30% — xem hidecraft3d.ts); mặc lên model theo slot,
 //    roll đỡ đòn theo vùng, độ bền từng món + vá (+35) đều là thiết
 //    kế mới của đợt 12-A3. Số liệu dưới là cân bằng riêng cho 3D,
@@ -32,9 +32,7 @@
 //  - Vá: +35 độ bền (không quá max), tốn 1 Vải + 1 Chỉ; chỉ vá
 //    được món đang mặc và chưa đầy độ bền.
 //  - Giữ ấm: cộng dồn °C của đồ đang mặc vào nhiệt độ mục tiêu của
-//    cơ thể (tickDeepSurvival — tham số warmBonusC). Chống ướt:
-//    lấy MAX % chống ướt của đồ đang mặc, gộp với áo mưa trong túi
-//    (70%) bằng max — mặc 2 lớp không cộng dồn (như bao da).
+//    cơ thể (tickDeepSurvival — tham số warmBonusC).
 //  - Save: field optional `clothing` (không bump save v5 — save cũ
 //    không có thì mặc trống); parse kẹp/chặn id lạ, slot sai, độ
 //    bền ngoài [1, max].
@@ -87,8 +85,6 @@ export interface ClothingDef {
   block: number;
   /** °C cộng vào nhiệt độ mục tiêu khi đang mặc. */
   warmC: number;
-  /** % tốc độ ướt bị chặn khi đang mặc (0..1). */
-  wetBlock: number;
   /** Độ bền tối đa (mới). */
   durabilityMax: number;
   /** Tỉ lệ roll trong tủ quần áo (wardrobe); 0 = chỉ chế được. */
@@ -97,13 +93,13 @@ export interface ClothingDef {
 
 /** 7 món đợt 12-A3 — số liệu cân bằng riêng cho 3D (xem header). */
 export const CLOTHING3D: Record<string, ClothingDef> = {
-  moto_helmet: { id: 'moto_helmet', slot: 'head', block: 0.15, warmC: 1, wetBlock: 0.1, durabilityMax: 100, lootRate: 0.12 },
-  winter_beanie: { id: 'winter_beanie', slot: 'head', block: 0, warmC: 2, wetBlock: 0, durabilityMax: 60, lootRate: 0.15 },
-  winter_jacket: { id: 'winter_jacket', slot: 'torso', block: 0.25, warmC: 4, wetBlock: 0.2, durabilityMax: 80, lootRate: 0.15 },
-  leather_jacket: { id: 'leather_jacket', slot: 'torso', block: 0.35, warmC: 2, wetBlock: 0.3, durabilityMax: 100, lootRate: 0.12 },
-  hide_armor: { id: 'hide_armor', slot: 'torso', block: 0.55, warmC: 2, wetBlock: 0.1, durabilityMax: 120, lootRate: 0 },
-  work_gloves: { id: 'work_gloves', slot: 'hands', block: 0.2, warmC: 1, wetBlock: 0.1, durabilityMax: 60, lootRate: 0.1 },
-  military_boots: { id: 'military_boots', slot: 'feet', block: 0.3, warmC: 1, wetBlock: 0.3, durabilityMax: 100, lootRate: 0.1 },
+  moto_helmet: { id: 'moto_helmet', slot: 'head', block: 0.15, warmC: 1, durabilityMax: 100, lootRate: 0.12 },
+  winter_beanie: { id: 'winter_beanie', slot: 'head', block: 0, warmC: 2, durabilityMax: 60, lootRate: 0.15 },
+  winter_jacket: { id: 'winter_jacket', slot: 'torso', block: 0.25, warmC: 4, durabilityMax: 80, lootRate: 0.15 },
+  leather_jacket: { id: 'leather_jacket', slot: 'torso', block: 0.35, warmC: 2, durabilityMax: 100, lootRate: 0.12 },
+  hide_armor: { id: 'hide_armor', slot: 'torso', block: 0.55, warmC: 2, durabilityMax: 120, lootRate: 0 },
+  work_gloves: { id: 'work_gloves', slot: 'hands', block: 0.2, warmC: 1, durabilityMax: 60, lootRate: 0.1 },
+  military_boots: { id: 'military_boots', slot: 'feet', block: 0.3, warmC: 1, durabilityMax: 100, lootRate: 0.1 },
 };
 
 /** Độ bền trừ khi đỡ được 1 đòn, theo loại vết thương đã chặn. */
@@ -165,16 +161,6 @@ export function clothingWarmBonusC(worn: ClothingWorn): number {
     if (w) sum += CLOTHING3D[w.id].warmC;
   }
   return sum;
-}
-
-/** % chống ướt của đồ đang mặc (lấy max, không cộng dồn). */
-export function clothingWetBlock(worn: ClothingWorn): number {
-  let best = 0;
-  for (const slot of ['head', 'torso', 'hands', 'feet'] as const) {
-    const w = worn[slot];
-    if (w) best = Math.max(best, CLOTHING3D[w.id].wetBlock);
-  }
-  return best;
 }
 
 export interface ClothingBlockResult {

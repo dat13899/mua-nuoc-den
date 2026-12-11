@@ -12,11 +12,11 @@
 // khi phơi; muối nhân đôi hạn dùng của thịt/cá tươi (2 -> 4 ngày);
 // thời gian phơi tính theo giờ nắng: rau/quả/nấm 24 giờ nắng, cá
 // đã muối 48, thịt đã muối 72; đồ khô giữ được vài tháng (trong 3D:
-// không hỏng hẳn, như jerky/mứt Tết). Mưa làm ướt lại (-5%/giờ),
-// ban đêm không khô (không có nắng).
+// không hỏng hẳn, như jerky/mứt Tết). Ban đêm không khô (không có
+// nắng).
 //
-// Thuần (không THREE/DOM). Mẫu: rainbarrel3d.ts (đặt đồ ngoài
-// trời) + boilwater3d.ts (entry [E] + save qua registry S8).
+// Thuần (không THREE/DOM). Mẫu: boilwater3d.ts (entry [E] + save
+// qua registry S8).
 import { registerInteract, type InteractCtx } from './interact3d';
 import { onHour, type HourlyCtx } from './clock3d';
 import { registerSaveFragment, type SaveCtx } from './save3d';
@@ -30,16 +30,14 @@ export const PRESERVE3D = {
   craftXp: 25,
   /** Số món tối đa phơi cùng lúc trên 1 giá. */
   rackSlots: 4,
-  /** Tầm [E] của giá (như thùng mưa). */
+  /** Tầm [E] của giá. */
   rackReach: 2.8,
-  /** Khoảng cách tối thiểu giữa 2 giá (và với thùng mưa). */
+  /** Khoảng cách tối thiểu giữa 2 giá. */
   rackSpacing: 2,
   /** Giờ có nắng: 06:00–19:59 (khớp debugModeForHour: ngày 06–17,
    *  hoàng hôn 17–20 — nắng phơi tính tới 20:00). */
   sunStartHour: 6,
   sunEndHour: 20,
-  /** Mưa 1 giờ làm đồ đang phơi ướt lại. */
-  rewetPerHour: 5,
   /** Giờ roll thú/zombie phá đồ đang phơi (nửa đêm). */
   raidHour: 3,
   /** Tỉ lệ 1 giá bị phá mỗi đêm (có đồ đang phơi). */
@@ -122,15 +120,15 @@ export function newDryingRack3D(x: number, z: number, zone: string): DryingRack3
   return { x, z, zone, slots: [] };
 }
 
-/** Giá trong quận hiện tại (giá theo quận như thùng mưa/bẫy). */
+/** Giá trong quận hiện tại (giá theo quận như bẫy). */
 export function racksHere(racks: readonly DryingRack3D[], zone: string): DryingRack3D[] {
   return racks.filter((r) => (r.zone ?? zone) === zone);
 }
 
-/** Giờ này có nắng để phơi không: ban ngày (06:00–19:59) và
- *  không mưa. Ban đêm / mưa thì không khô thêm. */
-export function isSunnyHour(hour: number, raining: boolean): boolean {
-  return !raining && hour >= PRESERVE3D.sunStartHour && hour < PRESERVE3D.sunEndHour;
+/** Giờ này có nắng để phơi không: ban ngày (06:00–19:59).
+ *  Ban đêm thì không khô thêm. */
+export function isSunnyHour(hour: number): boolean {
+  return hour >= PRESERVE3D.sunStartHour && hour < PRESERVE3D.sunEndHour;
 }
 
 /** % khô thêm trong 1 giờ nắng của món này. */
@@ -154,15 +152,14 @@ export function rackSlotColor(foodId: string): number {
   }
 }
 
-/** Tick 1 giờ cho 1 giá: giờ nắng thì mỗi món +tiến độ, giờ mưa
- *  thì mỗi món ướt lại −5% (kể cả ban đêm — đồ phơi ngoài mưa vẫn
- *  ướt). Trả về món VỪA khô xong trong giờ này (để toast 1 lần). */
-export function tickRackHour(rack: DryingRack3D, hour: number, raining: boolean): string[] {
+/** Tick 1 giờ cho 1 giá: giờ nắng thì mỗi món +tiến độ, giờ
+ *  tối thì không khô thêm. Trả về món VỪA khô xong trong giờ này
+ *  (để toast 1 lần). */
+export function tickRackHour(rack: DryingRack3D, hour: number): string[] {
   const finished: string[] = [];
   for (const s of rack.slots) {
     const before = s.progress;
-    if (raining) s.progress = Math.max(0, s.progress - PRESERVE3D.rewetPerHour);
-    else if (isSunnyHour(hour, false)) s.progress = Math.min(100, s.progress + dryRatePerHour(s.foodId));
+    if (isSunnyHour(hour)) s.progress = Math.min(100, s.progress + dryRatePerHour(s.foodId));
     if (before < 100 && s.progress >= 100) finished.push(s.foodId);
   }
   return finished;
@@ -170,10 +167,10 @@ export function tickRackHour(rack: DryingRack3D, hour: number, raining: boolean)
 
 /** Tick 1 giờ cho mọi giá trong quận: gom món vừa khô xong. */
 export function tickRacksHour(
-  racks: readonly DryingRack3D[], zone: string, hour: number, raining: boolean,
+  racks: readonly DryingRack3D[], zone: string, hour: number,
 ): { finished: string[] } {
   const finished: string[] = [];
-  for (const r of racksHere(racks, zone)) finished.push(...tickRackHour(r, hour, raining));
+  for (const r of racksHere(racks, zone)) finished.push(...tickRackHour(r, hour));
   return { finished };
 }
 
@@ -221,11 +218,10 @@ export interface RackWorld3D {
   isInsideBuilding(x: number, z: number): boolean;
   roadEdgeDist(x: number, z: number): number;
   builtNear(x: number, z: number, r: number): boolean;
-  barrelNear(x: number, z: number, r: number): boolean;
   rackNear(x: number, z: number, r: number): boolean;
 }
 
-/** Đặt giá ở (x, z) có hợp lệ không — cùng luật với thùng mưa
+/** Đặt giá ở (x, z) có hợp lệ không — cùng luật với bẫy thú
  *  (chỉ ngoài trời, không trên đường/nước, không sát đồ đã dựng)
  *  + không sát giá phơi khác. */
 export function canPlaceRackAt3D(x: number, z: number, world: RackWorld3D): { ok: boolean; reason: string } {
@@ -234,7 +230,6 @@ export function canPlaceRackAt3D(x: number, z: number, world: RackWorld3D): { ok
   if (world.isInsideBuilding(x, z)) return { ok: false, reason: 'Giá phơi phải đặt ngoài trời mới có nắng!' };
   if (world.roadEdgeDist(x, z) < 0.5) return { ok: false, reason: 'Không đặt giá phơi được trên đường' };
   if (world.builtNear(x, z, 0.9)) return { ok: false, reason: 'Chỗ này đã có đồ xây rồi' };
-  if (world.barrelNear(x, z, PRESERVE3D.rackSpacing)) return { ok: false, reason: 'Chỗ này đã có thùng rồi' };
   if (world.rackNear(x, z, PRESERVE3D.rackSpacing)) return { ok: false, reason: 'Chỗ này đã có giá phơi rồi' };
   return { ok: true, reason: '' };
 }
@@ -268,7 +263,7 @@ export function rackLabel(
   }
   const done = rack.slots.filter((s) => s.progress >= 100).length;
   const hangable = pickHangable(countItem);
-  if (rack.slots.length === 0) return hangable ? '☀️ [E] Treo đồ lên giá phơi (cần nắng — mưa thì ướt lại)' : '☀️ Giá phơi trống — cần Thịt/Cá đã muối, rau củ, quả dại hoặc nấm trong túi';
+  if (rack.slots.length === 0) return hangable ? '☀️ [E] Treo đồ lên giá phơi (cần nắng)' : '☀️ Giá phơi trống — cần Thịt/Cá đã muối, rau củ, quả dại hoặc nấm trong túi';
   const hangHint = done > 0 ? 'thu hoạch đồ khô' : hangable && rack.slots.length < PRESERVE3D.rackSlots ? 'treo thêm đồ' : '';
   return `☀️ [E] Giá phơi (${parts.join(' · ')})${hangHint ? ` — ${hangHint}` : ''}`;
 }
@@ -302,7 +297,6 @@ export function preserveHudText(racks: readonly DryingRack3D[], zoneSlug: string
 export interface PreserveHourlyHost {
   racks: () => DryingRack3D[];
   zone: () => string;
-  raining: () => boolean;
   /** Số zombie sống trong bán kính r quanh (x, z). */
   zombiesNear: (x: number, z: number, r: number) => number;
   rng?: () => number;
@@ -316,12 +310,12 @@ export interface PreserveHourlyResult {
   raided: string[];
 }
 
-/** Tick 1 giờ cho mọi giá trong quận: khô/ướt lại theo nắng mưa,
- *  rồi 03:00 roll phá phách từng giá có đồ đang phơi. */
+/** Tick 1 giờ cho mọi giá trong quận: khô theo nắng, rồi 03:00
+ *  roll phá phách từng giá có đồ đang phơi. */
 export function tickPreserveHourly(host: PreserveHourlyHost, _day: number, hour: number): PreserveHourlyResult {
   const rng = host.rng ?? Math.random;
   const zone = host.zone();
-  const { finished } = tickRacksHour(host.racks(), zone, hour, host.raining());
+  const { finished } = tickRacksHour(host.racks(), zone, hour);
   const raided: string[] = [];
   if (hour === PRESERVE3D.raidHour) {
     for (const r of racksHere(host.racks(), zone)) {
@@ -485,7 +479,7 @@ export function tryRackInteract3D(ctx: InteractCtx): boolean {
   host.placeRack(spot.x, spot.z);
   host.addSurvivalXp(10);
   host.chime();
-  host.toast('☀️ Đã đặt Giá phơi! Treo Thịt/Cá đã muối, rau củ, quả dại hoặc nấm lên [E] — cần nắng, mưa thì ướt lại, coi chừng thú phá ban đêm.');
+  host.toast('☀️ Đã đặt Giá phơi! Treo Thịt/Cá đã muối, rau củ, quả dại hoặc nấm lên [E] — cần nắng, coi chừng thú phá ban đêm.');
   host.persist();
   return true;
 }

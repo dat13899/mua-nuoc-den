@@ -79,7 +79,6 @@ function lcg(seed) {
 // --- 1. Constants ------------------------------------------------------------
 check('gate zombie is 5m (brief)', CARSLEEP3D.gateZombieM === 5, CARSLEEP3D.gateZombieM);
 check('hunger/thirst gate is 10', CARSLEEP3D.hungerGate === 10 && CARSLEEP3D.thirstGate === 10, `${CARSLEEP3D.hungerGate}/${CARSLEEP3D.thirstGate}`);
-check('leak body threshold is 30', CARSLEEP3D.leakBodyMax === 30, CARSLEEP3D.leakBodyMax);
 check('bang radius is 8m, 25%/zombie/hour, max 3 zombies', CARSLEEP3D.bangRadiusM === 8 && CARSLEEP3D.bangPerZombiePerHour === 0.25 && CARSLEEP3D.bangMaxZombies === 3, `${CARSLEEP3D.bangRadiusM}/${CARSLEEP3D.bangPerZombiePerHour}/${CARSLEEP3D.bangMaxZombies}`);
 check('broken body (<30) doubles bang chance, cap 0.9', CARSLEEP3D.bangBrokenBodyMax === 30 && CARSLEEP3D.bangBrokenMult === 2 && CARSLEEP3D.bangCap === 0.9, `${CARSLEEP3D.bangBrokenBodyMax}/${CARSLEEP3D.bangBrokenMult}/${CARSLEEP3D.bangCap}`);
 check('blanket is 1 cloth (not consumed)', CARSLEEP3D.blanketItemId === 'cloth', CARSLEEP3D.blanketItemId);
@@ -91,7 +90,7 @@ const car = (over = {}) => ({
   kind: 'car', body: 100, engine: 100, tires: 100, speed: 0, hasKey: true, hotwired: false, ...over,
 });
 const env = (over = {}) => ({
-  driving: false, raining: false, stormToday: false, food: 80, water: 80, zombieNear: false, ...over,
+  driving: false, food: 80, water: 80, zombieNear: false, ...over,
 });
 check('happy path: parked car with key sleeps fine', carSleepBlocker(car(), env()) === null, carSleepBlocker(car(), env()));
 check('hotwired car sleeps fine (no key needed)', carSleepBlocker(car({ hasKey: false, hotwired: true }), env()) === null, 'blocked');
@@ -107,10 +106,6 @@ check('food 10 blocks sleep (severe hunger)', /Đói/.test(carSleepBlocker(car()
 check('food 11 sleeps fine (boundary)', carSleepBlocker(car(), env({ food: 11 })) === null, carSleepBlocker(car(), env({ food: 11 })));
 check('water 10 blocks sleep (severe thirst)', /Khát/.test(carSleepBlocker(car(), env({ water: 10 })) ?? ''), carSleepBlocker(car(), env({ water: 10 })));
 check('water 11 sleeps fine (boundary)', carSleepBlocker(car(), env({ water: 11 })) === null, carSleepBlocker(car(), env({ water: 11 })));
-check('heavy rain + body 29 blocks sleep (leaky roof)', /dột/.test(carSleepBlocker(car({ body: 29 }), env({ raining: true, stormToday: true })) ?? ''), carSleepBlocker(car({ body: 29 }), env({ raining: true, stormToday: true })));
-check('heavy rain + body 30 sleeps fine (boundary)', carSleepBlocker(car({ body: 30 }), env({ raining: true, stormToday: true })) === null, carSleepBlocker(car({ body: 30 }), env({ raining: true, stormToday: true })));
-check('rain without storm + body 29 sleeps fine (not heavy rain)', carSleepBlocker(car({ body: 29 }), env({ raining: true, stormToday: false })) === null, 'blocked');
-check('storm without rain + body 29 sleeps fine (not raining)', carSleepBlocker(car({ body: 29 }), env({ raining: false, stormToday: true })) === null, 'blocked');
 check('isCarSleepDead matches vehicles3d (any of body/engine/tires 0)', isCarSleepDead({ body: 100, engine: 100, tires: 100 }) === false && isCarSleepDead({ body: 0, engine: 100, tires: 100 }) === true, 'mismatch');
 
 // --- 3. Bang chance + roll -----------------------------------------------------

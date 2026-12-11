@@ -4,7 +4,7 @@
 // - Object ổn định (state, player, inv, combat, zombieSim, manager)
 //   giữ tham chiếu trực tiếp — cùng 1 object, không copy.
 // - Binding bị gán lại (currentMap, zombies, dogs, farmPlots,
-//   forageTraps, rainBarrels, radio, noiseEvents) đọc qua getter —
+//   forageTraps, radio, noiseEvents) đọc qua getter —
 //   main3d dựng literal với `get`, loadZone gán lại mảng mới thì sim
 //   vẫn thấy đúng (mẫu host S8: getter đọc state sống lúc gọi).
 // - Số vô hướng chia sẻ với save/load (farmLastDay, version...) đọc
@@ -23,7 +23,6 @@ import type { Coop3DManager } from './mobileAndCoop3d';
 import type { Interior3DManager } from './interior3d';
 import type { RadioState3D } from './radio3d';
 import type { SurvivorState3D } from './survivor3d';
-import type { RainBarrel3D } from './rainbarrel3d';
 import type { DryingRack3D } from './preserve3d';
 import type { ElectricFence3D, SpikePit3D } from './traps23d';
 import type { SpatialIndex } from './spatial3d';
@@ -57,11 +56,6 @@ export interface SimNoiseEvent {
   radius: number;
 }
 
-/** FX manager — world tick chỉ cần cờ mưa live (không roll mới). */
-export interface SimFx {
-  raining: boolean;
-}
-
 /** Toàn bộ state dùng chung của 1 ván chơi. Getter/setter trỏ về
  *  `let` trong main3d nên save fragment (S8) và system cùng đọc
  *  1 nguồn sự thật — không có bản copy thứ hai để lệch nhau. */
@@ -87,8 +81,6 @@ export interface Sim {
   readonly farmPlots: Plot3D[];
   /** Bẫy theo quận. */
   readonly forageTraps: Trap3D[];
-  /** Thùng mưa theo quận. */
-  readonly rainBarrels: RainBarrel3D[];
   /** Giá phơi theo quận (đợt 5-preserve; loadZone gán lại). */
   readonly dryingRacks: DryingRack3D[];
   /** Hố gai theo quận (đợt 6-traps2; loadZone gán lại). */
@@ -114,8 +106,6 @@ export interface Sim {
   readonly zombieIndex: SpatialIndex;
   /** Thế giới sống: NPC/thú/trực thăng (ôm THREE, giữ tham chiếu). */
   readonly worldMgr: LivingWorld3D;
-  /** Hiệu ứng thế giới: mưa/lửa/máy phát (chỉ đọc cờ mưa ở đây). */
-  readonly fxMgr: SimFx;
   /** Nội thất: cửa/ván/cầu thang. */
   readonly interiorMgr: Interior3DManager;
   /** Co-op: tick đồng đội. */
@@ -124,12 +114,9 @@ export interface Sim {
   farmLastDay: number;
   /** Ngày cuối bẫy đã tick (save field, qua host forage). */
   trapLastDay: number;
-  /** Mốc phút game cuối thùng mưa đã hứng (save/load + reset). */
-  barrelLastAbsMin: number;
-  /** Version tăng khi luống/bẫy/thùng/chó đổi (refresh mesh). */
+  /** Version tăng khi luống/bẫy/chó đổi (refresh mesh). */
   farmVersion: number;
   trapVersion: number;
-  barrelVersion: number;
   /** Version tăng khi giá phơi đổi (refresh mesh). */
   rackVersion: number;
   /** Version tăng khi hố gai / hàng rào điện đổi (refresh mesh). */

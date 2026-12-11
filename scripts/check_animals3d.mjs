@@ -527,39 +527,35 @@ check('wiring: melee kill leaves a carcass + [E] hint (no auto meat) (S10b)',
   !main3d.includes("hunted === 'deer' ? 3 : 1"), '');
 check('wiring: gun kill also leaves a carcass (hitAnimalNear at the impact point) (S10b)',
   sliceBetween(combatSrc, 'const aim = 1 + (h.aimingLevel() - 1) * 0.1;', 'h.syncHud();\n  }\n\n  throwMolotov(): void {').includes('hitAnimalNear(p.x + dx * hitDist'), '');
-check('wiring: registry order is traps (80) -> barrel (85) -> butcher (88) -> farming (90)',
+check('wiring: registry order is traps (80) -> butcher (88) -> farming (90)',
   (() => {
     // S5: the trap entry lives in forage3d.ts (registerTrapInteracts);
-    // S6c2: rain-barrel in rainbarrel3d.ts, butcher in animals3d.ts,
+    // S6c2: butcher in animals3d.ts,
     // farm in farming3d.ts — merge all tables like check_forage3d.
     const forage3d = readFileSync('src/renderer3d/forage3d.ts', 'utf8');
-    const rainbarrel3d = readFileSync('src/renderer3d/rainbarrel3d.ts', 'utf8');
     const farming3d = readFileSync('src/renderer3d/farming3d.ts', 'utf8');
     const regPairs = [
       ...main3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
       ...forage3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
-      ...rainbarrel3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
       ...animals3dSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
       ...farming3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
     ].map((m) => [m[1], Number(m[2])]);
     const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
-    return pri('trap') === 80 && pri('rain-barrel') === 85 && pri('butcher') === 88 && pri('farm') === 90;
+    return pri('trap') === 80 && pri('butcher') === 88 && pri('farm') === 90;
   })(), '');
-check('wiring: butcher prompt lives in the butcher registry entry after the barrel, before the farm plot (same order as the handler)',
+check('wiring: butcher prompt lives in the butcher registry entry after the trap, before the farm plot (same order as the handler)',
   (() => {
     // S6c2: prompts live in their own modules now — order is by
-    // registry priority (85 barrel < 88 butcher < 90 farm), and each
+    // registry priority (80 trap < 88 butcher < 90 farm), and each
     // prompt string lives in its module's entry.
-    const rainbarrel3d = readFileSync('src/renderer3d/rainbarrel3d.ts', 'utf8');
     const farming3d = readFileSync('src/renderer3d/farming3d.ts', 'utf8');
     const regPairs = [
-      ...rainbarrel3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
       ...animals3dSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
       ...farming3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
     ].map((m) => [m[1], Number(m[2])]);
     const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
-    return pri('rain-barrel') === 85 && pri('butcher') === 88 && pri('farm') === 90 &&
-      rainbarrel3d.includes('barrelLabel3D(') && animals3dSrc.includes('butcherPromptText3D(ctx)') &&
+    return pri('butcher') === 88 && pri('farm') === 90 &&
+      animals3dSrc.includes('butcherPromptText3D(ctx)') &&
       farming3d.includes('plotLabel3D(p)');
   })(), '');
 check('wiring: no stale prompt after a kill (registry resolves fresh every frame, no farm prompt cache)',

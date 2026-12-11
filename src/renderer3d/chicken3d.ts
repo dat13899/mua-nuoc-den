@@ -16,7 +16,7 @@
 //   ở lại chuồng/quận của nó, đúng kiểu gia súc B42: người chơi phải
 //   quay lại chuồng để cho ăn / thu trứng.
 // - Gà mái CHỈ đẻ khi có chuồng: chuồng chế [C] 6 Ván gỗ + 6 Đinh,
-//   cần Chế tạo 2 (rẻ hơn thùng mưa để làm sớm được). Gà mái trưởng
+//   cần Chế tạo 2 (rẻ để làm sớm được). Gà mái trưởng
 //   thành (20–400 ngày tuổi), đã thuần, ở trong chuồng, Đói > 30,
 //   Khát > 30, không bệnh, chuồng chưa đầy trứng (tối đa 6) → 90%
 //   đẻ 1 trứng/ngày vào chuồng. Gà không có chuồng KHÔNG đẻ.
@@ -434,7 +434,7 @@ export function cleanCoop3D(coop: CoopState3D): void {
   coop.cleanliness = 100;
 }
 
-/** Craft check for a coop (mirrors canCraftRainBarrel): 6 planks +
+/** Craft check for a coop: 6 planks +
  *  6 nails, Crafting 2. */
 export function canCraftChickenCoop(
   planks: number,
@@ -450,7 +450,7 @@ export function canCraftChickenCoop(
 }
 
 /** Blocker line for the [C] craft modal (same shape as
- *  rainBarrelBlocker): '' when craftable, else what is missing. */
+ *  chickenCoopBlocker in older code): '' when craftable, else what is missing. */
 export function chickenCoopBlocker(planks: number, nails: number, carpentryLevel: number): string {
   return canCraftChickenCoop(planks, nails, carpentryLevel).reason;
 }
@@ -1010,7 +1010,7 @@ export function tryChickenInteract3D(ctx: InteractCtx): boolean {
 // --- Coop [E] entry ---------------------------------------------------------
 // Entry 'chicken-coop' sống ở đây: gần chuồng có sẵn thì mở modal
 // chuồng (thu trứng / cho ăn / cho uống / dọn); đang cầm chuồng
-// trong túi thì đặt chuồng ở đây (như entry 'rain-barrel').
+// trong túi thì đặt chuồng ở đây (như entry 'drying-rack').
 
 /** Những gì logic chuồng cần từ thế giới game — main3d bind 1 lần
  *  ở boot (coopHost) và gắn vào InteractCtx. */

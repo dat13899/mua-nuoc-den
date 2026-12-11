@@ -57,7 +57,7 @@ const {
 // --- helpers ---------------------------------------------------------------
 const baseTextCtx = (over = {}) => ({
   day: 3, hour: 9, signal: 'clear', herd: null, zombiesNear100: 3,
-  rainTomorrow: false, stormTomorrow: false, siegeTonight: false,
+  stormTomorrow: false, siegeTonight: false,
   meetup: null,
   ...over,
 });
@@ -236,8 +236,6 @@ assert(SURVIVOR_CONTACTS.length === TRADER_SPOTS.length,
   const tStorm = buildSurvivorText(baseTextCtx({ stormTomorrow: true, siegeTonight: true }));
   assert(tStorm.includes('SIÊU BÃO BẮC BỘ'), 'storm tomorrow must be warned');
   assert(tStorm.includes('CÔNG THÀNH'), 'siege tonight must be warned');
-  const tRain = buildSurvivorText(baseTextCtx({ rainTomorrow: true }));
-  assert(tRain.includes('Ngày mai có mưa'), 'rain tomorrow must be warned');
   assert(!buildSurvivorText(baseTextCtx({})).includes('SIÊU BÃO') && !buildSurvivorText(baseTextCtx({})).includes('CÔNG THÀNH'),
     'clear weather must not warn of storm/siege');
   // Sóng yếu: chỉ chuyện + tin an toàn, KHÔNG rao đổi đồ.
@@ -353,7 +351,6 @@ assert(SURVIVOR_CONTACTS.length === TRADER_SPOTS.length,
       survivor: () => surv,
       herd: () => null,
       zombiesNear100: () => 3,
-      rainTomorrow: () => false,
       stormTomorrow: () => false,
       siegeTonight: () => false,
       meetupDist: () => null,

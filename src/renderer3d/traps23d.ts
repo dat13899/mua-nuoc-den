@@ -67,7 +67,7 @@ export const TRAPS2 = {
   /** Tỉ lệ zombie né hố gai ĐÃ thấy (đã dính 1 lần) khi đi qua
    *  lần nữa. */
   dodgeChance: 0.5,
-  /** Tầm [E] của hố gai / hàng rào (như thùng mưa / giá phơi). */
+  /** Tầm [E] của hố gai / hàng rào (như bẫy thú / giá phơi). */
   pitReach: 2.8,
   fenceReach: 2.8,
   /** Khoảng cách tối thiểu giữa 2 bẫy / với đồ đã dựng. */
@@ -104,7 +104,7 @@ export function newElectricFence3D(id: number, x: number, z: number, zone: strin
   return { id, x, z, zone, zaps: 0 };
 }
 
-/** Hố gai trong quận hiện tại (bẫy theo quận như thùng mưa/giá). */
+/** Hố gai trong quận hiện tại (bẫy theo quận như giá phơi). */
 export function pitsHere(pits: readonly SpikePit3D[], zone: string): SpikePit3D[] {
   return pits.filter((p) => (p.zone ?? zone) === zone);
 }
@@ -174,14 +174,13 @@ export interface Trap2World3D {
   isInsideBuilding(x: number, z: number): boolean;
   roadEdgeDist(x: number, z: number): number;
   builtNear(x: number, z: number, r: number): boolean;
-  barrelNear(x: number, z: number, r: number): boolean;
   rackNear(x: number, z: number, r: number): boolean;
   pitNear(x: number, z: number, r: number): boolean;
   fenceNear(x: number, z: number, r: number): boolean;
 }
 
-/** Đặt hố gai ở (x, z) có hợp lệ không — cùng luật với giá phơi /
- *  thùng mưa (chỉ ngoài trời, không trên đường/nước, không sát đồ
+/** Đặt hố gai ở (x, z) có hợp lệ không — cùng luật với giá phơi
+ *  (chỉ ngoài trời, không trên đường/nước, không sát đồ
  *  đã dựng) + tối đa 6 hố toàn thế giới. */
 export function canPlaceSpikePitAt3D(
   x: number, z: number, world: Trap2World3D, pitCount: number,
@@ -192,7 +191,6 @@ export function canPlaceSpikePitAt3D(
   if (world.isInsideBuilding(x, z)) return { ok: false, reason: 'Hố gai phải đặt ngoài trời!' };
   if (world.roadEdgeDist(x, z) < 0.5) return { ok: false, reason: 'Không đặt hố gai được trên đường' };
   if (world.builtNear(x, z, 0.9)) return { ok: false, reason: 'Chỗ này đã có đồ xây rồi' };
-  if (world.barrelNear(x, z, TRAPS2.placeSpacing)) return { ok: false, reason: 'Chỗ này đã có thùng rồi' };
   if (world.rackNear(x, z, TRAPS2.placeSpacing)) return { ok: false, reason: 'Chỗ này đã có giá phơi rồi' };
   if (world.pitNear(x, z, TRAPS2.placeSpacing)) return { ok: false, reason: 'Chỗ này đã có hố gai rồi' };
   if (world.fenceNear(x, z, TRAPS2.placeSpacing)) return { ok: false, reason: 'Chỗ này đã có hàng rào điện rồi' };
@@ -209,7 +207,6 @@ export function canPlaceFenceAt3D(
   if (world.isInsideBuilding(x, z)) return { ok: false, reason: 'Hàng rào điện phải đặt ngoài trời!' };
   if (world.roadEdgeDist(x, z) < 0.5) return { ok: false, reason: 'Không đặt hàng rào điện được trên đường' };
   if (world.builtNear(x, z, 0.9)) return { ok: false, reason: 'Chỗ này đã có đồ xây rồi' };
-  if (world.barrelNear(x, z, TRAPS2.placeSpacing)) return { ok: false, reason: 'Chỗ này đã có thùng rồi' };
   if (world.rackNear(x, z, TRAPS2.placeSpacing)) return { ok: false, reason: 'Chỗ này đã có giá phơi rồi' };
   if (world.pitNear(x, z, TRAPS2.placeSpacing)) return { ok: false, reason: 'Chỗ này đã có hố gai rồi' };
   if (world.fenceNear(x, z, TRAPS2.placeSpacing)) return { ok: false, reason: 'Chỗ này đã có hàng rào điện rồi' };

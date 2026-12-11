@@ -24,9 +24,8 @@ import { nearestCorpse } from './pillar2_3d';
 //   năng Sinh tồn (bắt đầu Lv.1, không phải Lv.0 như skill 2D):
 //   lớn nhanh +7%/cấp trên Lv.1, yield +1 mỗi 3 cấp trên Lv.1,
 //   câu nhanh hơn khi lên cấp (thời gian chờ giảm theo cấp).
-// - Mưa tưới hộ một phần: +30 nước/ngày mưa (trừ 20 khô ráo còn
-//   +10 ròng) — mưa một mình giữ cây sống nhưng lớn chậm vì nước
-//   hiếm khi đạt 50; vẫn phải tưới tay khi nắng.
+// - Chỉ tưới tay mới có nước: đất khô 20/ngày, cây chết sau 3 ngày
+//   khô — phải tưới tay thường xuyên.
 // - Không có phân compost 3D (chưa có item phân) nên không có
 //   bonus bón phân; không có cần câu riêng — câu bằng tay + giun.
 export type CropId3D = 'cabbage' | 'carrot' | 'potato' | 'tomato' | 'herbs';
@@ -71,8 +70,6 @@ export const FARM3D = {
   waterPerBottle: 50,
   /** soil dries by this much per in-game day */
   waterDrainPerDay: 20,
-  /** rain adds this much soil water per rainy day (partial: net +10) */
-  rainWaterPerDay: 30,
   /** consecutive dry days that kill the plant */
   dryDeathDays: 3,
   maxWater: 100,
@@ -116,13 +113,12 @@ export function farmingYieldBonus3D(survivalLevel: number): number {
 }
 
 /**
- * Advance one plot by one in-game day. Order per day: rain waters
- * (+30), soil dries (-20), then a watered plant grows at the rate
- * set by its remaining water; a dry plant counts a dry day and dies
- * on the 3rd consecutive one. A dead or empty plot only dries.
+ * Advance one plot by one in-game day. Order per day: soil dries
+ * (-20), then a watered plant grows at the rate set by its
+ * remaining water; a dry plant counts a dry day and dies on the
+ * 3rd consecutive one. A dead or empty plot only dries.
  */
-export function tickPlotDay(p: Plot3D, raining: boolean, survivalLevel = 1): void {
-  p.water = Math.min(FARM3D.maxWater, p.water + (raining ? FARM3D.rainWaterPerDay : 0));
+export function tickPlotDay(p: Plot3D, survivalLevel = 1): void {
   p.water = Math.max(0, p.water - FARM3D.waterDrainPerDay);
   if (!p.crop || p.dead) return;
   if (p.water <= 0) {
@@ -145,10 +141,10 @@ export function tickPlotDay(p: Plot3D, raining: boolean, survivalLevel = 1): voi
 
 /** Advance every plot by `days` whole in-game days (day jumps from
  *  debug set-day / sleep / natural rollover all funnel through here). */
-export function advancePlots(plots: Plot3D[], days: number, raining: boolean, survivalLevel = 1): void {
+export function advancePlots(plots: Plot3D[], days: number, survivalLevel = 1): void {
   const n = Math.max(0, Math.floor(days));
   for (let d = 0; d < n; d++) {
-    for (const p of plots) tickPlotDay(p, raining, survivalLevel);
+    for (const p of plots) tickPlotDay(p, survivalLevel);
   }
 }
 

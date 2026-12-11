@@ -209,18 +209,7 @@ check(
   'set-day controls missing',
 );
 
-// --- weather: sun / rain right now (the game has no storm system) ---
-check(
-  'debug: debugSetWeather() toggles rain via fxMgr.setRaining',
-  /debugSetWeather\(raining: boolean\): void \{/.test(dbg)
-    && sliceBetween(dbg, 'debugSetWeather', 'debugSpawnZombieNear').includes('fxMgr.setRaining(raining);'),
-  'debugSetWeather missing or does not call setRaining',
-);
-check(
-  'debug: weather panel buttons exist (sun / rain)',
-  dbg.includes('debug-weather-sun') && dbg.includes('debug-weather-rain'),
-  'weather buttons missing',
-);
+// --- weather: đã bỏ hẳn (feat-norain) — không còn debugSetWeather / nút thời tiết ---
 
 // --- enter nearest house: open its door, step inside, cutaway follows ---
 check(
@@ -272,12 +261,11 @@ check(
   'give-item controls missing',
 );
 
-// --- panel status line shows freeze-time and weather state ---
+// --- panel status line shows freeze-time state ---
 check(
-  'debug: panel status line shows time-freeze and weather state',
-  sliceBetween(dbg, 'debugRefreshPos', '').includes('debugFlags.freezeTime')
-    && sliceBetween(dbg, 'debugRefreshPos', '').includes('fxMgr.raining'),
-  'status line does not show freeze-time/weather',
+  'debug: panel status line shows time-freeze state',
+  sliceBetween(dbg, 'debugRefreshPos', '').includes('debugFlags.freezeTime'),
+  'status line does not show freeze-time',
 );
 
 // --- CSS + docs ---

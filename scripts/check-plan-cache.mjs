@@ -26,7 +26,7 @@
 //   Ngoại lệ: ở check determinism, call ĐẦU được migrate sang cache
 //   thì phép so trở thành cache-vs-live — vẫn có ý nghĩa (vừa kiểm
 //   determinism vừa kiểm cache đúng), và fail ầm ĩ nếu lệch.
-// - Plan là plain data (xem CityDetails/StreetDetails/CityPuddle:
+// - Plan là plain data (xem CityDetails/StreetDetails:
 //   chỉ số/chuỗi/mảng) nên JSON round-trip giữ nguyên giá trị; hầu hết
 //   các check chỉ đọc .bIdx/.x/.length, KHÔNG dựa vào identity object
 //   giữa litWindows và windows. NGOẠI LỆ duy nhất: check_3d_city_assert
@@ -36,7 +36,7 @@
 //   buildCity3D KHÔNG cache MESH qua lần chạy (trả về THREE.Group +
 //   closure — không serialize được mà không viết lại builder; xem báo
 //   cáo tầng 2: 10 check đọc geometry live + gọi closure mutate
-//   setNightFactor/setCutawayBuilding/setPuddleWetness... — mesh vẫn
+//   setNightFactor/setCutawayBuilding... — mesh vẫn
 //   build live mỗi lần từ code hiện tại, chỉ bỏ phần plan lại).
 // - Tính theo từng file (kind, zone), lazy: check nào cần file nào thì
 //   file đó mới được tính (solo 1 check không phải plan hết 4 quận như
@@ -212,7 +212,7 @@ function computeLive(kind, zone) {
   buildSyncCached({ entryPoints: [PLAN_ENTRY], bundle: true, format: 'cjs', outfile: tmpOut });
   const m = require(tmpOut);
   const map = JSON.parse(readFileSync(`public/maps/${zone}.json`, 'utf8'));
-  const fn = kind === 'city' ? m.planCityDetails : kind === 'street' ? m.planStreetDetails : m.planPuddles;
+  const fn = kind === 'city' ? m.planCityDetails : m.planStreetDetails;
   const out = fn(map);
   try { rmSync(tmpOut); } catch { /* bỏ qua */ }
   return out;
@@ -286,14 +286,14 @@ function getCachedPlanInner(kind, zone) {
 }
 
 /**
- * Lấy plan đã cache cho (kind, zone). kind: 'city' | 'street' | 'puddles'.
+ * Lấy plan đã cache cho (kind, zone). kind: 'city' | 'street'.
  * Chỉ dùng cho plan KHÔNG power opts (xem ghi chú đầu file). Trả về
  * object mới mỗi lần gọi (JSON.parse) nên caller mutate thoải mái.
  * Mọi lỗi đường cache đều rơi về tính live — không bao giờ fail check
  * chỉ vì cache.
  */
 export function getCachedPlan(kind, zone) {
-  if (!['city', 'street', 'puddles'].includes(kind)) throw new Error(`getCachedPlan: kind lạ ${kind}`);
+  if (!['city', 'street'].includes(kind)) throw new Error(`getCachedPlan: kind lạ ${kind}`);
   if (!ZONES.includes(zone)) throw new Error(`getCachedPlan: zone lạ ${zone}`);
   try {
     return getCachedPlanInner(kind, zone);
@@ -303,7 +303,7 @@ export function getCachedPlan(kind, zone) {
 }
 
 /**
- * Bộ 3 plan cho buildCity3D(map, power?, plans) — dùng trong các check
+ * Bộ 2 plan cho buildCity3D(map, power?, plans) — dùng trong các check
  * mesh-level: buildCity3D(map, undefined, getPlansForBuild(zone)).
  * Có power opts thì buildCity3D tự bỏ qua plans và plan live như cũ.
  * (Tầng 2: thay getRunPlansForBuild của tầng 1 — cùng hình dạng, nhưng
@@ -313,6 +313,5 @@ export function getPlansForBuild(zone) {
   return {
     city: getCachedPlan('city', zone),
     street: getCachedPlan('street', zone),
-    puddles: getCachedPlan('puddles', zone),
   };
 }

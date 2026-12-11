@@ -6,18 +6,14 @@ export {
   lightningFleeTarget, lightningStrikesThisHour, pickSiegeSpot,
   pickSiegeSpots, serializeSiege, siegeNightOngoing,
   siegeShouldDisperse, siegeSize, siegeWillHappen,
-  stormBarrelFillMult, stormHearingRadius, stormRainsAllDay,
-  stormWillHappen,
+  stormHearingRadius, stormWillHappen,
 } from '../src/renderer3d/siege3d';
 export type { SiegeState3D } from '../src/renderer3d/siege3d';
 export {
   RADIO3D, buildBroadcastText, deserializeRadio, freshRadio3d,
-  hashDay, heliWillFly, pickBroadcastKind, rainWillFall,
+  hashDay, heliWillFly, pickBroadcastKind,
   supplyDropWillHappen, tickRadio,
 } from '../src/renderer3d/radio3d';
 export type { RadioCtx, RadioState3D } from '../src/renderer3d/radio3d';
 export { erosionStageForDay3D } from '../src/renderer3d/forage3d';
-export {
-  RAINBARREL3D, fillBarrelRain, newRainBarrel3D, tickRainBarrels,
-} from '../src/renderer3d/rainbarrel3d';
 export { ZombieAi3D } from '../src/renderer3d/zombieAi3d';

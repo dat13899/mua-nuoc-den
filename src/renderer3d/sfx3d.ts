@@ -1,6 +1,6 @@
 // Lightweight procedural Web Audio SFX for the 3D Hanoi Survival game (zero asset latency).
 
-import { AMBIENCE3D, chordAt, groanLevel, nextGroanDelayMs, rainLevel, windLevel } from './ambience3d';
+import { AMBIENCE3D, chordAt, groanLevel, nextGroanDelayMs, windLevel } from './ambience3d';
 
 let ctx: AudioContext | null = null;
 
@@ -46,13 +46,12 @@ export function isSfxMuted(): boolean { return sfxMuted; }
 // volume chung; tắt nhạc/ambient chỉ đưa gain riêng về 0.
 // Nhạc: pad hợp âm chậm (Am–F–Dm–E, mỗi hợp 8s, oscillator triangle
 // qua lowpass, attack/release chậm để nối hợp âm không giật).
-// Ambient: noise mưa/gió loop + tiếng zombie rên xa theo khoảng cách
+// Ambient: noise gió loop + tiếng zombie rên xa theo khoảng cách
 // (main3d truyền khoảng cách gần nhất đã có sẵn, không tính lại).
 // Chỉ tổng hợp bằng Web Audio, KHÔNG tải file nhạc ngoài.
 export interface AmbienceEnv {
   /** Đang chơi (false = menu: chỉ nhạc, không ambient). */
   inGame: boolean;
-  raining: boolean;
   storm: boolean;
   /** Khoảng cách zombie sống gần nhất (m), Infinity = không có. */
   nearestZombieM: number;
@@ -73,7 +72,6 @@ export interface AmbienceState {
   musicGain: number;
   ambientGain: number;
   /** Mức ambient hiện tại (0 = tắt/không có). */
-  rain: number;
   wind: number;
   groan: number;
   /** Trạng thái AudioContext thật ('running' | 'suspended' | 'none'). */
@@ -92,7 +90,6 @@ let ambienceStarted = false;
 let nextChordAt = 0;
 let chordStep = 0;
 let nextGroanAt = 0;
-let curRain = 0;
 let curWind = 0;
 let curGroan = 0;
 let sharedNoise: AudioBuffer | null = null;
@@ -100,7 +97,7 @@ let sharedNoise: AudioBuffer | null = null;
 /** Gain nhạc hiệu dụng: tắt -> 0, bật -> 0,06 × musicVolume
  *  (nhạc 50% thì gain thật 0,03). */
 function musicTargetGain(): number { return musicOn ? AMBIENCE3D.musicGain * musicVolume : 0; }
-/** Gain ambient hiệu dụng: tắt -> 0, bật -> ambientVolume; mưa/gió/
+/** Gain ambient hiệu dụng: tắt -> 0, bật -> ambientVolume; gió/
  *  rên đi qua node này nên nhân chung theo ambientVolume. */
 function ambientTargetGain(): number { return ambientOn ? ambientVolume : 0; }
 
@@ -139,15 +136,15 @@ export function setMusicVolume(v: number): void {
   if (musicGainNode && ctx) musicGainNode.gain.setTargetAtTime(musicTargetGain(), ctx.currentTime, 0.3);
 }
 export function getMusicVolume(): number { return musicVolume; }
-/** Bật/tắt ambient mưa/gió/rên (mặc định bật). */
+/** Bật/tắt ambient gió/rên (mặc định bật). */
 export function setAmbientEnabled(on: boolean): void {
   ambientOn = on;
   if (ambientGainNode && ctx) ambientGainNode.gain.setTargetAtTime(ambientTargetGain(), ctx.currentTime, 0.3);
-  if (!on) { curRain = 0; curWind = 0; curGroan = 0; }
+  if (!on) { curWind = 0; curGroan = 0; }
 }
 export function isAmbientEnabled(): boolean { return ambientOn; }
 /** Âm lượng ambient 0..1 (UI cài đặt truyền volume % / 100) —
- *  mưa/gió/rên đi qua gain node ambient nên nhân chung theo mức này. */
+ *  gió/rên đi qua gain node ambient nên nhân chung theo mức này. */
 export function setAmbientVolume(v: number): void {
   ambientVolume = Math.max(0, Math.min(1, v));
   if (ambientGainNode && ctx) ambientGainNode.gain.setTargetAtTime(ambientTargetGain(), ctx.currentTime, 0.3);
@@ -162,7 +159,7 @@ function noiseBuffer(c: AudioContext): AudioBuffer {
   }
   return sharedNoise;
 }
-/** Tạo 1 loop noise qua filter: mưa = lowpass 1200Hz, gió = lowpass 300Hz. */
+/** Tạo 1 loop noise qua filter: gió = lowpass 300Hz. */
 function startNoiseLoop(c: AudioContext, cutoff: number): { src: AudioBufferSourceNode; g: GainNode } {
   const src = c.createBufferSource();
   src.buffer = noiseBuffer(c);
@@ -176,12 +173,10 @@ function startNoiseLoop(c: AudioContext, cutoff: number): { src: AudioBufferSour
   src.start();
   return { src, g };
 }
-let rainLoop: { src: AudioBufferSourceNode; g: GainNode } | null = null;
 let windLoop: { src: AudioBufferSourceNode; g: GainNode } | null = null;
 function startAmbience(c: AudioContext): void {
   musicDest(c);
   ambientDest(c);
-  rainLoop = startNoiseLoop(c, 1200);
   windLoop = startNoiseLoop(c, 300);
   ambienceStarted = true;
   nextChordAt = 0;
@@ -243,12 +238,9 @@ export function tickAmbience(env: AmbienceEnv): void {
       chordStep++;
     }
   }
-  // Ambient: mưa/gió theo thời tiết, rên theo zombie gần nhất.
-  const rainTarget = env.inGame && ambientOn ? rainLevel(env.raining, env.storm) : 0;
-  const windTarget = env.inGame && ambientOn ? windLevel(env.raining, env.storm) : 0;
-  curRain = rainTarget;
+  // Ambient: gió theo thời tiết, rên theo zombie gần nhất.
+  const windTarget = env.inGame && ambientOn ? windLevel(env.storm) : 0;
   curWind = windTarget;
-  if (rainLoop) rainLoop.g.gain.setTargetAtTime(rainTarget, now, 0.5);
   if (windLoop) windLoop.g.gain.setTargetAtTime(windTarget, now, 0.5);
   curGroan = 0;
   if (env.inGame && ambientOn && env.nearestZombieM < AMBIENCE3D.groanRadiusM) {
@@ -272,7 +264,6 @@ export function ambienceState(): AmbienceState {
     ambientAudible: ambienceStarted && ambientOn && ambientVolume > 0 && audible,
     musicGain: musicTargetGain(),
     ambientGain: ambientTargetGain(),
-    rain: curRain,
     wind: curWind,
     groan: curGroan,
     ctxState: ctx ? ctx.state : 'none',

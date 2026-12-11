@@ -630,7 +630,7 @@ export function tryTrapInteract3D(ctx: InteractCtx): boolean {
 /** Đăng ký entry 'trap' vào registry [E] (gọi 1 lần ở boot trong
  *  main3d.ts, thay cho entry inline cũ trong registerAllInteracts).
  *  Priority 80, radius TRAPS3D.reach, group 'placed' — giữ nguyên
- *  thứ tự thật (sau vehicle 70, trước rain-barrel 85). */
+ *  thứ tự thật (sau vehicle 70, trước giá phơi 86). */
 export function registerTrapInteracts(): void {
   registerInteract({
     id: 'trap', priority: 80, group: 'placed', radius: TRAPS3D.reach,

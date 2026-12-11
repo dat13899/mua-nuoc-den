@@ -1,4 +1,4 @@
-// 3D Rain Storm, Molotov Fire Pools, Placed Wooden Walls, Generators & Zone Portals.
+// 3D Weather Effects, Molotov Fire Pools, Placed Wooden Walls, Generators & Zone Portals.
 
 import * as THREE from 'three';
 import type { ZoneId } from '../zones';
@@ -12,7 +12,6 @@ import {
 } from './generator3d';
 import { registerInteract, type InteractCtx } from './interact3d';
 import { onHour } from './clock3d';
-import { rainWillFall } from './radio3d';
 import { STORM3D, lightningFleeTarget, lightningIsCloseStrike, lightningStrikesThisHour, stormWillHappen } from './siege3d';
 import { LIGHTNINGFIRE3D, lightningCloseToast, lightningHouseToast, lightningKillToast, lightningShockToast, lightningTreeToast, type LightningStrikeResult } from './lightningfire3d';
 
@@ -24,20 +23,6 @@ export interface FirePool3D {
   mesh: THREE.Mesh;
   light: THREE.PointLight;
 }
-
-/** Đợt 21 nightrain — hạt mưa đọc được cả trong ảnh tĩnh: hộp mưa
- *  dày gấp đôi (0.04 -> 0.09m, ~2-3px ở góc phố), cao hơn (1.3 ->
- *  1.9m), nhiều hạt hơn (750 -> 1200) gom hẹp quanh camera (±47.5
- *  -> ±35m), đục hơn (0.48 -> 0.62, bão 0.75 -> 0.85). Probe đo
- *  thật: mưa cũ 81 hạt lọt khung, vệt cao TB 29px nhưng rộng chỉ
- *  ~1.5px + mờ 0.48 nên ảnh tĩnh không thấy mưa. */
-export const RAIN_COUNT_3D = 1200;
-export const RAIN_DROP_W_3D = 0.09;
-export const RAIN_DROP_H_3D = 1.9;
-export const RAIN_SPREAD_3D = 35;
-export const RAIN_OPACITY_3D = 0.62;
-export const RAIN_OPACITY_STORM_3D = 0.85;
-export const RAIN_COLOR_3D = 0xd6e9ff;
 
 export interface PlacedWall3D {
   x: number;
@@ -66,70 +51,21 @@ export interface ZonePortal3D {
 }
 
 export class WorldEffects3D {
-  private rainMesh: THREE.InstancedMesh;
-  private rainData: { ox: number; oy: number; oz: number; sp: number }[] = [];
-  private readonly RAIN_COUNT = RAIN_COUNT_3D;
-  public raining = false;
-
   public fires: FirePool3D[] = [];
   public walls: PlacedWall3D[] = [];
   public generators: Generator3D[] = [];
   public portals: ZonePortal3D[] = [];
 
   private fxGroup = new THREE.Group();
-  private dummy = new THREE.Object3D();
-  /** loop7-siege: bão thì mưa nặng hạt hơn (tốc độ rơi ×1,6, mờ
-   *  hơn) — setStorm bật/tắt cùng setRaining lúc 06:00. */
-  private stormMode = false;
   private flashLight: THREE.PointLight;
   private flashT = 0;
 
   constructor(private readonly scene: THREE.Scene) {
     this.scene.add(this.fxGroup);
-    const rainGeo = new THREE.BoxGeometry(RAIN_DROP_W_3D, RAIN_DROP_H_3D, RAIN_DROP_W_3D);
-    const rainMat = new THREE.MeshBasicMaterial({ color: RAIN_COLOR_3D, transparent: true, opacity: RAIN_OPACITY_3D });
-    this.rainMesh = new THREE.InstancedMesh(rainGeo, rainMat, this.RAIN_COUNT);
-    this.rainMesh.visible = false;
-    // Đợt 21 nightrain — KHÔNG cull mesh mưa: đám mây mưa bám
-    // camera (tâm = vị trí người chơi, cập nhật mỗi frame) nên
-    // frustum culling vô nghĩa với nó. Ngược lại, boundingSphere
-    // của InstancedMesh chỉ tính 1 lần rồi cache — lần đầu mesh
-    // hiện mà ma trận instance còn là 0 (trước update() đầu tiên)
-    // thì sphere = sphere của geometry (r≈2m tại gốc tọa độ);
-    // sphere 2m đó ra khỏi khung nhìn là cả 1200 hạt bị cull hết
-    // (probe đo thật: renderer.info calls/tris BẬT mưa = TẮT mưa,
-    // ảnh chụp 0 vệt mưa dù ma trận hạt đúng + 216 hạt lọt khung).
-    this.rainMesh.frustumCulled = false;
-    this.scene.add(this.rainMesh);
     // loop7-siege: chớp sét — đèn trắng mạnh, tắt dần trong 0,5s.
     this.flashLight = new THREE.PointLight(0xdfeaff, 0, 120);
     this.flashLight.position.set(0, 40, 0);
     this.scene.add(this.flashLight);
-
-    for (let i = 0; i < this.RAIN_COUNT; i++) {
-      this.rainData.push({
-        ox: (Math.random() - 0.5) * RAIN_SPREAD_3D * 2,
-        oy: Math.random() * 38,
-        oz: (Math.random() - 0.5) * RAIN_SPREAD_3D * 2,
-        sp: 26 + Math.random() * 12,
-      });
-    }
-  }
-
-  setRaining(on: boolean): void {
-    this.raining = on;
-    this.rainMesh.visible = on;
-  }
-
-  /** loop7-siege: bật/tắt chế độ bão (mưa xối xả: rơi nhanh ×1,6,
-   *  hạt mưa đục hơn). Chỉ có ý nghĩa khi đang mưa. */
-  setStorm(on: boolean): void {
-    this.stormMode = on;
-    (this.rainMesh.material as THREE.MeshBasicMaterial).opacity = on ? RAIN_OPACITY_STORM_3D : RAIN_OPACITY_3D;
-  }
-
-  get isStorm(): boolean {
-    return this.stormMode;
   }
 
   /** loop7-siege: chớp sáng màn hình khi sét đánh gần. */
@@ -256,23 +192,10 @@ export class WorldEffects3D {
     }
   }
 
-  update(dt: number, elapsed: number, focusX: number, focusZ: number): void {
+  update(dt: number, elapsed: number, _focusX: number, _focusZ: number): void {
     if (this.flashT > 0) {
       this.flashT = Math.max(0, this.flashT - dt);
       this.flashLight.intensity = 500 * (this.flashT / 0.5);
-    }
-    if (this.raining) {
-      for (let i = 0; i < this.RAIN_COUNT; i++) {
-        const r = this.rainData[i];
-        r.oy -= r.sp * (this.stormMode ? 1.6 : 1) * dt;
-        if (r.oy < 0.2) r.oy = 36 + Math.random() * 6;
-        this.dummy.position.set(focusX + r.ox, r.oy, focusZ + r.oz);
-        this.dummy.rotation.set(0, 0, 0.14);
-        this.dummy.scale.setScalar(1);
-        this.dummy.updateMatrix();
-        this.rainMesh.setMatrixAt(i, this.dummy.matrix);
-      }
-      this.rainMesh.instanceMatrix.needsUpdate = true;
     }
 
     // Animate fire pools
@@ -362,13 +285,11 @@ export function registerPortalInteracts(): void {
 }
 
 // --- Hourly (S7): trời/bão/sét — block 1+2 của runHourlyTick --------
-// Thứ tự: 'sky' (06:00/17:00/20:00 đổi sáng + mưa/bão theo lịch
+// Thứ tự: 'sky' (06:00/17:00/20:00 đổi sáng + bão theo lịch
 // hash) trước 'lightning' (sét giờ bão). Cả hai dùng chung host
 // SkyHourlyHost (ánh sáng + fxMgr + zombie sống để sét dọa chạy).
 export interface SkyHourlyHost {
   setSky(mode: 'day' | 'sunset' | 'night'): void;
-  setRaining(b: boolean): void;
-  setStorm(b: boolean): void;
   flashLightning(x: number, z: number): void;
   /** Zombie sống lúc gọi (host trả mảng live của main3d). */
   zombies(): ReadonlyArray<{ alive: boolean; x: number; z: number }>;
@@ -381,7 +302,7 @@ export interface SkyHourlyHost {
   onLightningStrike?(x: number, z: number): LightningStrikeResult | void;
 }
 
-/** Block 1: 06:00 sáng + mưa/bão theo lịch hash; 17:00 hoàng hôn;
+/** Block 1: 06:00 sáng + toast báo bão đầu ngày; 17:00 hoàng hôn;
  *  20:00 đêm. Giữ nguyên văn logic + toast cũ trong runHourlyTick. */
 export function registerSkyHourly(): void {
   onHour((ctx) => {
@@ -389,14 +310,9 @@ export function registerSkyHourly(): void {
     const day = ctx.day, curHr = ctx.hour;
     if (curHr === 6) {
       h.setSky('day');
-      // loop2-radio: mưa theo lịch hash theo ngày (vẫn 25%/ngày)
-      // để đài Knox dự báo trước được — thay Math.random() cũ.
-      // loop7-siege: ngày siêu bão thì mưa xối xả CẢ NGÀY (mưa
-      // thường + bão), kèm toast báo bão đầu ngày.
+      // loop7-siege: ngày siêu bão thì báo toast đầu ngày.
       const stormToday = stormWillHappen(day);
-      h.setRaining(rainWillFall(day) || stormToday);
-      h.setStorm(stormToday);
-      if (stormToday) ctx.toast('🌪️ SIÊU BÃO BẮC BỘ hôm nay! Mưa xối xả cả ngày, gió át hết tiếng động — zombie nghe kém đi một nửa, thùng mưa hứng nhanh gấp đôi. Tránh đứng ngoài trời trống khi có sấm sét!');
+      if (stormToday) ctx.toast('🌪️ SIÊU BÃO BẮC BỘ hôm nay! Gió át hết tiếng động — zombie nghe kém đi một nửa. Tránh đứng ngoài trời trống khi có sấm sét!');
     } else if (curHr === 17) h.setSky('sunset');
     else if (curHr === 20) h.setSky('night');
   }, { id: 'sky' });

@@ -25,7 +25,6 @@ import type { GeneratorInteractHost } from './generator3d';
 import type { SupplyCrateInteractHost } from './supplydrop3d';
 import type { FishingInteractHost, FarmInteractHost } from './farming3d';
 import type { ForageInteractHost } from './forage3d';
-import type { RainBarrelInteractHost } from './rainbarrel3d';
 import type { ButcherInteractHost } from './animals3d';
 import type { CampfireInteractHost } from './cooking3d';
 import type { CorpseInteractHost, AlarmInteractHost } from './pillar2_3d';
@@ -148,9 +147,6 @@ export interface InteractCtx {
   /** Forage [E] host (forage3d.ts, S6c2) — chỉ entry 'forage'
    *  dùng: đất hái lượm + đồng hồ + medical tick. */
   forage?: ForageInteractHost;
-  /** Rain-barrel [E] host (rainbarrel3d.ts, S6c2) — chỉ entry
-   *  'rain-barrel' dùng: thùng gần nhất + uống/tưới/đặt thùng. */
-  barrel?: RainBarrelInteractHost;
   /** Butcher [E] host (animals3d.ts, S6c2) — chỉ entry 'butcher'
    *  dùng: xác thú gần nhất + xẻ thịt. */
   butcher?: ButcherInteractHost;
@@ -181,8 +177,8 @@ export interface InteractCtx {
   /** Black-market [E] host (blackmarket3d.ts, đợt 5) — chỉ entry
    *  'blackmarket' dùng: chợ đen ban đêm ở Ga Hà Nội + chặn đường. */
   blackmarket?: BlackMarketInteractHost;
-  /** Boil-water [E] host (boilwater3d.ts) — chỉ entry 'barrel-fill'
-   *  + 'scoop-water' dùng: múc chai nước từ thùng / múc nước hồ. */
+  /** Boil-water [E] host (boilwater3d.ts) — chỉ entry 'scoop-water'
+   *  dùng: múc nước hồ. */
   boilWater?: BoilWaterInteractHost;
   /** Preserve [E] host (preserve3d.ts) — chỉ entry 'drying-rack'
    *  dùng: đặt giá phơi / treo đồ / thu hoạch đồ khô. */

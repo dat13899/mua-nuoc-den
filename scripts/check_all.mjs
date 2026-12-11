@@ -3,7 +3,7 @@
 // non-zero if any phase fails. Run: node scripts/check_all.mjs
 //
 // Tốc độ (feat-checkspeed): chạy SONG SONG bằng worker pool thay vì nối
-// đuôi từng script bằng spawnSync — 191 script, baseline nối đuôi ~365s
+// đuôi từng script bằng spawnSync — 190 script, baseline nối đuôi ~365s
 // (~6 phút), pool 2 worker còn ~250s (đo 254–261s trên VM này).
 // Thứ tự ĐĂNG KÝ trong CHECKS giữ nguyên như bản nối đuôi (nhiều check
 // khác soi check_all.mjs bằng indexOf để assert thứ tự đăng ký — không
@@ -150,7 +150,6 @@ const CHECKS = [
   'check_newgame3d.mjs',
   'check_starter3d.mjs',
   'check_charcreate3d.mjs',
-  'check_rainbarrel3d.mjs',
   'check_sleep3d.mjs',
   'check_build3d.mjs',
   'check_streetsigns3d.mjs',
@@ -208,7 +207,7 @@ const CHECKS = [
   'check_calories3d.mjs',
   'check_playerrig3d.mjs',
   'check_nightwindows3d.mjs',
-  'check_nightrain3d.mjs',
+  'check_norain3d.mjs',
   'check_lampcone3d.mjs',
   'check_farmyield3d.mjs',
   'check_jamsignal3d.mjs',
@@ -280,7 +279,7 @@ for (const s of scripts) if (TIMING_LANE.has(s)) runSequential(s);
 const HEAVY_TAGS = new Set([
   '3d_city_assert', 'checkcache2', 'streetlife3d', 'interior3d',
   'streetprops3d', 'nightwindows3d', 'b2streets_assert', 'multifloor3d',
-  'signtypes3d', 'streetpolish3d', 'lampcone3d', 'nightrain3d',
+  'signtypes3d', 'streetpolish3d', 'lampcone3d',
 ]);
 const isHeavy = (s) => HEAVY_TAGS.has(s.replace(/^check_|\.mjs$/g, ''));
 const poolRaw = scripts.filter((s) => !TIMING_LANE.has(s));

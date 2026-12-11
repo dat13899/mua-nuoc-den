@@ -230,7 +230,7 @@ export function nearestLitCampfire3D(
 }
 
 /** Is the player close enough to a lit campfire to feel its warmth
- *  (dries wetness + warms body via nearHeat in tickDeepSurvival)? */
+ *  (warms body via nearHeat in tickDeepSurvival)? */
 export function nearCampfireWarmth3D(fires: readonly Campfire3D[], x: number, z: number): boolean {
   return fires.some((f) => campfireLit3D(f) && Math.hypot(f.x - x, f.z - z) < CAMPFIRE3D.warmRadius);
 }

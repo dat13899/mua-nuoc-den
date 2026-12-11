@@ -87,19 +87,19 @@ const d55 = gameDateForDay(55);
 check('day 55 = 24/2/2026 (cuối tuần Tết)', d55.month === 2 && d55.dayOfMonth === 24, JSON.stringify(d55));
 check('day 32 = 1/2/2026 (tháng 1 có 31 ngày)', gameDateForDay(32).month === 2 && gameDateForDay(32).dayOfMonth === 1, JSON.stringify(gameDateForDay(32)));
 check('day 60 = 1/3/2026 (tháng 2/2026 có 28 ngày)', gameDateForDay(60).month === 3 && gameDateForDay(60).dayOfMonth === 1, JSON.stringify(gameDateForDay(60)));
-check('day 150 = 30/5/2026 (mùa mưa)', gameDateForDay(150).month === 5 && gameDateForDay(150).dayOfMonth === 30, JSON.stringify(gameDateForDay(150)));
+check('day 150 = 30/5/2026 (mùa nóng)', gameDateForDay(150).month === 5 && gameDateForDay(150).dayOfMonth === 30, JSON.stringify(gameDateForDay(150)));
 check('day 365 = 31/12/2026', gameDateForDay(365).month === 12 && gameDateForDay(365).dayOfMonth === 31, JSON.stringify(gameDateForDay(365)));
 check('day 366 = 1/1/2027 (sang năm mới)', gameDateForDay(366).year === 2027 && gameDateForDay(366).month === 1 && gameDateForDay(366).dayOfMonth === 1, JSON.stringify(gameDateForDay(366)));
 
 // --- 2. Mùa Hà Nội theo tháng ----------------------------------------------
-check('mùa mưa = tháng 5–10 (day 150, 200)', seasonKeyForDay(150) === 'rainy' && seasonKeyForDay(200) === 'rainy', `${seasonKeyForDay(150)}/${seasonKeyForDay(200)}`);
+check('mùa nóng = tháng 5–10 (day 150, 200)', seasonKeyForDay(150) === 'hot' && seasonKeyForDay(200) === 'hot', `${seasonKeyForDay(150)}/${seasonKeyForDay(200)}`);
 check('mùa lạnh = tháng 11–4 (day 10, 330)', seasonKeyForDay(10) === 'cold' && seasonKeyForDay(330) === 'cold', `${seasonKeyForDay(10)}/${seasonKeyForDay(330)}`);
 check('nồm ẩm = tháng 2–4 (day 48, 60, 100)', isHumidSeasonDay(48) && isHumidSeasonDay(60) && isHumidSeasonDay(100), `${isHumidSeasonDay(48)}/${isHumidSeasonDay(60)}/${isHumidSeasonDay(100)}`);
 check('không nồm ngoài tháng 2–4 (day 10, 150, 200)', !isHumidSeasonDay(10) && !isHumidSeasonDay(150) && !isHumidSeasonDay(200), '');
 check('Tết = ngày 45–55 (44 không, 56 không)', !isTetDay(44) && isTetDay(45) && isTetDay(48) && isTetDay(55) && !isTetDay(56), '');
-check('nhãn HUD: Tết ngày 48, Nồm ngày 60, Mưa ngày 150, Lạnh ngày 10',
+check('nhãn HUD: Tết ngày 48, Nồm ngày 60, Nóng ngày 150, Lạnh ngày 10',
   seasonLabelForDay(48) === '🧧 Tết' && seasonLabelForDay(60) === 'Mùa Nồm'
-  && seasonLabelForDay(150) === 'Mùa Mưa' && seasonLabelForDay(10) === 'Mùa Lạnh',
+  && seasonLabelForDay(150) === 'Mùa Nóng' && seasonLabelForDay(10) === 'Mùa Lạnh',
   `${seasonLabelForDay(48)} / ${seasonLabelForDay(60)} / ${seasonLabelForDay(150)} / ${seasonLabelForDay(10)}`);
 
 // --- 3. seasonForDay theo lịch thật (thay chu kỳ 28 ngày giả) --------------
@@ -107,22 +107,11 @@ check('nhãn HUD: Tết ngày 48, Nồm ngày 60, Mưa ngày 150, Lạnh ngày 1
   const jan = V.seasonForDay(10), mar = V.seasonForDay(60), jun = V.seasonForDay(150), jul = V.seasonForDay(200);
   check('seasonForDay: tháng 1 lạnh 17°C', jan.name === 'Lạnh' && jan.ambientC === 17, `${jan.name} ${jan.ambientC}`);
   check('seasonForDay: tháng 3 nồm 22°C', mar.name === 'Nồm' && mar.ambientC === 22, `${mar.name} ${mar.ambientC}`);
-  check('seasonForDay: tháng 5 mưa 28°C', jun.name === 'Mưa' && jun.ambientC === 28, `${jun.name} ${jun.ambientC}`);
-  check('seasonForDay: tháng 7 mưa 30°C (nóng nhất)', jul.name === 'Mưa' && jul.ambientC === 30, `${jul.name} ${jul.ambientC}`);
+  check('seasonForDay: tháng 5 nóng 28°C', jun.name === 'Nóng' && jun.ambientC === 28, `${jun.name} ${jun.ambientC}`);
+  check('seasonForDay: tháng 7 nóng 30°C (nóng nhất)', jul.name === 'Nóng' && jul.ambientC === 30, `${jul.name} ${jul.ambientC}`);
 }
 
-// --- 4. Áo mưa chặn ướt thật (tickDeepSurvival) ----------------------------
-{
-  const dry = V.createDeepSurvival();
-  const wet = V.createDeepSurvival();
-  V.tickDeepSurvival(dry, 10, 150, true, false, false, false, 0);
-  V.tickDeepSurvival(wet, 10, 150, true, false, false, false, 0.7);
-  check('áo mưa: ướt sau 10s mưa có áo mưa = 30% khi không có (65 -> 19.5)',
-    Math.abs(dry.wetness - 65) < 0.01 && Math.abs(wet.wetness - 19.5) < 0.01,
-    `${dry.wetness} / ${wet.wetness}`);
-}
-
-// --- 5. Trọng số loot đổi theo mùa (Monte Carlo, N=20000) ------------------
+// --- 4. Trọng số loot đổi theo mùa (Monte Carlo, N=20000) ------------------
 const KINDS = ['fridge', 'cupboard', 'wardrobe', 'shelf', 'desk', 'counter', 'trunk'];
 function lootRates(day, n = 20000, seed = 20260217) {
   const rng = rng32(seed);
@@ -140,36 +129,33 @@ function lootRates(day, n = 20000, seed = 20260217) {
 {
   const cold = lootRates(10);    // tháng 1: lạnh, không nồm
   const humid = lootRates(60);   // tháng 3: lạnh + nồm
-  const rainy = lootRates(150);  // tháng 5: mưa
-  check('mưa: áo mưa nhiều hơn lạnh >2x (0.04 -> ~0.12)',
-    rainy.rate('raincoat') > cold.rate('raincoat') * 2 && rainy.rate('raincoat') >= 0.08,
-    `${rainy.rate('raincoat').toFixed(3)} vs ${cold.rate('raincoat').toFixed(3)}`);
-  check('lạnh: cà-phê nhiều hơn mưa >1.5x (đồ uống nóng)',
-    cold.rate('coffee') > rainy.rate('coffee') * 1.5,
-    `${cold.rate('coffee').toFixed(3)} vs ${rainy.rate('coffee').toFixed(3)}`);
-  check('lạnh: vải (chăn/áo ấm) nhiều hơn mưa',
-    cold.rate('cloth') > rainy.rate('cloth') + 0.03,
-    `${cold.rate('cloth').toFixed(3)} vs ${rainy.rate('cloth').toFixed(3)}`);
+  const hot = lootRates(150);  // tháng 5: nóng
+  check('lạnh: cà-phê nhiều hơn nóng >1.5x (đồ uống nóng)',
+    cold.rate('coffee') > hot.rate('coffee') * 1.5,
+    `${cold.rate('coffee').toFixed(3)} vs ${hot.rate('coffee').toFixed(3)}`);
+  check('lạnh: vải (chăn/áo ấm) nhiều hơn nóng',
+    cold.rate('cloth') > hot.rate('cloth') + 0.03,
+    `${cold.rate('cloth').toFixed(3)} vs ${hot.rate('cloth').toFixed(3)}`);
   check('nồm: thuốc giảm đau nhiều hơn lạnh khô >1.2x',
     humid.rate('painkillers') > cold.rate('painkillers') * 1.2,
     `${humid.rate('painkillers').toFixed(3)} vs ${cold.rate('painkillers').toFixed(3)}`);
   check('nồm: vitamin nhiều hơn lạnh khô >1.2x',
     humid.rate('vitamins') > cold.rate('vitamins') * 1.2,
     `${humid.rate('vitamins').toFixed(3)} vs ${cold.rate('vitamins').toFixed(3)}`);
-  check('nồm: gạo khô nhiều hơn mùa mưa >1.2x',
-    humid.rate('rice') > rainy.rate('rice') * 1.2,
-    `${humid.rate('rice').toFixed(3)} vs ${rainy.rate('rice').toFixed(3)}`);
-  check('mưa: đèn pin ít hơn lạnh (đồ điện ít hơn một chút)',
-    rainy.rate('flashlight') < cold.rate('flashlight'),
-    `${rainy.rate('flashlight').toFixed(3)} vs ${cold.rate('flashlight').toFixed(3)}`);
+  check('nồm: gạo khô nhiều hơn mùa nóng >1.2x',
+    humid.rate('rice') > hot.rate('rice') * 1.2,
+    `${humid.rate('rice').toFixed(3)} vs ${hot.rate('rice').toFixed(3)}`);
+  check('nóng: đèn pin ít hơn lạnh (đồ điện ít hơn một chút)',
+    hot.rate('flashlight') < cold.rate('flashlight'),
+    `${hot.rate('flashlight').toFixed(3)} vs ${cold.rate('flashlight').toFixed(3)}`);
   // Súng KHÔNG đổi theo mùa (đã cân bằng ở các đợt trước).
-  for (const [label, r] of [['lạnh', cold], ['nồm', humid], ['mưa', rainy]]) {
+  for (const [label, r] of [['lạnh', cold], ['nồm', humid], ['nóng', hot]]) {
     check(`súng không đổi theo mùa (${label}): lục ~10%`, r.pistol >= 0.08 && r.pistol <= 0.12, r.pistol.toFixed(3));
     check(`súng không đổi theo mùa (${label}): shotgun ~5%`, r.shotgun >= 0.03 && r.shotgun <= 0.07, r.shotgun.toFixed(3));
   }
 }
 
-// --- 6. Loot Tết chỉ trong tuần Tết -----------------------------------------
+// --- 5. Loot Tết chỉ trong tuần Tết -----------------------------------------
 {
   const tet = lootRates(50); // 19/2, trong tuần Tết
   check('Tết: bánh chưng ~40% tủ nhà (≥25%)', tet.rate('banh_chung') >= 0.25, tet.rate('banh_chung').toFixed(3));
@@ -191,18 +177,9 @@ function lootRates(day, n = 20000, seed = 20260217) {
   check('Tết: cốp xe (trunk) KHÔNG có đồ Tết', tetInTrunk === 0, String(tetInTrunk));
 }
 
-// --- 7. Loot hồi 7 ngày roll theo mùa HIỆN TẠI ------------------------------
+// --- 6. Loot hồi 7 ngày roll theo mùa HIỆN TẠI ------------------------------
 {
-  const rng = rng32(4242);
-  const n = 20000;
-  let rainCold = 0, rainRainy = 0;
-  for (let i = 0; i < n; i++) {
-    if (rollContainerLootRefill(KINDS[i % KINDS.length], false, rng, 10).some((s) => s.id === 'raincoat')) rainCold++;
-    if (rollContainerLootRefill(KINDS[i % KINDS.length], false, rng, 150).some((s) => s.id === 'raincoat')) rainRainy++;
-  }
-  check('refill: áo mưa mùa mưa nhiều hơn refill mùa lạnh >1.8x',
-    rainRainy / n > (rainCold / n) * 1.8, `${(rainRainy / n).toFixed(3)} vs ${(rainCold / n).toFixed(3)}`);
-  // Tích hợp: lục tủ ngày 10 (lạnh) -> +7 ngày sang mùa mưa (ngày
+  // Tích hợp: lục tủ ngày 10 (lạnh) -> +7 ngày sang mùa nóng (ngày
   // 157 = 6/6) thì refill, không phải chờ thêm.
   const contents = new Map(), days = new Map();
   const rng2 = rng32(7);
@@ -213,24 +190,22 @@ function lootRates(day, n = 20000, seed = 20260217) {
   const waiting = openContainerLoot(contents, days, 'k:1:1', 'fridge', false, 16, rng2);
   check('tích hợp: mở lại ngày 16 (<7 ngày) -> waiting', waiting.outcome === 'waiting', waiting.outcome);
   const refill = openContainerLoot(contents, days, 'k:1:1', 'fridge', false, 157, rng2);
-  check('tích hợp: mở lại ngày 157 (mùa mưa, đủ 7 ngày) -> refill', refill.outcome === 'refill', refill.outcome);
+  check('tích hợp: mở lại ngày 157 (mùa nóng, đủ 7 ngày) -> refill', refill.outcome === 'refill', refill.outcome);
 }
 
-// --- 8. Món mới: hiệu ứng thật + hạn hỏng + giá barter ----------------------
+// --- 7. Món mới: hiệu ứng thật + hạn hỏng + giá barter ----------------------
 check('bánh chưng hỏng sau 4 ngày (SPOIL_DAYS_3D)', C.SPOIL_DAYS_3D.banh_chung === 4, String(C.SPOIL_DAYS_3D.banh_chung));
 check('mứt Tết là đồ khô, không hỏng (không có trong SPOIL_DAYS_3D)', !('mut_tet' in C.SPOIL_DAYS_3D), '');
 check('main3d: ăn bánh chưng +40 Đói (tươi)', main3d.includes("id === 'banh_chung'") && main3d.includes('? 40 : r.food'), '');
 check('main3d: ăn mứt Tết +15 Đói', main3d.includes("id === 'mut_tet'") && main3d.includes('state.food + 15'), '');
-check('main3d: áo mưa chặn ướt qua tickDeepSurvival (raincoatWetBlock)',
-  main3d.includes("countItem('raincoat') > 0 ? SEASONAL3D.raincoatWetBlock : 0"), '');
 check('main3d: mở lì xì ra 1–2 món nhỏ (pool + 30% ra 2)',
   main3d.includes("id === 'li_xi'") && main3d.includes('Math.random() < 0.3 ? 2 : 1'), '');
-check('barter: bánh chưng/mứt/lì xì/áo mưa đều có giá đổi',
+check('barter: bánh chưng/mứt/lì xì đều có giá đổi',
   B.barterUnitValue('banh_chung', 'food', 0.8) > 0 && B.barterUnitValue('mut_tet', 'food', 0.2) > 0
-  && B.barterUnitValue('li_xi', 'mat', 0.05) > 0 && B.barterUnitValue('raincoat', 'mat', 0.6) > 0,
-  `${B.barterUnitValue('banh_chung', 'food', 0.8)}/${B.barterUnitValue('mut_tet', 'food', 0.2)}/${B.barterUnitValue('li_xi', 'mat', 0.05)}/${B.barterUnitValue('raincoat', 'mat', 0.6)}`);
+  && B.barterUnitValue('li_xi', 'mat', 0.05) > 0,
+  `${B.barterUnitValue('banh_chung', 'food', 0.8)}/${B.barterUnitValue('mut_tet', 'food', 0.2)}/${B.barterUnitValue('li_xi', 'mat', 0.05)}`);
 
-// --- 9. HUD + toast Tết + đèn lồng + nồm ôi sớm (static wiring) ------------
+// --- 8. HUD + toast Tết + đèn lồng + nồm ôi sớm (static wiring) ------------
 // UI đợt 2 — đồng hồ HUD: thứ + ngày/tháng + Ngày N (không còn
 // "Tháng M" riêng — tháng đã nằm trong "d/m"), Tết vẫn qua
 // seasonLabelForDay.
@@ -247,17 +222,17 @@ check('đèn lồng đỏ tuần Tết: refreshTetLanterns theo ngày/quận',
 check('mùa nồm: đồ ăn lục được ôi sớm 1 ngày (noteAcquired lùi ngày)',
   main3d.includes('isHumidSeasonDay(state.day)') && main3d.includes('state.day - 1'), '');
 check('radio: tin thời tiết nhắc Tết/mùa (seasonalWeatherSuffix)',
-  R.seasonalWeatherSuffix(50).includes('Tết') && R.seasonalWeatherSuffix(150).includes('mùa mưa')
+  R.seasonalWeatherSuffix(50).includes('Tết') && R.seasonalWeatherSuffix(150).includes('mùa nóng')
   && R.seasonalWeatherSuffix(60).includes('nồm') && R.seasonalWeatherSuffix(10).includes('mùa lạnh'),
   `${R.seasonalWeatherSuffix(50)} / ${R.seasonalWeatherSuffix(150)}`);
 {
-  const ctx = { hasRadio: true, batteryCount: 1, day: 50, hour: 12, raining: false, rainToday: false, rainTomorrow: false, herd: null, zombiesNear100: 0 };
+  const ctx = { hasRadio: true, batteryCount: 1, day: 50, hour: 12, herd: null, zombiesNear100: 0 };
   check('radio: bản tin thời tiết ngày Tết có câu nhắc Tết',
     R.buildBroadcastText('weather', ctx, 50, 12).includes('Tết'), '');
 }
 
-// --- 10. README ghi đúng lịch/mùa/Tết + tổng catalog mới -------------------
-check('README: 207 món / 38 công thức', readme.includes('207 món') && readme.includes('38 công thức'), '');
+// --- 9. README ghi đúng lịch/mùa/Tết + tổng catalog mới -------------------
+check('README: 205 món / 37 công thức', readme.includes('205 món') && readme.includes('37 công thức'), '');
 check('README: lịch ngày 1 = 1/1/2026 + Tết 17/2 (ngày 48)',
   readme.includes('1/1/2026') && readme.includes('17/2'), '');
 check('README: bảng mùa (mưa tháng 5–10, lạnh tháng 11–4, nồm tháng 2–4)',

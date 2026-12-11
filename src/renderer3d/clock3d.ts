@@ -76,7 +76,7 @@ export interface HourlyCtx {
   /** Block chợ đen (blackmarket3d): 22:00 mở / 04:00 đóng chợ +
    *  nhịp ồn mỗi giờ chợ mở. */
   blackmarket?: BlackMarketHourlyHost;
-  /** Block phơi khô (preserve3d): khô/ướt lại theo nắng mưa +
+  /** Block phơi khô (preserve3d): khô theo nắng +
    *  03:00 roll thú/zombie phá giá. */
   preserve?: PreserveHourlyHost;
   /** Block phụ tùng xe (carparts3d): bình xăng nứt rò xăng theo giờ. */

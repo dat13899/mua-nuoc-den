@@ -212,16 +212,16 @@ check('roll: rnd 0.5 -> ngày 14', m.rollBlackoutDay(() => 0.5) === 14, String(m
 // --- 9. survival3d: powerOn/waterGridOn theo lưới quận --------------------
 {
   const ds = m.createDeepSurvival();
-  m.tickDeepSurvival(ds, 1, 20, false, true, false, false);
+  m.tickDeepSurvival(ds, 1, 20, false, false);
   check('survival: mặc định (không truyền gridOn) giữ ngày 14 cũ — ngày 20 mất điện', ds.powerOn === false && ds.waterGridOn === false, `power=${ds.powerOn} water=${ds.waterGridOn}`);
   const ds2 = m.createDeepSurvival();
-  m.tickDeepSurvival(ds2, 1, 20, false, true, false, false, 0, 0, true);
+  m.tickDeepSurvival(ds2, 1, 20, false, false, 0, true);
   check('survival: gridOn=true ngày 20 -> có điện + có nước', ds2.powerOn === true && ds2.waterGridOn === true, '');
   const ds3 = m.createDeepSurvival();
-  m.tickDeepSurvival(ds3, 1, 5, false, true, false, false, 0, 0, false);
+  m.tickDeepSurvival(ds3, 1, 5, false, false, 0, false);
   check('survival: gridOn=false ngày 5 -> mất điện + mất nước', ds3.powerOn === false && ds3.waterGridOn === false, '');
   const ds4 = m.createDeepSurvival();
-  m.tickDeepSurvival(ds4, 1, 20, false, true, true, false, 0, 0, false);
+  m.tickDeepSurvival(ds4, 1, 20, true, false, 0, false);
   check('survival: gần lửa/máy phát thì có điện dù lưới cắt (nước vẫn cắt)', ds4.powerOn === true && ds4.waterGridOn === false, '');
 }
 

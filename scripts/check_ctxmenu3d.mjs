@@ -98,7 +98,7 @@ check('inspect world: không label thì lấy từ prompt đã strip',
 check('inspect world: entry lạ thì mô tả chung, không throw',
   m.inspectWorldText('entry-khong-co', undefined, '[E] Làm gì đó').endsWith('Không có thêm thông tin.'), '');
 check('inspect world: CTX_INSPECT_DESC phủ đủ entry [E] chính',
-  ['trader', 'npc', 'dog', 'cat', 'chicken', 'vehicle', 'container', 'door', 'corpse', 'farm', 'generator', 'stairs', 'forage', 'campfire', 'market', 'blackmarket', 'bunker', 'escape', 'survivor', 'fuel-pump', 'trap', 'butcher', 'alarm', 'fishing-cast', 'fishing-reel', 'sheet-rope', 'window-unboard', 'supply-crate', 'radioquest', 'police-radio', 'portal', 'dog-fetch', 'chicken-coop', 'spike-pit', 'electric-fence', 'drying-rack', 'fire-douse', 'barrel-fill', 'rain-barrel', 'scoop-water']
+  ['trader', 'npc', 'dog', 'cat', 'chicken', 'vehicle', 'container', 'door', 'corpse', 'farm', 'generator', 'stairs', 'forage', 'campfire', 'market', 'blackmarket', 'bunker', 'escape', 'survivor', 'fuel-pump', 'trap', 'butcher', 'alarm', 'fishing-cast', 'fishing-reel', 'sheet-rope', 'window-unboard', 'supply-crate', 'radioquest', 'police-radio', 'portal', 'dog-fetch', 'chicken-coop', 'spike-pit', 'electric-fence', 'drying-rack', 'fire-douse', 'scoop-water']
     .every((id) => typeof m.CTX_INSPECT_DESC[id] === 'string' && m.CTX_INSPECT_DESC[id].length > 0), '');
 check('inspect item: tên × số lượng + mô tả',
   m.inspectItemText('Băng gạc', 2, 'Cầm máu & hồi Máu') === '🔍 Băng gạc ×2 — Cầm máu & hồi Máu', '');

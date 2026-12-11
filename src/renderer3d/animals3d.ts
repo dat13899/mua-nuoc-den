@@ -889,8 +889,8 @@ export function butcherPromptText3D(ctx: InteractCtx): string {
     : `🔪 Xẻ thịt ${ANIMAL_NAME_3D[c.kind]} — cần Katana/Rìu sắc`;
 }
 
-/** Butcher [E] action (loop6-animals, step 8c — after traps + rain
- *  barrel, before farming). Returns true when a carcass was in reach (the action
+/** Butcher [E] action (loop6-animals, step 8c — after traps,
+ *  before farming). Returns true when a carcass was in reach (the action
  *  ran, or the missing-tool toast showed); false when there is no
  *  carcass here (caller falls through to farming). The job advances
  *  the game clock like foraging + the medical tick; the meat lands
@@ -925,7 +925,7 @@ export function tryButcherInteract3D(ctx: InteractCtx): boolean {
 /** Đăng ký entry 'butcher' vào registry [E] (gọi 1 lần ở boot
  *  trong main3d.ts, thay cho entry inline cũ trong
  *  registerAllInteracts). Priority 88, radius
- *  ANIMALS3D.butcherReach, group 'terrain' — sau thùng mưa (85),
+ *  ANIMALS3D.butcherReach, group 'terrain' — sau bẫy (80),
  *  trước lửa trại (89). */
 export function registerButcherInteracts(): void {
   registerInteract({

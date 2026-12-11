@@ -168,7 +168,7 @@ check('campfire: cook reach 4.5m', CAMPFIRE3D.cookReach === 4.5, CAMPFIRE3D.cook
   // S6b: vehicle lives in vehicles3d.ts, trap in forage3d.ts, npc in
   // barter3d.ts, dog in dog3d.ts — merge all tables so the order
   // asserts below read real priorities, not vacuous -1.
-  // S6c2: campfire in cooking3d.ts, rain-barrel in rainbarrel3d.ts,
+  // S6c2: campfire in cooking3d.ts,
   // butcher in animals3d.ts, farm/fishing in farming3d.ts, corpse/
   // alarm in pillar2_3d.ts — merge those too.
   const forage = readFileSync('src/renderer3d/forage3d.ts', 'utf8');
@@ -176,7 +176,6 @@ check('campfire: cook reach 4.5m', CAMPFIRE3D.cookReach === 4.5, CAMPFIRE3D.cook
   const dog = readFileSync('src/renderer3d/dog3d.ts', 'utf8');
   const vehicles = readFileSync('src/renderer3d/vehicles3d.ts', 'utf8');
   const cooking = readFileSync('src/renderer3d/cooking3d.ts', 'utf8');
-  const rainbarrel = readFileSync('src/renderer3d/rainbarrel3d.ts', 'utf8');
   const animals = readFileSync('src/renderer3d/animals3d.ts', 'utf8');
   const farming = readFileSync('src/renderer3d/farming3d.ts', 'utf8');
   const pillar2 = readFileSync('src/renderer3d/pillar2_3d.ts', 'utf8');
@@ -187,7 +186,6 @@ check('campfire: cook reach 4.5m', CAMPFIRE3D.cookReach === 4.5, CAMPFIRE3D.cook
     ...dog.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
     ...vehicles.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
     ...cooking.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
-    ...rainbarrel.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
     ...animals.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
     ...farming.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
     ...pillar2.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
@@ -197,7 +195,7 @@ check('campfire: cook reach 4.5m', CAMPFIRE3D.cookReach === 4.5, CAMPFIRE3D.cook
   check('e-order: campfire entry exists at priority 89', p('campfire') === 89, String(p('campfire')));
   check('e-order: fishing-reel before vehicle', p('fishing-reel') > 0 && p('fishing-reel') < p('vehicle'), `${p('fishing-reel')}/${p('vehicle')}`);
   check('e-order: vehicle before farm', p('vehicle') > 0 && p('vehicle') < p('farm'), `${p('vehicle')}/${p('farm')}`);
-  check('e-order: campfire after vehicle/trap/barrel/butcher (loop4 fix stands)', p('campfire') > p('vehicle') && p('campfire') > p('trap') && p('campfire') > p('rain-barrel') && p('campfire') > p('butcher'), `${p('campfire')} vs veh ${p('vehicle')} trap ${p('trap')} barrel ${p('rain-barrel')} butcher ${p('butcher')}`);
+  check('e-order: campfire after vehicle/trap/butcher (loop4 fix stands)', p('campfire') > p('vehicle') && p('campfire') > p('trap') && p('campfire') > p('butcher'), `${p('campfire')} vs veh ${p('vehicle')} trap ${p('trap')} butcher ${p('butcher')}`);
   check('e-order: campfire before farm (8d < 9)', p('campfire') > 0 && p('campfire') < p('farm'), `${p('campfire')}/${p('farm')}`);
   check('e-order: campfire before forage', p('campfire') > 0 && p('campfire') < p('forage'), `${p('campfire')}/${p('forage')}`);
   check('e-order: campfire before fishing-cast', p('campfire') > 0 && p('campfire') < p('fishing-cast'), `${p('campfire')}/${p('fishing-cast')}`);
