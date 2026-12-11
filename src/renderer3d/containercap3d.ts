@@ -20,7 +20,8 @@
 //   + paper are light) · corpse 20 (what a zombie carried: a small
 //   bag + clothes, not a warehouse) · trash 10 (street bin — small,
 //   mostly light junk; rolled loot over cap stays readable, only
-//   STORING more is blocked).
+//   STORING more is blocked) · stall 15 (street food stall — a cart
+//   holds more than a bin, less than a car trunk).
 // Unknown kinds fall back to 30 (a car trunk) so a new kind is never
 // unlimited by accident.
 //
@@ -38,6 +39,7 @@ export const CONTAINER_CAPACITY_KG: Record<string, number> = {
   desk: 20,
   corpse: 20,
   trash: 10,
+  stall: 15,
 };
 
 /** Fallback cap for a kind with no table entry (never unlimited). */

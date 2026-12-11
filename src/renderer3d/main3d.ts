@@ -25,6 +25,7 @@ import { canChangeFloor, nearStairwell } from '../floors';
 import { containerLootStatus, openContainerLoot, registerContainerInteracts, registerLootSave, stampContainerLooted, type ContainerInteractHost, type LootSaveHost } from './loot3d';
 import { registerTrunkInteracts, TRUNKLOOT_REACH_M, trunkKeyForCar, trunkRngForKey, type TrunkInteractHost } from './trunkloot3d';
 import { registerTrashInteracts, TRASHLOOT_REACH_M, trashKeyForBin, trashRngForKey, type TrashInteractHost } from './trashloot3d';
+import { registerStallInteracts, STALLLOOT_REACH_M, stallKeyForStall, stallRngForKey, type StallInteractHost } from './stallloot3d';
 import { INTERIOR_PROP_LOOT_REACH_M, interiorPropKey, isLootablePropKind, propItemId, propRngForKey, registerInteriorPropInteracts, type InteriorPropInteractHost, type NearestInteriorProp } from './interiorloot3d';
 import {
   canDigAt3D, CROPS3D, growthStage3D, isMature3D, registerFarmInteracts,
@@ -10146,6 +10147,25 @@ function findNearestTrashBin(): { index: number; x: number; z: number; d: number
   return best;
 }
 
+/** Đợt 27 — sạp hàng rong: sạp gần nhất trong 2,5m theo plan props
+ *  mặt phố của quận đang load (cityResult.shopFrontProps — sạp nằm
+ *  trong batched mesh b2-streetprops nên tìm theo plan quận, không
+ *  click mesh, như thùng rác). Trả null khi chưa load quận (không
+ *  có stalls). */
+function findNearestStall(): { index: number; x: number; z: number; d: number } | null {
+  const stalls = cityResult?.shopFrontProps.stalls;
+  if (!stalls) return null;
+  let best: { index: number; x: number; z: number; d: number } | null = null;
+  for (let i = 0; i < stalls.length; i++) {
+    const s = stalls[i];
+    const d = Math.hypot(s.x - player.x, s.z - player.z);
+    if (d < STALLLOOT_REACH_M && (!best || d < best.d)) {
+      best = { index: i, x: s.x, z: s.z, d };
+    }
+  }
+  return best;
+}
+
 /** Đợt 22: host cốp xe cho entry 'trunkloot' (trunkloot3d.ts) — bind
  *  1 lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). Key cốp
  *  đi chung sổ loot của tủ (lootedContainers/containerLoot, save
@@ -10169,6 +10189,18 @@ const trashHost: TrashInteractHost = {
   trashLeftovers: (key) => containerLootCache.get(key)?.length ?? 0,
   trashLootState: (key, day) => containerLootStatus(lootedContainers.get(key) ?? null, day),
   openTrash: (key, label) => openLootModal(key, label, 'trash', undefined, undefined, undefined, trashRngForKey(key, state.day)),
+};
+
+/** Đợt 27: host sạp hàng rong cho entry 'stallloot' (stallloot3d.ts)
+ *  — bind 1 lần ở đây, gắn vào InteractCtx qua buildInteractCtx().
+ *  Key sạp đi chung sổ loot của tủ (như thùng) nên refill 7 ngày +
+ *  lưu save hoạt động y hệt tủ mà không cần thêm field save nào. */
+const stallHost: StallInteractHost = {
+  nearestStall: () => findNearestStall(),
+  stallKey: (index) => stallKeyForStall(state.zoneSlug, index),
+  stallLeftovers: (key) => containerLootCache.get(key)?.length ?? 0,
+  stallLootState: (key, day) => containerLootStatus(lootedContainers.get(key) ?? null, day),
+  openStall: (key, label) => openLootModal(key, label, 'stall', undefined, undefined, undefined, stallRngForKey(key, state.day)),
 };
 
 /** Đợt 16 — moodstats: TV gần nhất trong nhà đang đứng (trong 2,8m
@@ -10797,6 +10829,7 @@ function buildInteractCtx(): InteractCtx {
     container: containerHost,
     trunk: trunkHost,
     trash: trashHost,
+    stall: stallHost,
     prop: propHost,
     house: houseHost,
     stairs: stairHost,
@@ -11233,6 +11266,11 @@ function registerAllInteracts(): void {
   // 71, trước trap 80). Entry sống trong trashloot3d.ts
   // (registerTrashInteracts).
   registerTrashInteracts();
+  // 7d) Đợt 27 — sạp hàng rong loot được (modal TB-1): NGAY SAU
+  // thùng rác (cùng họ đồ ngoài phố, priority 73 sau trashloot 72,
+  // trước trap 80). Entry sống trong stallloot3d.ts
+  // (registerStallInteracts).
+  registerStallInteracts();
   // 8) Traps (loop4-forage): entry sống trong forage3d.ts (S5) —
   // [E] near a trap collects / baits / picks it up; holding a
   // crafted trap places it here. After the vehicle on purpose.

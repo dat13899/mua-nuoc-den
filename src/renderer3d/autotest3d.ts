@@ -228,6 +228,7 @@ export const AUTOTEST_NAMES = [
   'promptbag',
   'dishloot',
   'computedoor',
+  'stallloot',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -10941,6 +10942,102 @@ export class Autotest3D {
     return fail(`thử ${tried} thùng rác mà không mở được modal thùng nào ([E] thua entry khác hoặc ngoài tầm)`);
   }
 
+  /** Đợt 27 — sạp hàng rong loot được (stallloot): sạp có entry [E]
+   *  riêng (priority 73, sau thùng rác 72), mở modal loot với
+   *  lootKind 'stall' qua openContainerLoot (key zone:stall:<index>,
+   *  refill 7 ngày như tủ/cốp/thùng), bảng sạp chỉ đồ ăn thừa —
+   *  không súng/katana/phụ tùng. Chạy ở Hoàng Cầu (quận spawn). Thử
+   *  tối đa 8 sạp (sạp kề cửa thì cửa 50 thắng [E], sạp kề thùng rác
+   *  thì thùng 72 thắng — qua sạp sau, như trashloot thử tối đa
+   *  8 thùng). */
+  async autotestStallloot(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const map = this.sim.currentMap;
+    if (!map) return atFail('chưa load map quận nào');
+    if (!h.cityResult) return atFail('không có cityResult (chưa buildCity3D)');
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const stalls = h.cityResult.shopFrontProps.stalls;
+    if (!stalls || stalls.length < 30) return atFail(`chỉ có ${stalls?.length ?? 0} sạp hàng rong trong plan props mặt phố (< 30)`);
+    if (h.cityResult.shopFront.stalls !== stalls.length) return atFail(`build chỉ expose ${h.cityResult.shopFront.stalls} sạp (plan ${stalls.length})`);
+    const dcBefore = h.cityResult.stats.drawCallsEst;
+    const keyRe = new RegExp(`^${h.state.zoneSlug}:stall:\\d+$`);
+    let tried = 0;
+    for (const stall of stalls.slice(0, 8)) {
+      tried++;
+      // Đứng lệch dọc tường 1,5m khỏi tâm sạp (trong tầm 2,5m,
+      // không đứng lên sạp — sạp sát vỉa hè, gần mép đường).
+      const spot = h.debug.debugFindWalkable(map, stall.x + stall.ux * 1.5, stall.z + stall.uz * 1.5)
+        ?? { x: stall.x + stall.ux * 1.5, z: stall.z + stall.uz * 1.5 };
+      this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+      h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      await this.autotestFrames(3);
+      if (Math.hypot(this.sim.player.x - stall.x, this.sim.player.z - stall.z) > 2.4) continue;
+      h.debug.debugClearZombies();
+      // Showcase kiểm mắt (trước): giữ prompt [E] 10s để chụp ảnh —
+      // chỉ khi prompt đang hiện đúng "[E] Lục sạp hàng rong". 10s
+      // (không phải 3s) vì CDP capture dưới SwiftShader lag ~1s, 3s
+      // dễ bắt trúng modal vừa mở sau đó.
+      const promptEl = document.getElementById('interact-prompt');
+      if (promptEl && promptEl.style.display !== 'none' && (promptEl.textContent || '').includes('sạp hàng rong')) {
+        promptEl.dataset.showcase = 'stallloot-prompt';
+        await this.autotestSleep(10000);
+        delete promptEl.dataset.showcase;
+      }
+      h.tryInteractE();
+      await this.autotestFrames(2);
+      if (h.modalLoot.style.display !== 'flex') { h.closeAllModals(); continue; }
+      const target = h.activeLootTarget;
+      // Sạp kề cửa/thùng rác thì cửa/thùng thắng [E] — modal mở nhưng
+      // không phải sạp thì qua sạp sau, không fail.
+      if (!target || target.lootKind !== 'stall') { h.closeAllModals(); continue; }
+      if (!keyRe.test(target.key)) {
+        return fail(`modal loot mở nhưng key sạp sai (key ${target.key})`);
+      }
+      const stacksBefore = [...(h.containerLootCache.get(target.key) ?? [])];
+      if (stacksBefore.length === 0) return fail(`mở sạp ${tried} mà cache loot trống (key ${target.key})`);
+      // Bảng sạp chỉ đồ ăn thừa — không bao giờ có súng/katana/phụ
+      // tùng xe, không hạt giống/giun.
+      const bad = stacksBefore.find((s) => ['pistol', 'shotgun', 'ammo9', 'shells', 'katana', 'car_tire', 'car_battery', 'spark_plug', 'brake_pads', 'headlight_bulb', 'seed_cabbage', 'seed_carrot', 'seed_potato', 'seed_tomato', 'seed_herbs', 'worm'].includes(s.id));
+      if (bad) return fail(`sạp roll ra đồ cấm ${bad.id} (bảng sạp chỉ đồ ăn thừa)`);
+      // Showcase kiểm mắt: giữ modal sạp mở 60s để chụp ảnh.
+      document.getElementById('modal-loot')!.dataset.showcase = 'stallloot';
+      await this.autotestSleep(60000);
+      delete document.getElementById('modal-loot')!.dataset.showcase;
+      // Lấy 1 món bằng đúng nút "Lấy" trong modal (đường chạy thật —
+      // modal loot dùng data-take; data-take2 là modal inventory).
+      // Đợt 17 — stack >= 2 thì nút Lấy mở popup chọn số lượng
+      // (dragqty) thay vì lấy luôn: bấm "Tất cả" trong popup để lấy
+      // cả stack (stack đầu sạp hay là Bánh mì ×2 nên không xử popup
+      // thì cache không vơi — đúng lỗi autotest gặp lần đầu).
+      const btn = document.querySelector('#modal-loot button[data-take]') as HTMLButtonElement | null;
+      if (!btn) return fail('modal sạp mở nhưng không có nút Lấy');
+      const dayBefore = h.state.day;
+      btn.click();
+      await this.autotestFrames(2);
+      const qtyPopup = document.getElementById('drag-qty');
+      if (qtyPopup && qtyPopup.style.display === 'block') {
+        const allBtn = [...qtyPopup.querySelectorAll<HTMLButtonElement>('.dq-btn')]
+          .find((b) => (b.textContent ?? '').startsWith('Tất cả'));
+        if (!allBtn) return fail('popup số lượng mở mà không có nút "Tất cả"');
+        allBtn.click();
+        await this.autotestFrames(2);
+      }
+      const stacksAfter = h.containerLootCache.get(target.key) ?? [];
+      if (stacksAfter.length !== stacksBefore.length - 1) {
+        return fail(`bấm Lấy mà cache sạp không vơi (${stacksBefore.length} -> ${stacksAfter.length} món)`);
+      }
+      if (h.lootedContainers.get(target.key) !== dayBefore) {
+        return fail(`lấy đồ mà sạp không được đánh dấu đã lục (ngày ${dayBefore})`);
+      }
+      if (h.cityResult.stats.drawCallsEst !== dcBefore) {
+        return fail(`mở sạp làm drawCallsEst đổi ${dcBefore} -> ${h.cityResult.stats.drawCallsEst} (phải +0)`);
+      }
+      h.closeAllModals();
+      return atOk(`lục sạp hàng rong: key ${target.key}, ${stacksBefore.length} món (${stacksBefore.map((s) => `${s.id}×${s.qty}`).join(', ')}), lấy 1 món + đánh dấu đã lục ngày ${dayBefore}, drawCalls ${dcBefore}`);
+    }
+    return fail(`thử ${tried} sạp mà không mở được modal sạp nào ([E] thua entry khác hoặc ngoài tầm)`);
+  }
+
   /** Đợt 23 — loot đồ nhỏ trong nhà (interiorloot): đồ nhỏ loot được
    *  (books/plant/mug) lấy thẳng vào túi bằng [E] (không modal),
    *  đồ biến khỏi kệ ngay (rebuild mesh nhà đó), vào lại nhà đồ vẫn
@@ -14195,6 +14292,7 @@ export class Autotest3D {
     tutcombat: () => this.autotestTutcombat(),
     trunkloot: () => this.autotestTrunkloot(),
     trashloot: () => this.autotestTrashloot(),
+    stallloot: () => this.autotestStallloot(),
     wildcull: () => this.autotestWildcull(),
     lampcone: () => this.autotestLampcone(),
     farmyield: () => this.autotestFarmyield(),
