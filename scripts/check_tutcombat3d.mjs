@@ -4,8 +4,12 @@
 // zombie đầu tiên (completeTut(5) trong onZombieKilled); (b) joystick
 // đè tut-panel ở landscape màn hẹp 844×390 (joystick mép trên y≈106
 // đè panel y≈92–206) — ẩn panel khi ≤900px × ≤500px theo mẫu gate
-// #escape-panel; (c) hint-line thu gọn (di chuyển + combat + tương
-// tác) hiện thay dòng đầy đủ ở màn ngắn/≤640px/vùng cắt 901–1020px
+// #escape-panel; đợt 28 nới thêm màn ngang touch 901–1020px × ≤500px
+// (vd 932×430, joystick vẫn che) khi isTouchDevice, desktop lùn cùng
+// cỡ giữ panel (không có joystick). Cả 2 gate (tut + escape) nới cùng
+// lúc, pin ở check này + check_hudmobile3d (gate escape).
+// (c) hint-line thu gọn (di chuyển + combat + tương tác) hiện thay
+// dòng đầy đủ ở màn ngắn/≤640px/vùng cắt 901–1020px
 // (dòng đầy đủ ~997px bị cắt 2 đầu ở 901–1017px, bị ẩn ở màn ngắn
 // và ≤640px). Đo hình học render thật KHÔNG làm được ở node check —
 // phần đó nằm trong autotest tutcombat (browser, 844×390): panel ẩn,
@@ -64,12 +68,17 @@ check('syncHud lặp 6 bước tutorial (không còn i < 5)',
   main3d.includes('for (let i = 0; i < 6; i++) {') && main3d.includes('Nhiệm vụ mở đầu (${doneCnt}/6)'), '');
 
 // --- 4. Gate ẩn tut-panel landscape màn hẹp ----------------------------------
-check('gate tut-panel: ẩn khi xong 6/6 HOẶC màn hẹp landscape ≤900px × ≤500px',
-  main3d.includes("document.getElementById('tut-panel')!.style.display = doneCnt >= 6 || (window.innerWidth <= 900 && window.innerHeight <= 500) ? 'none' : 'block';"), '');
+// Đợt 28: nới thêm màn ngang touch 901–1020px × ≤500px (vd 932×430).
+check('gate tut-panel: ẩn khi xong 6/6 HOẶC màn hẹp landscape ≤900px × ≤500px HOẶC touch màn ngang ≤1020px × ≤500px',
+  main3d.includes("document.getElementById('tut-panel')!.style.display = doneCnt >= 6 || (window.innerWidth <= 900 && window.innerHeight <= 500) || (isTouchDevice && window.innerHeight <= 500 && window.innerWidth <= 1020) ? 'none' : 'block';"), '');
 check('gate có comment giải thích vì sao không dời joystick / dời panel',
   main3d.includes('Không chọn dời joystick') && main3d.includes('dời panel'), '');
-check('hồi quy: gate #escape-panel ≤900px giữ nguyên (không động theo)',
-  main3d.includes("escPanel.style.display = window.innerWidth <= 900 ? 'none' : 'block';"), '');
+check('gate #escape-panel nới cùng đợt 28: ≤900px HOẶC touch màn ngang ≤1020px × ≤500px',
+  main3d.includes("escPanel.style.display = window.innerWidth <= 900 || (isTouchDevice && window.innerHeight <= 500 && window.innerWidth <= 1020) ? 'none' : 'block';"), '');
+check('autotestTutcombat nới narrowLandscape cùng đợt 28 (touch màn ngang ≤1020px × ≤500px)',
+  autoSrc.includes('const narrowLandscape = (vw <= 900 && vh <= 500) || (isTouch && vh <= 500 && vw <= 1020);'), '');
+check('autotestTutcombat kiểm luôn gate escape-panel (đợt 28)',
+  autoSrc.includes('const escDisplay = getComputedStyle(escPanel).display;'), '');
 
 // --- 5. Hint-line thu gọn ------------------------------------------------------
 check('có phần tử .hint-compact sau dòng đầy đủ, chỉ 4 phím (di chuyển + combat + tương tác)',

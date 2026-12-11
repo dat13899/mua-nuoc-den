@@ -12469,12 +12469,12 @@ function syncHud(): void {
   // ứng, rủi ro chạm cả cụm nút) hay dời panel (chưa có vị trí tốt
   // hơn ở màn thấp — legend bản đồ cũng đang chờ chốt vị trí). Giá:
   // mất checklist trên màn ≤900px landscape; portrait giữ lại
-  // checklist vì joystick ở đó nằm dưới đáy, không che panel. Caveat:
-  // màn ngang rộng hơn 900px (vd 932×430) không dính ngưỡng nên
-  // joystick vẫn che panel ở đó — cùng ngưỡng với escape-panel, để
-  // việc riêng nếu muốn nới ngưỡng. Các bước vẫn hoàn thành qua
+  // checklist vì joystick ở đó nằm dưới đáy, không che panel. Đợt 28
+  // nới thêm: màn ngang touch 901–1020px × ≤500px (vd 932×430) cũng
+  // dính joystick nên ẩn luôn khi isTouchDevice; desktop lùn cùng cỡ
+  // (không có joystick) giữ panel. Các bước vẫn hoàn thành qua
   // gameplay + toast báo từng bước.
-  document.getElementById('tut-panel')!.style.display = doneCnt >= 6 || (window.innerWidth <= 900 && window.innerHeight <= 500) ? 'none' : 'block';
+  document.getElementById('tut-panel')!.style.display = doneCnt >= 6 || (window.innerWidth <= 900 && window.innerHeight <= 500) || (isTouchDevice && window.innerHeight <= 500 && window.innerWidth <= 1020) ? 'none' : 'block';
 
   // loop9-escape: panel chiến dịch thoát — giai đoạn + tiến độ gom
   // hành trang + chuyến bay tiếp theo. Đọc trực tiếp từ túi nên
@@ -12485,10 +12485,13 @@ function syncHud(): void {
     escPanel.innerHTML = escLines.map((l, i) => i === 0 ? `<div class="tut-h">${l}</div>` : `<div class="tut-item">${l}</div>`).join('');
     // UI đợt 2 — mobile HUD polish: panel chiến dịch thoát dài, chiếm
     // chỗ trên màn hình hẹp — ẩn khi viewport ≤900px (breakpoint
-    // hudlayout). Gate trong JS vì syncHud set inline display:block
+    // hudlayout). Đợt 28 nới thêm như gate tut-panel: màn ngang touch
+    // 901–1020px × ≤500px (vd 932×430) joystick che ~12px đầu panel
+    // nên ẩn luôn khi isTouchDevice; desktop lùn cùng cỡ giữ panel.
+    // Gate trong JS vì syncHud set inline display:block
     // (thắng media query CSS); syncHud chạy mỗi frame nên xoay máy /
     // resize tự cập nhật. Thông tin vẫn có trong đài Knox + nhiệm vụ.
-    escPanel.style.display = window.innerWidth <= 900 ? 'none' : 'block';
+    escPanel.style.display = window.innerWidth <= 900 || (isTouchDevice && window.innerHeight <= 500 && window.innerWidth <= 1020) ? 'none' : 'block';
   }
 
   // Moodles kiểu Zomboid (UI đợt 1) — giữ nguyên mọi điều kiện
