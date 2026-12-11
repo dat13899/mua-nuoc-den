@@ -9,7 +9,7 @@
 // loot3d / trader3d / save3d / README.
 // Fail-on-old: FAILS on master f91fbed (no herbal3d.ts).
 // Run: node scripts/check_herbal3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

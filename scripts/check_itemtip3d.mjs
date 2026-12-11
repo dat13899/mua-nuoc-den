@@ -10,7 +10,7 @@
 // dòng độ bền cho vũ khí.
 // Fail-on-old: FAILS on master f7c9e2b (no itemtip3d.ts).
 // Run: node scripts/check_itemtip3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

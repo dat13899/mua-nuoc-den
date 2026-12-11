@@ -18,7 +18,7 @@
 // Fail-on-old: FAILS on master fc7100f (no newgame3d.ts, loadZone
 // has no freshStart flag, startNewCharacterRun never resets trader).
 // Run: node scripts/check_newgame3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

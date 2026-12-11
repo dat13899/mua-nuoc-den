@@ -29,7 +29,7 @@
 // Fail-on-old: FAILS on master 67d4a6cf (blending thường, nón đỉnh
 // 1,0, quạt vũng r=3,2m = đáy nón).
 // Run: node scripts/check_lampcone3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

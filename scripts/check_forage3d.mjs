@@ -26,7 +26,7 @@
 //   per-zone save (snapshot/merge, same pattern as generators).
 // Fail-on-old: FAILS on master d886b9b (no forage3d.ts at all).
 // Run: node scripts/check_forage3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

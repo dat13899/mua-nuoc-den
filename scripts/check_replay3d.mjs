@@ -5,7 +5,7 @@
 // dòng thời gian chơi; màn Load hiện thêm thời gian chơi mỗi ô.
 // Fail-on-old: FAILS on master 2a38dba (no playtime3d.ts).
 // Run: node scripts/check_replay3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

@@ -4,7 +4,7 @@
 // Ngày 1 = 1/1/2026, thứ Năm (lịch thật). CHỈ đổi hiển thị — logic
 // ngày/giờ game (state.day, clock tick) không đổi.
 // Run: node scripts/check_hudclock3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

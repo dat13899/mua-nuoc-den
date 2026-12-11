@@ -67,20 +67,31 @@ function pruneStaleTmp(dir) {
  * Trả về BuildResult như buildSync (hit trả stub { errors: [], warnings: [] }).
  */
 export function buildSyncCached(opts) {
-  const { entryPoints, bundle = true, format = 'esm', outfile, logLevel = 'silent' } = opts;
+  const { entryPoints, bundle = true, format = 'esm', outfile, logLevel = 'silent', write, ...extra } = opts;
+  // Pass-through for in-memory / non-outfile builds (never break callers).
+  if (!outfile || write === false) return buildSync(opts);
   const key = createHash('sha256')
-    .update(JSON.stringify({ entryPoints, bundle, format }))
+    .update(JSON.stringify({ entryPoints, bundle, format, extra }))
     .digest('hex')
     .slice(0, 16);
   const dir = join(CACHE_DIR, key);
   const bundlePath = join(dir, 'bundle.mjs');
   const metaPath = join(dir, 'meta.json');
-  // Hit: meta còn + bundle còn + mọi input đúng hash.
+  // Hit: meta còn + bundle còn + mọi input đúng mtime/size (fast-path) hoặc hash.
   try {
     const meta = JSON.parse(readFileSync(metaPath, 'utf8'));
     if (Array.isArray(meta.inputs) && meta.inputs.length > 0 && existsSync(bundlePath)) {
       let ok = true;
-      for (const [f, h] of meta.inputs) {
+      for (const entry of meta.inputs) {
+        const [f, h, sz, mt] = entry;
+        if (sz !== undefined && mt !== undefined) {
+          try {
+            const st = statSync(f);
+            if (st.size === sz && st.mtimeMs === mt) continue;
+          } catch {
+            ok = false; break;
+          }
+        }
         if (hashFile(f) !== h) { ok = false; break; }
       }
       if (ok) {
@@ -93,11 +104,18 @@ export function buildSyncCached(opts) {
   }
   // Miss: build thật thẳng ra outfile (luôn đúng dù cache có ghi được
   // hay không), rồi best-effort lưu vào cache để lần sau hit.
-  const res = buildSync({ entryPoints, bundle, format, outfile, logLevel, metafile: true });
+  const res = buildSync({ ...opts, bundle, format, logLevel, metafile: true });
   try {
     mkdirSync(dir, { recursive: true });
     pruneStaleTmp(dir);
-    const inputs = Object.keys(res.metafile.inputs).map((f) => [f, hashFile(f)]);
+    const inputs = Object.keys(res.metafile.inputs).map((f) => {
+      try {
+        const st = statSync(f);
+        return [f, hashFile(f), st.size, st.mtimeMs];
+      } catch {
+        return [f, hashFile(f)];
+      }
+    });
     const tmpOut = join(dir, `bundle-${process.pid}.tmp.mjs`);
     writeFileSync(tmpOut, readFileSync(outfile));
     renameSync(tmpOut, bundlePath);

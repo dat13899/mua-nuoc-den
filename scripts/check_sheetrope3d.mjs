@@ -6,7 +6,7 @@
 // Pure-module tests via esbuild bundle (mẫu check_worldsim3d.mjs),
 // drive cả entry registry thật bằng mock host.
 // Run: node scripts/check_sheetrope3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

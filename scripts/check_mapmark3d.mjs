@@ -42,7 +42,7 @@
 //   are pooled (8), labels show only when cam.dist ≤ 200.
 // Fail-on-old: FAILS on master f91fbed (no mapmark3d.ts at all).
 // Run: node scripts/check_mapmark3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

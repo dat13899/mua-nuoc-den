@@ -34,7 +34,7 @@
 //   (optional: node scripts/check_feedback10.mjs --main3d <path>
 //    --html <path> để check một bản main3d/index.html khác, vd
 //    bản pre-fix cho fail-on-old run)
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { buildSyncCached } from './check-bundle-cache.mjs';
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

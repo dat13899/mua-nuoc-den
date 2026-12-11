@@ -15,7 +15,7 @@
 // Fail-on-old: FAILS on master 94ef586 (CITY_LIT_FRAC 0.28, palette
 // 2 trắng + 2 ấm, cửa sáng chỉ 6 đỉnh/không quầng).
 // Run: node scripts/check_nightwindows3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

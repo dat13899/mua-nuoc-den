@@ -40,7 +40,7 @@
 //   CAT 1c → bunker 2 (handler + prompt agree).
 // Fail-on-old: FAILS on master 13ecfb8 (no cat3d.ts at all).
 // Run: node scripts/check_cat3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

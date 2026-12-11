@@ -22,7 +22,7 @@
 // Fail-on-old: FAILS on master 580b6ea (no stealth3d.ts, player vẫn
 // capsule, zombie vẫn 1 InstancedMesh, phím Ctrl trống).
 // Run: node scripts/check_a1rig3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

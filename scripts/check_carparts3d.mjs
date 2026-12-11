@@ -11,7 +11,7 @@
 // Run: node scripts/check_carparts3d.mjs
 // Fail-on-old: FAILS on master 898a475 (no carparts3d.ts, no tank/
 // brakes/lights fields, no car-part items).
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

@@ -7,7 +7,7 @@
 // ván 30 HP / cửa 100 HP / 1 cú walker 10 dmg.
 // Fail-on-old: FAILS on master 9f6dd75 (không có zombieAi3d.ts).
 // Run: node scripts/check_zombie_ai3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

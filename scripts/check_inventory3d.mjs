@@ -7,7 +7,7 @@
 // Pure-module tests via esbuild bundle, như check_spatial3d.mjs.
 // Fail-on-old: FAILS on master b6d34da (no inventory3d.ts).
 // Run: node scripts/check_inventory3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

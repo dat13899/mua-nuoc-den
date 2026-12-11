@@ -5,7 +5,7 @@
 // Khôi phục mặc định; lưu localStorage, load lại khi boot.
 // Fail-on-old: FAILS on master c2ca3b0 (no settings3d.ts).
 // Run: node scripts/check_settings3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

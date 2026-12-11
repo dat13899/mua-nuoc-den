@@ -7,7 +7,7 @@
 // nhiều moodle thì bị cắt mất đúng lúc đang lái.
 // Fail-on-old: FAILS on master f22c521 (no cardash3d.ts).
 // Run: node scripts/check_cardash3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

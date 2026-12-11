@@ -52,7 +52,7 @@
 //   rain-barrel 85 → CHICKEN-COOP 86 → fire-douse 87.
 // Fail-on-old: FAILS on master 898a475 (no chicken3d.ts at all).
 // Run: node scripts/check_chicken3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

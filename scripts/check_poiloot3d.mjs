@@ -9,7 +9,7 @@
 // POI lên bản đồ [M], chưa nối loot.
 // Fail-on-old: FAILS on master a9cac2db (no poiloot3d / poiKind).
 // Run: node scripts/check_poiloot3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

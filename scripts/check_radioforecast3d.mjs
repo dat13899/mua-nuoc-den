@@ -11,7 +11,7 @@
 // 17–30°C (seasonal3d), slot phát sóng mỗi 6 giờ game.
 // Fail-on-old: FAILS on master 8fdb5ee (không có bản tin forecast).
 // Run: node scripts/check_radioforecast3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

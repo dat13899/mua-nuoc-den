@@ -9,7 +9,7 @@
 // nên check sống được qua lần regen map.
 // Fail-on-old: FAILS on master 580b6ea (no planStreetDetails / ROAD_DROP).
 // Run: node scripts/check_b2streets3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

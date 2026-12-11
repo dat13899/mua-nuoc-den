@@ -6,7 +6,7 @@
 // logic quần áo, không thêm món, không bump save v5.
 // Fail-on-old: FAILS on master 2132f23 (không có #skills-worn).
 // Run: node scripts/check_wornpanel3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

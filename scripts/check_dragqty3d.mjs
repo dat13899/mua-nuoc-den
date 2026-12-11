@@ -9,7 +9,7 @@
 // 500ms sau thả nuốt mất.
 // Fail-on-old: FAILS on master 2132f23 (no dragQtyOptions).
 // Run: node scripts/check_dragqty3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

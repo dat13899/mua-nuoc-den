@@ -13,7 +13,7 @@
 // giữ hàng súng mở menu.
 // Fail-on-old: FAILS on master c83a364e (no gunReloadCtxItem).
 // Run: node scripts/check_mobilereload3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

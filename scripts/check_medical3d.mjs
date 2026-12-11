@@ -21,7 +21,7 @@
 // Fail-on-old: FAILS on master 9f6dd75 (no medical3d.ts, main3d.ts
 // still has the single `state.bleeding` boolean + 35% bite roll).
 // Run: node scripts/check_medical3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

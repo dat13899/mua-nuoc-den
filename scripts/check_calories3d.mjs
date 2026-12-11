@@ -7,7 +7,7 @@
 // ≥110 bad; <60 warn, <50 bad); trait Béo/Gầy +6 điểm. Lưu save
 // fragment 'calories' (field optional, không bump v5).
 // Run: node scripts/check_calories3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

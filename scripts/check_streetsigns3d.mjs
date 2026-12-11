@@ -5,7 +5,7 @@
 // against the real map JSONs + the canvas drawing with a stub ctx.
 // Run: node scripts/check_streetsigns3d.mjs
 // Fail-on-old: FAILS on master f6395bd (no streetsigns3d.ts at all).
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

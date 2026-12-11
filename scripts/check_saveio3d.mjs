@@ -7,7 +7,7 @@
 // còn catch im lặng. Không đổi format v5, không thêm field save.
 // Fail-on-old: FAILS on master 767fb47 (no saveio3d.ts).
 // Run: node scripts/check_saveio3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

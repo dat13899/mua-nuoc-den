@@ -232,7 +232,20 @@ const CHECKS = [
 const phaseScripts = readdirSync('scripts')
   .filter((f) => /^check_phase\d+\.mjs$/.test(f))
   .sort();
-const scripts = [...phaseScripts, ...CHECKS];
+// Tùy chọn CLI cho nhánh dev (mặc định không cờ = chạy full y hệt CI):
+//   --filter hud,loot   chỉ chạy các check có tên chứa ít nhất 1 từ khóa
+//   --skip-lane         bỏ qua 3 check TIMING_LANE (29s) khi dev trên máy bận
+const cliArgs = process.argv.slice(2);
+const skipLane = cliArgs.includes('--skip-lane');
+const filterIdx = cliArgs.indexOf('--filter');
+const filterTerms = filterIdx >= 0 && cliArgs[filterIdx + 1]
+  ? cliArgs[filterIdx + 1].split(',').map((t) => t.trim().toLowerCase()).filter(Boolean)
+  : [];
+const scripts = [...phaseScripts, ...CHECKS].filter((s) => {
+  if (skipLane && TIMING_LANE.has(s)) return false;
+  if (filterTerms.length > 0 && !filterTerms.some((t) => s.toLowerCase().includes(t))) return false;
+  return true;
+});
 
 // Đo thời gian từng script (đợt 2 tốc độ): bảng slowest in cuối để
 // tối ưu có số liệu; không đổi exit contract, thứ tự đăng ký hay

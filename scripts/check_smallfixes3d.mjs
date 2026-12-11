@@ -8,7 +8,7 @@
 // luống đã có sẵn thì farm thắng để chăm luống.
 // Test 128 (đợt 24, việc 4/4) — gộp thứ ba đợt 24, sau botbtns (126) và propband (127).
 // Run: node scripts/check_smallfixes3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

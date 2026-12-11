@@ -7,7 +7,7 @@
 // (JSON round-trip, đã đối chiếu). Determinism vẫn 2 lần live (rẻ).
 // Mesh buildCity3D nhận plans cache bền (tầng 1), mesh vẫn build live.
 // MAP-AGNOSTIC như file gốc: mọi ngưỡng suy từ dữ liệu map lúc chạy.
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

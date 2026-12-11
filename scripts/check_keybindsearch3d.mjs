@@ -12,7 +12,7 @@
 // "Lấy tất cả") — cùng lý do với guard [T] đã có từ đợt 5.
 // Fail-on-old: FAILS on master 75f444a (no #set-keybind-search).
 // Run: node scripts/check_keybindsearch3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

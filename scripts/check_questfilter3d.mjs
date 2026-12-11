@@ -6,7 +6,7 @@
 // v5. Không đổi logic nhiệm vụ, không đổi thứ tự build entries.
 // Fail-on-old: FAILS on master c0f0d84 (no filterQuestLogEntries).
 // Run: node scripts/check_questfilter3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

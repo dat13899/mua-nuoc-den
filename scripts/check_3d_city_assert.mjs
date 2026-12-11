@@ -12,7 +12,7 @@
 // (tầng 1, check-plan-cache.mjs), mesh vẫn build live; riêng bản
 // powerOut plan live như cũ (plan có power không qua cache).
 // MAP-AGNOSTIC như file gốc: mọi ngưỡng suy từ dữ liệu map lúc chạy.
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

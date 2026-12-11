@@ -8,7 +8,7 @@
 // đổi logic combat/reload (sát thương/XP/tỉ lệ kẹt giữ nguyên).
 // Fail-on-old: FAILS on master ad0eef3b (no hud-ammo, no jam signal).
 // Run: node scripts/check_jamsignal3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

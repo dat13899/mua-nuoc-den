@@ -8,7 +8,7 @@
 // Hàng trượt mờ đi (opacity 0,45) khi checkbox tương ứng tắt —
 // chỉ mờ, không disable, vẫn kéo được để đặt trước rồi bật lại.
 // Run: node scripts/check_mixer3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

@@ -4,7 +4,7 @@
 // (localStorage), không động save game, không bump v5.
 // Fail-on-old: FAILS on master 08632ac (no keybind3d.ts).
 // Run: node scripts/check_keybind3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

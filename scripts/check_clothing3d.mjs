@@ -6,7 +6,7 @@
 // Fail-on-old: FAILS on master 5990a20 (no clothing3d.ts, no 7 món,
 // no hide_armor recipe, no `clothing` save field, no autotest clothing).
 // Run: node scripts/check_clothing3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

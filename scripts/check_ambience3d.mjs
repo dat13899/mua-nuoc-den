@@ -6,7 +6,7 @@
 // ngoài, KHÔNG dùng nhạc có bản quyền. Cài đặt thêm 2 mục bật/tắt
 // nhạc/ambient (mặc định bật, lưu localStorage cùng cài đặt).
 // Run: node scripts/check_ambience3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

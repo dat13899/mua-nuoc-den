@@ -39,7 +39,7 @@
 //   hunger-walk-away and release cancel an in-progress fetch.
 // Fail-on-old: FAILS on master 8fdb5ee (no fetch in dog3d.ts).
 // Run: node scripts/check_dogfetch3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

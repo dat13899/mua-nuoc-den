@@ -16,7 +16,7 @@
 // tối đa 1/ngày + danh tiếng +5/nhiệm vụ (REP3D.questGain).
 // Fail-on-old: FAILS on master 113dd81 (không có chợ phiên).
 // Run: node scripts/check_market3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

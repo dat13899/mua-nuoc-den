@@ -14,7 +14,7 @@
 // muối cho XP cooking.
 // Fail-on-old: FAILS on master ace0f303 (no lootQtyPending).
 // Run: node scripts/check_lootqty3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

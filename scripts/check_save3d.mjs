@@ -10,7 +10,7 @@
 // loadZone không còn đọc field restore.* inline).
 // Fail-on-old: FAILS on master ad01e26 (no save3d.ts).
 // Run: node scripts/check_save3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

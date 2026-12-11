@@ -8,7 +8,7 @@
 // static wiring asserts trên main3d.ts / clock3d / save3d.
 // Fail-on-old: FAILS on master f33d673 (no cold3d.ts).
 // Run: node scripts/check_cold3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

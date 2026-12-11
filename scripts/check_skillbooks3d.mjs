@@ -16,7 +16,7 @@
 // + static wiring asserts trên main3d.ts / loot3d / trader3d.
 // Fail-on-old: FAILS on master 113dd81 (no skillbooks3d.ts).
 // Run: node scripts/check_skillbooks3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

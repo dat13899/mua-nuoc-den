@@ -16,7 +16,7 @@
 // covers the real behaviour).
 // Fail-on-old: FAILS on master f91fbed (no carsleep3d.ts at all).
 // Run: node scripts/check_carsleep3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

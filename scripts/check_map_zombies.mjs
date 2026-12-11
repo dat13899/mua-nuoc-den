@@ -7,7 +7,7 @@
 // behaviour). The 2D build must not gain zombie dots.
 // Fail-on-old: FAILS on master d0f6cfd (no mapDots, no #zombie-dots).
 // Run: node scripts/check_map_zombies.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

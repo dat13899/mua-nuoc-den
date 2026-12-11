@@ -15,7 +15,7 @@
 // đa 1/ngày, danh tiếng +5/nhiệm vụ (REP3D.questGain).
 // Fail-on-old: FAILS on master 13ecfb8 (không có đài người sống sót).
 // Run: node scripts/check_survivorradio3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

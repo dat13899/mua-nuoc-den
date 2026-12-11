@@ -11,7 +11,7 @@
 import { tmpdir as __checkTmpdir } from 'node:os';
 import { join as __checkJoin } from 'node:path';
 import { pathToFileURL as __checkFileURL } from 'node:url';
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { buildSyncCached } from './check-bundle-cache.mjs';
 import { readFileSync } from 'node:fs';
 

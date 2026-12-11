@@ -7,7 +7,7 @@
 // cityMesh / clock3d / save3d / debug3d.
 // Fail-on-old: FAILS on master 8fdb5ee (no power3d.ts).
 // Run: node scripts/check_power3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

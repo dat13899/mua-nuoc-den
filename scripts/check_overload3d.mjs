@@ -7,7 +7,7 @@
 // CHỈ đổi hiển thị + tốc độ: không đổi trần 12 kg, không đổi logic
 // chặn của addItem, không thêm field save, không bump v5.
 // Run: node scripts/check_overload3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

@@ -12,7 +12,7 @@
 ///  12 nhà ≥7.5m rớt vì < 3x3m / không đặt được cầu thang).
 // Fail-on-old: FAILS on master 580b6ea (không có multifloor3d.ts).
 // Run: node scripts/check_multifloor3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

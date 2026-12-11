@@ -6,7 +6,7 @@
 // CHỈ đổi cách hiển thị — mọi điều kiện trigger giữ nguyên trong
 // syncHud (main3d.ts), không thêm/bớt trạng thái.
 // Run: node scripts/check_moodles3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

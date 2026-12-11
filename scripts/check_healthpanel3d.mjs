@@ -8,7 +8,7 @@
 // static wiring asserts trên main3d.ts / index.html / autotest3d.ts.
 // Fail-on-old: FAILS on master 8758f67 (no healthpanel3d.ts).
 // Run: node scripts/check_healthpanel3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

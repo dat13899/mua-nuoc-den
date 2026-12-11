@@ -6,7 +6,7 @@
 // Fail-on-old: FAILS on master 2fedc46 (no seasonal3d.ts, no Tet
 // loot, no seasonal weights, no new items).
 // Run: node scripts/check_seasonal3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

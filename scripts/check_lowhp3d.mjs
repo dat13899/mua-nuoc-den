@@ -6,7 +6,7 @@
 // CHỈ đổi hiển thị: không đổi sát thương/hồi máu, không thêm field
 // save, không bump v5.
 // Run: node scripts/check_lowhp3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

@@ -11,7 +11,7 @@
 // 4) #moodles có sig-cache như chip thú / chip môi trường (trước đây
 // vẽ lại innerHTML mỗi khung hình).
 // Run: node scripts/check_moodleplus3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

@@ -7,7 +7,7 @@
 // static wiring asserts trên main3d.ts / zombieAi3d.ts.
 // Fail-on-old: FAILS on master 05b877f (no zombieIndex in main3d).
 // Run: node scripts/check_zombieindex3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

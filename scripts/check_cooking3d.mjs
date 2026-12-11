@@ -37,7 +37,7 @@
 // tryInteractE and after farmPromptText in the prompt chain, so a
 // dead fire lost [E] to dig-plot/forage — autotest e-priority FAIL).
 // Run: node scripts/check_cooking3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

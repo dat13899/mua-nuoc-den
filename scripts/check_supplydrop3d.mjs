@@ -11,7 +11,7 @@
 // 90m; tối đa 3 thùng chưa mở/quận; cột khói cao 18m.
 // Fail-on-old: FAILS on master b9c6aed (no supplydrop3d.ts).
 // Run: node scripts/check_supplydrop3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

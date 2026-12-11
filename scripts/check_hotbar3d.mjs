@@ -5,7 +5,7 @@
 // (field optional `hotbar`, không bump v5 — save cũ thì 5 ô trống).
 // Fail-on-old: FAILS on master ded2534 (no hotbar3d.ts).
 // Run: node scripts/check_hotbar3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

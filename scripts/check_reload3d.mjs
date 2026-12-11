@@ -5,7 +5,7 @@
 // Pure-module tests via esbuild bundle, như check_combat3d.mjs.
 // Fail-on-old: FAILS on master 94ef586 (no reload3d.ts).
 // Run: node scripts/check_reload3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

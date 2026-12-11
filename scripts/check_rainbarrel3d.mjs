@@ -27,7 +27,7 @@
 //   loads with no barrels (old-save compatible, no version bump).
 // Fail-on-old: FAILS on master fc7100f (no rainbarrel3d.ts at all).
 // Run: node scripts/check_rainbarrel3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

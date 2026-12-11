@@ -6,7 +6,7 @@
 // static wiring asserts trên main3d.ts / zombieAi3d.ts / autotest3d.ts.
 // Fail-on-old: FAILS on master 73b3114 (no zombiePop3d.ts).
 // Run: node scripts/check_zombiepop3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

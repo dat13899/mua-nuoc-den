@@ -12,7 +12,7 @@
 // không thêm mesh (+0 draw call).
 // Fail-on-old: FAILS on master 99adb202 (no trashloot3d.ts).
 // Run: node scripts/check_trashloot3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

@@ -8,7 +8,7 @@
 // 6 giờ game; bầy di cư 0.5 m/s, 6 bầy.
 // Fail-on-old: FAILS on master e111c0e (không có radio3d.ts).
 // Run: node scripts/check_radio3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

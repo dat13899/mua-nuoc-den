@@ -8,7 +8,7 @@
 // cooking3d / loot3d / trader3d / market3d / clock3d / save3d / README.
 // Fail-on-old: FAILS on master 898a475 (no preserve3d.ts).
 // Run: node scripts/check_preserve3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

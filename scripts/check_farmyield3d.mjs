@@ -14,7 +14,7 @@
 // Test 123 (đợt 23, gộp đầu tiên) — farmyield chèn ngay sau lampcone trong EXPECTED_AUTOTESTS.
 // Fail-on-old: FAILS on master dd653527 (farm find() không nhường).
 // Run: node scripts/check_farmyield3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

@@ -17,7 +17,7 @@
 //   water / indoors / road / built-on / already-plotted spots.
 // Fail-on-old: FAILS on master 9f6dd75 (no farming3d.ts at all).
 // Run: node scripts/check_farming3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

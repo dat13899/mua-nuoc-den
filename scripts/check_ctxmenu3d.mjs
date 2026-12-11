@@ -5,7 +5,7 @@
 // trí chuột, kẹp trong viewport, đóng khi bấm ra ngoài / Esc.
 // CHỈ đổi cách mở hành động — mọi handler hành động giữ nguyên.
 // Run: node scripts/check_ctxmenu3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

@@ -20,7 +20,7 @@
 // ../press + ../npcs, windows.ts/carwindows.ts còn tồn tại,
 // smoking.ts còn được nhắc như file thật).
 // Run: node scripts/check_deadcode3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

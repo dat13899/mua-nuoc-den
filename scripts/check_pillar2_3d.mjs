@@ -6,7 +6,7 @@
 // Fail-on-old: FAILS on master 5990a20 (không có pillar2_3d.ts,
 // không có xác/báo động/leo cửa sổ trong main3d.ts).
 // Run: node scripts/check_pillar2_3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

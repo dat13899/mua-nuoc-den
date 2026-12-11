@@ -4,7 +4,7 @@
 // cây/mái, determinism, mesh buildCity3D, power) ở
 // check_3d_city_assert.mjs, chạy trong pool song song (plan đọc cache).
 // MAP-AGNOSTIC: mọi ngưỡng suy từ dữ liệu map lúc chạy.
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

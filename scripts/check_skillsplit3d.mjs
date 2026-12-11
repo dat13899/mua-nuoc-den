@@ -16,7 +16,7 @@
 // Fail-on-old: FAILS on master cd2a49aa (9 kỹ năng, không có
 // movexp3d.ts / OCC_START_SKILLS / carpentry).
 // Run: node scripts/check_skillsplit3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
