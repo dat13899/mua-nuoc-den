@@ -42,8 +42,8 @@ check('block CSS marker UI đợt 2 — mobile HUD polish', html.includes('UI đ
 const escBlock = sliceBetween(main3d, "getElementById('escape-panel')", '// Moodles kiểu Zomboid');
 check('escape-panel còn tồn tại trong index.html', html.includes('id="escape-panel"'), 'missing');
 check('syncHud vẫn cập nhật nội dung panel (escapeHudLines)', escBlock.includes('escapeHudLines('), 'no update');
-check('escape-panel gate theo viewport: ≤900px ẩn, rộng hơn hiện',
-  escBlock.includes("window.innerWidth <= 900 ? 'none' : 'block'"), 'no gate');
+check('escape-panel gate theo viewport: ≤900px ẩn, rộng hơn hiện; đợt 28 nới thêm touch màn ngang ≤1020px × ≤500px',
+  escBlock.includes("window.innerWidth <= 900 || (isTouchDevice && window.innerHeight <= 500 && window.innerWidth <= 1020) ? 'none' : 'block'"), 'no gate');
 check('không còn display:block vô điều kiện cho escape-panel',
   !escBlock.includes("style.display = 'block'"), 'unconditional block');
 
