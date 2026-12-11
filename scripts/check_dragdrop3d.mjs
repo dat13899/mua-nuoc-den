@@ -157,6 +157,9 @@ check('autotest: test kiểm kéo 2 chiều + cùng pane không làm gì + tủ 
   && autoSrc.includes('kéo vào tủ đầy mà không báo toast đầy')
   && autoSrc.includes("thiếu mục Cầm lên")
   && autoSrc.includes('Cầm lên rồi chạm pane tủ mà túi còn'), '');
+check('autotest: thả stack >= 2 thì chọn "Tất cả" ở popup số lượng rồi mới kiểm chuyển đồ (đợt 30 lootsort: popup dragqty đợt 11, test đợt 9 chưa bấm nên đồ không chuyển)',
+  autoSrc.includes('chooseAll(movedPlanks)') && autoSrc.includes('chooseAll(3)')
+  && autoSrc.includes("popupBtn(`Tất cả (${qty})`)"), '');
 check('wiring: check_autotest3d liệt kê dragdrop (dragdrop là test thứ 69)',
   checkAutotest.includes("'dragdrop'"), '');
 
