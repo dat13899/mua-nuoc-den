@@ -4881,9 +4881,9 @@ function nearestTrap(maxD: number = TRAPS3D.reach): Trap3D | null {
  *  nông trại. Mở 'pitch' CHUNG cho cả 3 chỗ dùng hàm này: hái lượm
  *  (forage3d) + bonus bẫy cỏ (trapSiteBonusAt) + animalSpawnOk —
  *  cả 3 đều hợp lý trên sân cỏ (thú gặm cỏ trên pitch, bẫy đặt trên
- *  pitch cũng được bonus). Lưu ý: world3d.isGrassPoint3D vẫn chỉ
- *  park/grass — thú spawn trên pitch được nhưng chưa gặm cỏ tại đó;
- *  muốn đồng bộ thì việc riêng, không mở lén ở đây. */
+ *  pitch cũng được bonus). Lưu ý: world3d.isGrassPoint3D đã đồng bộ
+ *  thêm 'pitch' ở đợt 30 (thú trên pitch gặm cỏ được) — trước đó chỉ
+ *  park/grass, thú spawn trên pitch được nhưng chưa gặm cỏ tại đó. */
 function isOnForageGround(x: number, z: number): boolean {
   if (!currentMap) return false;
   for (const lu of currentMap.landuse ?? []) {

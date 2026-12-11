@@ -10,8 +10,8 @@
 //   nên prompt trên sân thành "🌿 [E] Hái lượm (30 phút)".
 // - Quyết ghi rõ trong comment main3d: mở chung cho cả 3 chỗ dùng hàm
 //   này — hái lượm + bonus bẫy cỏ + animalSpawnOk (cả 3 đều hợp lý
-//   trên sân cỏ). world3d.isGrassPoint3D vẫn chỉ park/grass — thú
-//   spawn trên pitch được nhưng chưa gặm cỏ tại đó (việc riêng).
+//   trên sân cỏ). Đợt 30 đồng bộ world3d.isGrassPoint3D thêm 'pitch'
+//   (mục 4 dưới) — thú gặm cỏ được trên sân, không chỉ spawn/hái.
 // Pure-logic self-check (node, no browser): wiring tĩnh + đo map thật.
 // Run: node scripts/check_foragepitch3d.mjs
 // Fail-on-old (tĩnh, không cần Playwright): FAILS on master 23ee5cfd
@@ -54,14 +54,14 @@ assert(fnBody.includes("lu.kind !== 'pitch'"), "isOnForageGround must filter in 
 assert(fnBody.includes("lu.kind !== 'park'") && fnBody.includes("lu.kind !== 'grass'"),
   "isOnForageGround must still accept 'park' and 'grass'");
 // Quyết mở chung phải ghi rõ trong comment ngay trên hàm (hái lượm +
-// bonus bẫy + spawn thú; world3d.isGrassPoint3D chưa đồng bộ).
+// bonus bẫy + spawn thú; đợt 30 isGrassPoint3D đã đồng bộ 'pitch').
 const commentStart = main3dSrc.lastIndexOf('/**', fnStart);
 const comment = main3dSrc.slice(commentStart, fnStart);
 assert(comment.includes("'pitch'"), "comment above isOnForageGround must record the 'pitch' decision");
 assert(comment.includes('bonus') && comment.includes('animalSpawnOk'),
   'comment must record the shared side effects (trap bonus + animalSpawnOk)');
 assert(comment.includes('isGrassPoint3D'),
-  'comment must note world3d.isGrassPoint3D is NOT expanded yet');
+  'comment must note the world3d.isGrassPoint3D pitch sync (dot 30)');
 
 // ---------- 2) Map thật: pitch Phố Cổ tồn tại, điểm probe là pitch-only ----------
 const pc = JSON.parse(readFileSync('public/maps/pho-co.json', 'utf8'));
@@ -101,6 +101,25 @@ assert(autotestSrc.includes("this.autotestTeleport('pho-co', 676, 30, 'sân bón
 assert(autotestSrc.includes('isOnForageGround(this.sim.player.x, this.sim.player.z)'),
   'autotestForagePitch must assert isOnForageGround at the teleported spot');
 assert(expectedSrc.includes("'foragepitch'"), "EXPECTED_AUTOTESTS must list 'foragepitch'");
+
+// ---------- 4) Đợt 30: isGrassPoint3D đồng bộ 'pitch' ----------
+// Thú gặm cỏ qua isGrass của tickAnimal3D (chỉ deer/fawn, ban ngày) —
+// phải nhận pitch thì thú đứng trên sân mới gặm cỏ được (trước đây
+// chỉ spawn/hái được trên sân). Mở chung, không tách hàm: cả 3 caller
+// (graze, acceptGrass spawn thỏ, vòng cỏ mở pickHerdCentre) đều hợp
+// lý trên sân cỏ; nước/nhà vẫn bị chặn ở caller.
+const world3dSrc = readFileSync('src/renderer3d/world3d.ts', 'utf8');
+const grassStart = world3dSrc.indexOf('export function isGrassPoint3D');
+assert(grassStart >= 0, 'isGrassPoint3D must exist in world3d.ts');
+const grassBody = world3dSrc.slice(grassStart, world3dSrc.indexOf('\n}\n', grassStart));
+assert(grassBody.includes("lu.kind !== 'pitch'"), "isGrassPoint3D must filter in 'pitch' (lu.kind !== 'pitch')");
+assert(grassBody.includes("lu.kind !== 'park'") && grassBody.includes("lu.kind !== 'grass'"),
+  "isGrassPoint3D must still accept 'park' and 'grass'");
+const grassComment = world3dSrc.slice(world3dSrc.lastIndexOf('/**', grassStart), grassStart);
+assert(grassComment.includes("'pitch'") && grassComment.includes('isOnForageGround'),
+  "comment above isGrassPoint3D must record the 'pitch' sync with isOnForageGround");
+assert(world3dSrc.includes('isGrass: (x, z) => isGrassPoint3D(map, x, z)'),
+  'world3d.update must still pass isGrassPoint3D as the graze gate to tickAnimal3D');
 
 console.log(`foragepitch checks: ${checks} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

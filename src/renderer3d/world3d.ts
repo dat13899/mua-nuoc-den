@@ -119,10 +119,16 @@ export interface AnimalOpts3D {
 }
 
 /** Is (x, z) inside a park/grass landuse polygon? Same convention
- *  as main3d's isOnForageGround (poly y = world z). */
+ *  as main3d's isOnForageGround (poly y = world z).
+ *  Đợt 30: thêm 'pitch' — sân cỏ (sân bóng) cũng là cỏ thật, đồng bộ
+ *  với isOnForageGround (đợt 29 mở pitch cho hái lượm + spawn thú).
+ *  Cả 3 caller đều hợp lý trên pitch: gặm cỏ/ngủ (isGrass của
+ *  tickAnimal3D), acceptGrass khi spawn thỏ, và vòng cỏ mở 8 m của
+ *  pickHerdCentre (lòng sân đủ rộng cho bầy hươu) — nên mở chung ở
+ *  đây, không tách hàm riêng. Sân vẫn bị chặn bởi nước/nhà ở caller. */
 export function isGrassPoint3D(map: GameMap, x: number, z: number): boolean {
   for (const lu of map.landuse ?? []) {
-    if (lu.kind !== 'park' && lu.kind !== 'grass') continue;
+    if (lu.kind !== 'park' && lu.kind !== 'grass' && lu.kind !== 'pitch') continue;
     if (pointInPoly(x, z, lu.poly)) return true;
   }
   return false;
