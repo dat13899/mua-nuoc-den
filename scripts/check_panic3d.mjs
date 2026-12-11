@@ -169,10 +169,10 @@ check('sleep3d: không còn khẳng định 3D không có panic',
   !sleepSrc.includes('3D KHÔNG có state panic'), '');
 
 // --- 8. Moodle + wiring ---------------------------------------------------------
-check('MOODLE_IDS: có panic, đủ 30 id duy nhất',
-  m.MOODLE_IDS.includes('panic') && m.MOODLE_IDS.length === 30
-  && new Set(m.MOODLE_IDS).size === 30, String(m.MOODLE_IDS.length));
-check('moodles3d: comment đếm 30 id', moodSrc.includes('(30)'), '');
+check('MOODLE_IDS: có panic, đủ 28 id duy nhất',
+  m.MOODLE_IDS.includes('panic') && m.MOODLE_IDS.length === 28
+  && new Set(m.MOODLE_IDS).size === 28, String(m.MOODLE_IDS.length));
+check('moodles3d: comment đếm 28 id', moodSrc.includes('(28)'), '');
 check('main3d: moodle panic qua panicSev + icon theo mức panicIconForLevel + critical ở cực độ',
   main3d.includes("pushMoodle(psev, 'panic', panicIconForLevel(lvl), 'Hoảng loạn',") && main3d.includes('panicSev(panicSave.panic)')
   && main3d.includes('panicCritical(panicSave.panic)'), '');

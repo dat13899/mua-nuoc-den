@@ -62,11 +62,11 @@ check('thời gian sống toast không đổi (fadeToast 2.4s / critical 7s / hi
 // --- 3. #hud-env title (main3d syncHud) --------------------------------------
 check('main3d: hudEnv.title = hudEnv.textContent ngay sau dòng textContent (đồng bộ mỗi lần syncHud)',
   main3d.includes('hudEnv.title = hudEnv.textContent;')
-  && main3d.indexOf('hudEnv.title = hudEnv.textContent;') > main3d.indexOf('hudEnv.textContent = `Ướt'), '');
-check('main3d: dòng textContent #hud-env cũ giữ nguyên (không đụng nội dung)',
-  main3d.includes("hudEnv.textContent = `Ướt ${Math.round(deep.wetness)}%"), '');
-check('check_hudenv3d cũ còn pin dòng textContent #hud-env (không phá check cũ)',
-  readFileSync('scripts/check_hudenv3d.mjs', 'utf8').includes("hudEnv.textContent = `Ướt ${Math.round(deep.wetness)}%"), '');
+  && main3d.indexOf('hudEnv.title = hudEnv.textContent;') > main3d.indexOf('hudEnv.textContent = `Thân nhiệt'), '');
+check('main3d: dòng textContent #hud-env mới giữ nguyên (Thân nhiệt, không còn Ướt — feat-norain bỏ deep.wetness)',
+  main3d.includes("hudEnv.textContent = `Thân nhiệt ${deep.tempC.toFixed(1)}°C"), '');
+check('check_hudenv3d còn pin dòng textContent #hud-env mới (không phá check cũ)',
+  readFileSync('scripts/check_hudenv3d.mjs', 'utf8').includes("hudEnv.textContent = `Thân nhiệt ${deep.tempC.toFixed(1)}°C"), '');
 
 // --- 4. Autotest toastfix (test thứ 114) -------------------------------------
 const methodSrc = autoSrc.slice(autoSrc.indexOf('async autotestToastfix'));
@@ -79,8 +79,8 @@ check('autotest: pin rule CSS #toast-wrap (width + max-width + z-index 46, backd
   && methodSrc.includes("overlayDecl?.zIndex"), '');
 check('autotest: normalize calc khi so width (CSSOM serialize calc(100vw - 24px) thành -24px + 100vw, so tuyệt đối FAIL oan)',
   methodSrc.includes("min(420px,-24px+100vw)"), '');
-check('autotest: #hud-env title bằng textContent + chứa "Ướt"',
-  methodSrc.includes("envEl.title !== envEl.textContent") && methodSrc.includes("includes('Ướt')"), '');
+check('autotest: #hud-env title bằng textContent + chứa "Thân nhiệt"',
+  methodSrc.includes("envEl.title !== envEl.textContent") && methodSrc.includes("includes('Thân nhiệt')"), '');
 check('autotest: đo hình học thật toast dài ở portrait (rộng ≥ 300, ≤ 100vw-24, cao ≤ 70 — trước fix 195×82)',
   methodSrc.includes('tR.width < 300') && methodSrc.includes('tR.width > maxW + 1') && methodSrc.includes('tR.height > 70'), '');
 check('autotest: mở modal túi + toast nghiêm trọng + elementsFromPoint chứng minh toast đứng trước backdrop trong thứ tự sơn',

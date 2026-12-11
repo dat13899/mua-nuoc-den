@@ -171,10 +171,10 @@ check('weightStatusText: 100 kg ghi chạy ×0,90 + thể lực ×0,95; 50 kg gh
   && m.weightStatusText(50).includes('cận chiến ×0.90') && m.weightStatusText(50).includes('hồi máu ×0.95'), '');
 
 // --- 6. Moodle + save fragment ----------------------------------------------
-check('MOODLE_IDS: có overweight/underweight, đủ 30 id duy nhất',
+check('MOODLE_IDS: có overweight/underweight, đủ 28 id duy nhất',
   m.MOODLE_IDS.includes('overweight') && m.MOODLE_IDS.includes('underweight')
-  && m.MOODLE_IDS.length === 30 && new Set(m.MOODLE_IDS).size === 30, String(m.MOODLE_IDS.length));
-check('moodles3d: comment đếm 30 id', moodlesSrc.includes('(30)'), '');
+  && m.MOODLE_IDS.length === 28 && new Set(m.MOODLE_IDS).size === 28, String(m.MOODLE_IDS.length));
+check('moodles3d: comment đếm 28 id', moodlesSrc.includes('(28)'), '');
 check('save fragment: id calories + key calories, round-trip qua mock ctx',
   (() => {
     const f = m.createCaloriesSaveFragment();

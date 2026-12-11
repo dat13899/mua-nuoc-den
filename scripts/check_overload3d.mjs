@@ -88,10 +88,10 @@ check('stealth3d: import overloadSpeedMult + moveSpeed3d nhận weightRatio tùy
   && stealthSrc.includes('weightRatio?: number'), '');
 
 // --- 3. Moodle overload đăng ký đủ -----------------------------------------
-check('MOODLE_IDS: có overload, đủ 30 id duy nhất',
-  m.MOODLE_IDS.includes('overload') && m.MOODLE_IDS.length === 30
-  && new Set(m.MOODLE_IDS).size === 30, String(m.MOODLE_IDS.length));
-check('moodles3d: comment đếm 30 id', moodSrc.includes('(30)'), '');
+check('MOODLE_IDS: có overload, đủ 28 id duy nhất',
+  m.MOODLE_IDS.includes('overload') && m.MOODLE_IDS.length === 28
+  && new Set(m.MOODLE_IDS).size === 28, String(m.MOODLE_IDS.length));
+check('moodles3d: comment đếm 28 id', moodSrc.includes('(28)'), '');
 check('main3d: pushMoodle overload qua overloadSev, icon 🏋️ (khác 🎒 bao da), 2 tên Nặng/Quá tải',
   main3d.includes("pushMoodle(osev, 'overload', '🏋️',") && main3d.includes("'overload', '🏋️'")
   && main3d.includes("osev === 'bad' ? 'Quá tải' : 'Nặng'") && main3d.includes('overloadSev(totalWeight(), state.maxWeight)'), '');

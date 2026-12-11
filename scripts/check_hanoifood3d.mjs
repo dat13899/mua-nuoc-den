@@ -53,7 +53,7 @@ check('main3d: bread eat branch exists (fresh +18/+2)',
 check('main3d: hot broth warms you on eat (dish.warm -> deep.tempC)',
   main3d.includes('if (dish.warm) deep.tempC = Math.min(37.8, deep.tempC + dish.warm)'), 'no warm apply');
 check('main3d: cook modal lists the bread spoil time', main3d.includes('bánh mì sau 3 ngày'), 'no spoil note');
-check('README: 207 món (166 + 4 Hanoi + 9 preserve + 6 car parts + 4 chicken + 4 herbal + 2 traps2 + 1 alcohol + 3 panic meds + 5 sách Nạp đạn + 2 báo/tạp chí)', readme.includes('207 món') && readme.includes('4 món Hà Nội'), 'README not updated');
+check('README: 205 món (4 món Hà Nội)', readme.includes('205 món') && readme.includes('4 món Hà Nội'), 'README not updated');
 // --- 1. Bundle ---------------------------------------------------------------
 const outDir = tmpdir();
 const outFile = join(outDir, `hanoifood-check-${process.pid}.mjs`);

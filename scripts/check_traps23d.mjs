@@ -104,7 +104,7 @@ check('craft fence: đủ đồ + đủ 2 cấp -> ok; thiếu từng món -> l�
 // --- 3. Đặt bẫy ---------------------------------------------------------------
 const okWorld = {
   inBounds: () => true, isWater: () => false, isInsideBuilding: () => false,
-  roadEdgeDist: () => 5, builtNear: () => false, barrelNear: () => false,
+  roadEdgeDist: () => 5, builtNear: () => false,
   rackNear: () => false, pitNear: () => false, fenceNear: () => false,
 };
 check('place pit: ngoài trời trống -> ok; nước/trong nhà/trên đường -> từ chối',
@@ -117,7 +117,6 @@ check('place pit: ngoài trời trống -> ok; nước/trong nhà/trên đườn
   && m.canPlaceSpikePitAt3D(0, 0, { ...okWorld, roadEdgeDist: () => 0.2 }, 0).reason.includes('đường'), '');
 check('place pit: sát đồ đã dựng / sát hố/rào khác -> từ chối; đủ 6 hố -> từ chối',
   !m.canPlaceSpikePitAt3D(0, 0, { ...okWorld, builtNear: () => true }, 0).ok
-  && !m.canPlaceSpikePitAt3D(0, 0, { ...okWorld, barrelNear: () => true }, 0).ok
   && !m.canPlaceSpikePitAt3D(0, 0, { ...okWorld, rackNear: () => true }, 0).ok
   && !m.canPlaceSpikePitAt3D(0, 0, { ...okWorld, pitNear: () => true }, 0).ok
   && m.canPlaceSpikePitAt3D(0, 0, { ...okWorld, pitNear: () => true }, 0).reason.includes('hố gai')
@@ -421,7 +420,7 @@ check('check_all: đăng ký check_traps23d.mjs sau block chicken',
   checkAll.includes('check_traps23d.mjs'), 'not registered');
 check('README: ghi bẫy phòng thủ (hố gai + hàng rào điện) + số món/công thức mới',
   readme.toLowerCase().includes('hố gai') && readme.toLowerCase().includes('hàng rào điện')
-  && readme.includes('207 món') && readme.includes('38 công thức'), 'README missing');
-check('pins: content 207 món / 38 công thức; autotest 64 test; prompt/build [E] 40; save traps2; zombieindex 9 query',
-  checkContent.includes('207') && checkAutotest.includes('60') && checkPrompt.includes('40') && checkBuild.includes('40')  && checkSave.includes("'traps2'") && checkZombieIndex.includes('9'), 'stale pin');console.log(`\n${total - fail}/${total} checks passed`);
+  && readme.includes('205 món') && readme.includes('37 công thức'), 'README missing');
+check('pins: content 205 món / 37 công thức; autotest 64 test; prompt/build [E] 40; save traps2; zombieindex 9 query',
+  checkContent.includes('205') && checkAutotest.includes('60') && checkPrompt.includes('40') && checkBuild.includes('40')  && checkSave.includes("'traps2'") && checkZombieIndex.includes('9'), 'stale pin');console.log(`\n${total - fail}/${total} checks passed`);
 if (fail > 0) process.exit(1);
