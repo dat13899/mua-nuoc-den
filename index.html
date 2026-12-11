@@ -1085,6 +1085,47 @@
       #hud-bot { transform: none; left: calc(50% - 170px); }
       .hint-compact { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 20; }
     }
+    /* Đợt 25 — narrowhud: THIẾT KẾ LẠI lớp màn ngắn hẹp 641–799×≤500
+       (iPhone 6/7/8/SE 667×375, Galaxy 740×360 xoay ngang). Đo thật
+       trên master 99adb202 (driver narrowhud-measure.js, hasTouch):
+       #hud-bot cao 193px, mép trên y 187 → đè cụm cảm ứng 23px (đáy
+       cụm y 210); #hud-bot rộng 334–340px → đè #hud-tr (rộng 220px)
+       77px ở 641, 64px ở 667, 50px ở 700, 1px ở 799. 844×390 vẫn tốt
+       (mép trên 218, khe 22px) nên KHÔNG động lớp ≥800px. Không sửa
+       rẻ được cả 2 hướng cùng lúc (khe ngang giữa 2 panel ở 641 chỉ
+       còn 641−220−220−20 = 181px, hotbar một mình đã 332px; hẹp
+       #hud-bot lại thì bot-btns thành 4 hàng → cao thêm → đè cụm
+       cảm ứng nặng hơn) nên thiết kế lại cả 3 trục cùng lúc:
+       (1) Ẩn .hint-compact ở lớp này (không còn chỗ neo đỉnh như
+       ≥800px, trong flow thì làm #hud-bot cao thêm) → #hud-bot cao
+       193→162px, mép trên về y 218 như baseline 844 (qua đáy cụm
+       210 đúng 8px). Đánh đổi: lớp này không còn dòng hint combat
+       (dòng đầy đủ vốn đã ẩn ở màn ngắn) — chấp nhận được cho máy
+       cũ/nhỏ, người chơi đã quen phím thì không cần hint.
+       (2) Thu #hud-tr 220→150px (đồng hồ wrap 2 dòng, 5 thanh còn
+       ~60px — mỏng nhưng đọc được; .tr-meta đã có overflow-y auto
+       nên thừa thì cuộn trong; moodleWidth đọc clientWidth thật nên
+       chip moodle tự co lại, xem main3d.ts renderMoodles).
+       (3) Thu hotbar ô 60→48px (tên 52→40px) + nút bottom font
+       10.5→10px, padding 5px 4px→5px 3px, gap 4→3px + chặn cứng
+       #hud-bot max-width 296px (hàng 4 nút rộng nhất ~277px + padding
+       12px = 289px < 296px nên bot-btns vẫn 3 hàng, không cao thêm).
+       Kiểm biên ở 641 (chật nhất): #hud-bot x 172–469, #hud-tr
+       150px trái x 481 → khe ~12px; mép trên y 218 > 210. Block này
+       PHẢI đứng sau block màn ngắn gốc + block min-width:641px (cùng
+       specificity, rule sau thắng). Lưu ý cho autotest hudoverlap:
+       block này cũng chứa chuỗi 'max-height: 500px' nên phần gom rule
+       của nó phải loại trừ block hẹp (xem autotestHudoverlap) kẻo
+       pin #hud-tr 220px / ô hotbar 60px / nút 10.5px bị ghi đè. */
+    @media (max-height: 500px) and (min-width: 641px) and (max-width: 799px) {
+      .hint-compact { display: none; }
+      #hud-tr { width: 150px; }
+      #hud-bot { max-width: 296px; }
+      .hotbar-slot { min-width: 48px; }
+      .hotbar-slot .hb-name { max-width: 40px; }
+      .bot-btns { gap: 3px; }
+      .hud-btn { padding: 5px 3px; font-size: 10px; }
+    }
 
     /* Debug panel (?debug=1 only — built by main3d.ts, never in normal play) */
     #debug-panel {
