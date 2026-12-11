@@ -15,11 +15,18 @@ import { computeDoor, type DoorInfo } from '../interior';
 import { roofColorFor, wallColorFor } from '../render';
 import { createDstreeBillboards, DSTREE_ENABLED } from './dstree3d';
 import {
-  createDshouseFacades,
+  createDshouseDecals,
+  dsDoorDecalSize,
+  dsRailingDecalSize,
+  dsSignDecalSize,
+  dsWinDecalSize,
+  DSHOUSE_DECAL_OFF,
+  DSHOUSE_DOOR_DECAL_OFF,
   DSHOUSE_ENABLED,
   DSHOUSE_MAX_H,
-  type DshouseFacadeIndex,
-  type DshouseFacadeSpot,
+  loadDshouseWallTexture,
+  type DshouseDecalIndex,
+  type DshouseDecalSpot,
 } from './dshouse3d';
 import { buildStreetSigns, type StreetSign } from './streetsigns3d';
 import {
@@ -2368,11 +2375,16 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
   const litBuilder = new GeomBuilder();
   const bldRanges = new Map<number, { start: number; count: number }>();
   const litRanges = new Map<number, { start: number; count: number }>();
-  // PROTOTYPE ?dshouse=1 — vị trí dán facade (thu từ band mỗi nhà) +
-  // map bIdx -> instance facade để cutaway ẩn/hiện khi vào/ra nhà.
-  const facadeSpots: DshouseFacadeSpot[] = [];
-  const facadeIndex = new Map<number, DshouseFacadeIndex>();
-  const facadeHiddenMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
+  // PROTOTYPE ?dshouse=1 — tường 2D: wallBuilder riêng cho mặt tường
+  // nhà <= 15m (texture vữa, Lambert ăn sáng) + wallRanges để cutaway
+  // ẩn tường khi vào nhà, giống bldRanges/litRanges.
+  const wallBuilder = new GeomBuilder();
+  const wallRanges = new Map<number, { start: number; count: number }>();
+  // PROTOTYPE ?dshouse=1 — decal chi tiết tường (cửa sổ/cửa/lan can/
+  // biển) + map bIdx -> instance decal để cutaway ẩn/hiện khi vào/ra.
+  const decalSpots: DshouseDecalSpot[] = [];
+  const decalIndex = new Map<number, DshouseDecalIndex[]>();
+  const decalHiddenMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
   const seenNames = new Set<string>();
   let winPtr = 0, litPtr = 0, doorPtr = 0;
   let balPtr = 0, awnPtr = 0, signPtr = 0, bandPtr = 0, boxPtr = 0;
@@ -2457,12 +2469,15 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
       : raw;
     if (ring.length < 3) continue;
     const startVert = bldBuilder.pos.length / 3;
+    const wallStartVert = wallBuilder.pos.length / 3;
 
     // Real 3D height! Cap extreme outliers at 55m so skyscrapers look majestic without clipping camera
     const h = Math.max(3.0, Math.min(55.0, b.h));
-    // PROTOTYPE ?dshouse=1 — nhà này dán facade 2D thì bỏ chi tiết
-    // procedural mặt tiền + mái dốc (xem dshouse3d.ts). Chỉ nhà <= 15m.
-    const facadeOn = DSHOUSE_ENABLED && h <= DSHOUSE_MAX_H;
+    // PROTOTYPE ?dshouse=1 — nhà này dùng tường 2D (texture vữa +
+    // decal chi tiết, xem dshouse3d.ts): tường vào wallBuilder riêng,
+    // cửa sổ/cửa 3D bỏ (thay bằng decal), mái dốc/mái hiên giữ 3D.
+    // Chỉ nhà <= 15m.
+    const wall2dOn = DSHOUSE_ENABLED && h <= DSHOUSE_MAX_H;
     const { wall, roof } = buildingColors3D(b, bIdx);
 
     // Compute winding for exact outward wall normals
@@ -2487,29 +2502,32 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
       const nx = (wSign * dz) / len;
       const nz = (-wSign * dx) / len;
       // CCW outward winding: (x2->x1) x (+Y) = (+dz, 0, -dx) matches outward normal for wSign > 0
+      // Tường 2D: mặt tường (+ parapet, cùng là tường) vào wallBuilder
+      // riêng để lát texture vữa; nhà thường vào bldBuilder như cũ.
+      const wb = wall2dOn ? wallBuilder : bldBuilder;
       if (wSign > 0) {
-        bldBuilder.pushQuad(
+        wb.pushQuad(
           x2, 0, z2, x1, 0, z1, x1, h, z1, x2, h, z2,
           nx, 0, nz,
           wall[0] * ao, wall[1] * ao, wall[2] * ao,
           wall[0], wall[1], wall[2],
         );
-        if (hasParapet && !facadeOn) {
-          bldBuilder.pushQuad(
+        if (hasParapet) {
+          wb.pushQuad(
             x2, h, z2, x1, h, z1, x1, h + CITY_PARAPET_H, z1, x2, h + CITY_PARAPET_H, z2,
             nx, 0, nz,
             parapetCol[0], parapetCol[1], parapetCol[2],
           );
         }
       } else {
-        bldBuilder.pushQuad(
+        wb.pushQuad(
           x1, 0, z1, x2, 0, z2, x2, h, z2, x1, h, z1,
           nx, 0, nz,
           wall[0] * ao, wall[1] * ao, wall[2] * ao,
           wall[0], wall[1], wall[2],
         );
-        if (hasParapet && !facadeOn) {
-          bldBuilder.pushQuad(
+        if (hasParapet) {
+          wb.pushQuad(
             x1, h, z1, x2, h, z2, x2, h + CITY_PARAPET_H, z2, x1, h + CITY_PARAPET_H, z1,
             nx, 0, nz,
             parapetCol[0], parapetCol[1], parapetCol[2],
@@ -2527,9 +2545,16 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
     while (winPtr < details.windows.length && details.windows[winPtr].bIdx === bIdx) {
       const win = details.windows[winPtr++];
       const gv = 0.9 + hash01(bIdx * 101 + wCount++) * 0.2;
-      // PROTOTYPE ?dshouse=1 — cửa sổ mặt phố bỏ khi dán facade
-      // (facade đã vẽ cửa sổ); cửa sổ hông/sau giữ nguyên.
-      if (!facadeOn || !win.streetFacing) {
+      // PROTOTYPE ?dshouse=1 — tường 2D: cửa sổ 3D bỏ, thay bằng decal
+      // cửa sổ chớp dán sát tường (đúng vị trí/kích thước cửa thật).
+      if (wall2dOn) {
+        const sz = dsWinDecalSize(win.h);
+        decalSpots.push({
+          bIdx, kind: 'win', x: win.x, y: win.y, z: win.z,
+          ux: win.ux, uz: win.uz, nx: win.nx, nz: win.nz,
+          w: sz.w, h: sz.h, off: DSHOUSE_DECAL_OFF,
+        });
+      } else {
         // Frame quad only on the ground floor — upper rows read fine as
         // glass alone and this saves ~40% of window triangles.
         if (win.floor === 0) {
@@ -2541,9 +2566,16 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
     while (doorPtr < details.doors.length && details.doors[doorPtr].bIdx < bIdx) doorPtr++;
     if (doorPtr < details.doors.length && details.doors[doorPtr].bIdx === bIdx) {
       const dq = details.doors[doorPtr++];
-      // PROTOTYPE ?dshouse=1 — cửa 3D bỏ khi dán facade (facade đã vẽ
-      // cửa; panel cửa tương tác vẫn hoạt động, bị facade che khi đóng).
-      if (!facadeOn) {
+      // PROTOTYPE ?dshouse=1 — tường 2D: hốc cửa 3D bỏ, thay bằng decal
+      // cửa gỗ dán sát tường (0,16m để che panel cửa đóng nhô 0,15m).
+      if (wall2dOn) {
+        const sz = dsDoorDecalSize(dq.h);
+        decalSpots.push({
+          bIdx, kind: 'door', x: dq.x, y: dq.y, z: dq.z,
+          ux: dq.ux, uz: dq.uz, nx: dq.nx, nz: dq.nz,
+          w: sz.w, h: sz.h, off: DSHOUSE_DOOR_DECAL_OFF,
+        });
+      } else {
         pushWallQuad(bldBuilder, dq.x, dq.y, dq.z, dq.ux, dq.uz, dq.nx, dq.nz, wSign, dq.w, dq.h, 0.02, [0.20, 0.14, 0.09]);
       }
     }
@@ -2553,9 +2585,8 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
     while (balPtr < details.balconies.length && details.balconies[balPtr].bIdx < bIdx) balPtr++;
     if (balPtr < details.balconies.length && details.balconies[balPtr].bIdx === bIdx) {
       const bc = details.balconies[balPtr++];
-      // PROTOTYPE ?dshouse=1 — ban công bỏ khi dán facade (pointer
-      // vẫn advance để nhà sau không nhận nhầm ban công).
-      if (!facadeOn) {
+      // PROTOTYPE ?dshouse=1 — tường 2D: sàn ban công 3D giữ nguyên,
+      // lan can thay bằng decal cuộn sắt ở mép ngoài sàn.
       const hw = bc.w / 2, hd = bc.depth / 2;
       const ocx = bc.x + bc.nx * hd, ocz = bc.z + bc.nz * hd;
       const slabCol: [number, number, number] = [wall[0] * 0.9, wall[1] * 0.9, wall[2] * 0.9];
@@ -2566,30 +2597,42 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
         ocx + bc.ux * hw + bc.nx * hd, bc.y, ocz + bc.uz * hw + bc.nz * hd,
         ocx - bc.ux * hw + bc.nx * hd, bc.y, ocz - bc.uz * hw + bc.nz * hd,
         0, 1, 0, slabCol);
-      // Slab front face + railing (dark metal) on the outer edge.
+      // Slab front face on the outer edge.
       pushWallQuad(bldBuilder, bc.x + bc.nx * bc.depth, bc.y - 0.06, bc.z + bc.nz * bc.depth, bc.ux, bc.uz, bc.nx, bc.nz, wSign, bc.w, 0.12, 0, slabCol);
-      pushWallQuad(bldBuilder, bc.x + bc.nx * bc.depth, bc.y + 0.45, bc.z + bc.nz * bc.depth, bc.ux, bc.uz, bc.nx, bc.nz, wSign, bc.w, 0.9, 0, [0.22, 0.24, 0.27]);
-      // Railing side faces.
-      const railCol: [number, number, number] = [0.22, 0.24, 0.27];
-      pushQuadOriented(bldBuilder,
-        bc.x - bc.ux * hw, bc.y, bc.z - bc.uz * hw,
-        bc.x - bc.ux * hw + bc.nx * bc.depth, bc.y, bc.z - bc.uz * hw + bc.nz * bc.depth,
-        bc.x - bc.ux * hw + bc.nx * bc.depth, bc.y + 0.9, bc.z - bc.uz * hw + bc.nz * bc.depth,
-        bc.x - bc.ux * hw, bc.y + 0.9, bc.z - bc.uz * hw,
-        -bc.ux, 0, -bc.uz, railCol);
-      pushQuadOriented(bldBuilder,
-        bc.x + bc.ux * hw + bc.nx * bc.depth, bc.y, bc.z + bc.uz * hw + bc.nz * bc.depth,
-        bc.x + bc.ux * hw, bc.y, bc.z + bc.uz * hw,
-        bc.x + bc.ux * hw, bc.y + 0.9, bc.z + bc.uz * hw,
-        bc.x + bc.ux * hw + bc.nx * bc.depth, bc.y + 0.9, bc.z + bc.uz * hw + bc.nz * bc.depth,
-        bc.ux, 0, bc.uz, railCol);
+      if (wall2dOn) {
+        // Lan can 2D: decal cuộn sắt dán đứng ở mép ngoài sàn.
+        const sz = dsRailingDecalSize(bc.w);
+        decalSpots.push({
+          bIdx, kind: 'railing',
+          x: bc.x + bc.nx * bc.depth, y: bc.y + 0.45, z: bc.z + bc.nz * bc.depth,
+          ux: bc.ux, uz: bc.uz, nx: bc.nx, nz: bc.nz,
+          w: sz.w, h: sz.h, off: 0.02,
+        });
+      } else {
+        // Railing (dark metal) on the outer edge.
+        pushWallQuad(bldBuilder, bc.x + bc.nx * bc.depth, bc.y + 0.45, bc.z + bc.nz * bc.depth, bc.ux, bc.uz, bc.nx, bc.nz, wSign, bc.w, 0.9, 0, [0.22, 0.24, 0.27]);
+        // Railing side faces.
+        const railCol: [number, number, number] = [0.22, 0.24, 0.27];
+        pushQuadOriented(bldBuilder,
+          bc.x - bc.ux * hw, bc.y, bc.z - bc.uz * hw,
+          bc.x - bc.ux * hw + bc.nx * bc.depth, bc.y, bc.z - bc.uz * hw + bc.nz * bc.depth,
+          bc.x - bc.ux * hw + bc.nx * bc.depth, bc.y + 0.9, bc.z - bc.uz * hw + bc.nz * bc.depth,
+          bc.x - bc.ux * hw, bc.y + 0.9, bc.z - bc.uz * hw,
+          -bc.ux, 0, -bc.uz, railCol);
+        pushQuadOriented(bldBuilder,
+          bc.x + bc.ux * hw + bc.nx * bc.depth, bc.y, bc.z + bc.uz * hw + bc.nz * bc.depth,
+          bc.x + bc.ux * hw, bc.y, bc.z + bc.uz * hw,
+          bc.x + bc.ux * hw, bc.y + 0.9, bc.z + bc.uz * hw,
+          bc.x + bc.ux * hw + bc.nx * bc.depth, bc.y + 0.9, bc.z + bc.uz * hw + bc.nz * bc.depth,
+          bc.ux, 0, bc.uz, railCol);
       }
     }
     while (awnPtr < details.awnings.length && details.awnings[awnPtr].bIdx < bIdx) awnPtr++;
     if (awnPtr < details.awnings.length && details.awnings[awnPtr].bIdx === bIdx) {
       const aw = details.awnings[awnPtr++];
-      // PROTOTYPE ?dshouse=1 — mái hiên bỏ khi dán facade.
-      if (!facadeOn) {
+      // Hướng mới: mái hiên 3D giữ nguyên (không có sprite 2D thay thế).
+      // (Khối { } dưới đây là phần thân của gate facade cũ đã gỡ.)
+      {
       const hw = aw.w / 2, d = 0.9;
       const yIn = aw.y + 0.22, yOut = aw.y - 0.12;
       const nLen = Math.hypot(aw.nx * 0.35, 1, aw.nz * 0.35);
@@ -2624,17 +2667,9 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
     while (bandPtr < details.bands.length && details.bands[bandPtr].bIdx < bIdx) bandPtr++;
     if (bandPtr < details.bands.length && details.bands[bandPtr].bIdx === bIdx) {
       const bd = details.bands[bandPtr++];
-      // PROTOTYPE ?dshouse=1 — thay vì dải tầng trệt, thu vị trí dán
-      // facade: band nằm giữa cạnh mặt tiền (mốc cửa) nên quad facade
-      // rộng = edgeLen, cao = h sẽ khớp đúng cạnh tường đó.
-      if (facadeOn) {
-        facadeSpots.push({
-          bIdx,
-          x: bd.x, z: bd.z,
-          ux: bd.ux, uz: bd.uz, nx: bd.nx, nz: bd.nz,
-          edgeLen: bd.edgeLen, h,
-        });
-      } else {
+      // PROTOTYPE ?dshouse=1 — tường 2D: không cần dải tầng trệt
+      // (texture vữa phủ cả chân tường, decal cửa/biển ở đúng chỗ).
+      if (!wall2dOn) {
         // Đợt 26 bandall — dải tầng trệt cho MỌI nhà (trước đây chỉ
         // nhà có biển): nền tối sau cửa (offset 0.01: trước tường 0,
         // sau khung cửa/biển 0.02). Rộng = w + 1m (0,5m mỗi bên),
@@ -2648,9 +2683,16 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
     while (signPtr < details.signs.length && details.signs[signPtr].bIdx < bIdx) signPtr++;
     if (signPtr < details.signs.length && details.signs[signPtr].bIdx === bIdx) {
       const sg = details.signs[signPtr++];
-      // PROTOTYPE ?dshouse=1 — biển gắn nhà bỏ khi dán facade
-      // (facade đã có bảng hiệu vẽ sẵn, để trống đợt này).
-      if (!facadeOn) {
+      // PROTOTYPE ?dshouse=1 — tường 2D: biển 3D bỏ, thay bằng decal
+      // biển gỗ (vừa khít khung biển cũ, để trống để đắp chữ sau).
+      if (wall2dOn) {
+        const sz = dsSignDecalSize(sg.w, sg.h);
+        decalSpots.push({
+          bIdx, kind: 'sign', x: sg.x, y: sg.y, z: sg.z,
+          ux: sg.ux, uz: sg.uz, nx: sg.nx, nz: sg.nz,
+          w: sz.w, h: sz.h, off: DSHOUSE_DECAL_OFF,
+        });
+      } else {
         pushWallQuad(bldBuilder, sg.x, sg.y, sg.z, sg.ux, sg.uz, sg.nx, sg.nz, wSign, sg.w + 0.14, sg.h + 0.14, 0.02, [0.16, 0.14, 0.12]);
         pushWallQuad(bldBuilder, sg.x, sg.y, sg.z, sg.ux, sg.uz, sg.nx, sg.nz, wSign, sg.w, sg.h, 0.05, sg.color);
       }
@@ -2663,9 +2705,9 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
     while (litPtr < details.litWindows.length && details.litWindows[litPtr].bIdx === bIdx) {
       const win = details.litWindows[litPtr++];
       const warm = LIT_COLORS[Math.floor(hash01(bIdx * 57 + lCount++) * LIT_COLORS.length)];
-      // PROTOTYPE ?dshouse=1 — quầng sáng mặt phố bỏ khi dán facade
-      // (không để ô sáng lơ lửng trên mặt tiền vẽ).
-      if (!facadeOn || !win.streetFacing) {
+      // Hướng mới: quầng sáng giữ nguyên mọi cửa (decal cửa sổ tối,
+      // quầng sáng đêm phủ lên trên như với kính 3D cũ).
+      {
       // Quầng sáng mờ quanh ô cửa (rộng hơn ô sáng 0.75m, màu mờ
       // LIT_HALO_DIM, nằm sau ô sáng 0.01m) để cửa sổ đọc được từ
       // xa ở zoom chơi — ánh sáng tràn ra tường, không chỉ là ô
@@ -2679,9 +2721,8 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
 
     // Triangulate roof (handles concave / L-shaped / U-shaped complexes perfectly)
     // — or a B1 gable roof on rectangular low houses.
-    // PROTOTYPE ?dshouse=1 — nhà dán facade dùng mái BẰNG (mái dốc
-    // 3D sẽ đè lên mái vẽ trong texture thành 2 mái chồng nhau).
-    if (slopedSet.has(bIdx) && !facadeOn) {
+    // Hướng mới: mái dốc 3D giữ nguyên (texture tường không vẽ mái).
+    if (slopedSet.has(bIdx)) {
       const c = polyCentroid(ring);
       const e0x = ring[1][0] - ring[0][0], e0z = ring[1][1] - ring[0][1];
       const e1x = ring[2][0] - ring[1][0], e1z = ring[2][1] - ring[1][1];
@@ -2738,6 +2779,14 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
     // Record vertex slice for instant O(1) 3D interior cutaway
     const endVert = bldBuilder.pos.length / 3;
     bldRanges.set(bIdx, { start: startVert, count: endVert - startVert });
+
+    // PROTOTYPE ?dshouse=1 — lát cắt tường 2D cho cutaway (như bldRanges).
+    if (wall2dOn) {
+      const wallEndVert = wallBuilder.pos.length / 3;
+      if (wallEndVert > wallStartVert) {
+        wallRanges.set(bIdx, { start: wallStartVert, count: wallEndVert - wallStartVert });
+      }
+    }
 
     // Collect named landmark labels (PeakView Tower, Geleximco, CT2/CT3, Ga Thái Hà, Bệnh viện...)
     if (b.name && !seenNames.has(b.name)) {
@@ -2798,6 +2847,11 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
   const litGeo = litBuilder.toGeometry();
   const litPosAttr = litGeo.getAttribute('position') as THREE.BufferAttribute;
   const origLitArr = new Float32Array(litPosAttr.array as Float32Array);
+  // PROTOTYPE ?dshouse=1 — geometry tường 2D (wallBuilder riêng, xem
+  // trên). Orig giữ lại để cutaway restore; mesh chỉ tạo khi có tường.
+  const wallGeo = wallBuilder.toGeometry();
+  const wallPosAttr = wallGeo.getAttribute('position') as THREE.BufferAttribute;
+  const origWallArr = new Float32Array(wallPosAttr.array as Float32Array);
   let activeCutaway: number | null = null;
 
   const collapseRange = (
@@ -2821,17 +2875,21 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
     if (bIdx === activeCutaway) return;
     const arr = bldPosAttr.array as Float32Array;
     const litArr = litPosAttr.array as Float32Array;
+    const wallArr = wallPosAttr.array as Float32Array;
     if (activeCutaway !== null) {
       collapseRange(arr, origPosArr, bldRanges, activeCutaway, true);
       collapseRange(litArr, origLitArr, litRanges, activeCutaway, true);
-      // PROTOTYPE ?dshouse=1 — facade là mesh riêng (không nằm trong
+      collapseRange(wallArr, origWallArr, wallRanges, activeCutaway, true);
+      // PROTOTYPE ?dshouse=1 — decal là mesh riêng (không nằm trong
       // bldRanges) nên phải ẩn/hiện tay: scale instance về 0 khi vào
-      // nhà (không thì tấm facade lơ lửng chắn tầm nhìn trong nhà),
+      // nhà (không thì decal lơ lửng chắn tầm nhìn trong nhà),
       // restore matrix gốc khi ra.
-      const prev = facadeIndex.get(activeCutaway);
+      const prev = decalIndex.get(activeCutaway);
       if (prev) {
-        prev.mesh.setMatrixAt(prev.index, prev.matrix);
-        prev.mesh.instanceMatrix.needsUpdate = true;
+        for (const e of prev) {
+          e.mesh.setMatrixAt(e.index, e.matrix);
+          e.mesh.instanceMatrix.needsUpdate = true;
+        }
       }
     }
     activeCutaway = bIdx;
@@ -2839,14 +2897,18 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
       // Collapse exterior vertices slightly below ground so interior cutaway is 100% unobstructed
       collapseRange(arr, origPosArr, bldRanges, activeCutaway, false);
       collapseRange(litArr, origLitArr, litRanges, activeCutaway, false);
-      const cur = facadeIndex.get(activeCutaway);
+      collapseRange(wallArr, origWallArr, wallRanges, activeCutaway, false);
+      const cur = decalIndex.get(activeCutaway);
       if (cur) {
-        cur.mesh.setMatrixAt(cur.index, facadeHiddenMatrix);
-        cur.mesh.instanceMatrix.needsUpdate = true;
+        for (const e of cur) {
+          e.mesh.setMatrixAt(e.index, decalHiddenMatrix);
+          e.mesh.instanceMatrix.needsUpdate = true;
+        }
       }
     }
     bldPosAttr.needsUpdate = true;
     litPosAttr.needsUpdate = true;
+    wallPosAttr.needsUpdate = true;
   };
 
   const stuccoTex = makeStuccoTexture();
@@ -2863,6 +2925,25 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
   bldMesh.receiveShadow = true;
   group.add(bldMesh);
   totalTris += bldBuilder.pos.length / 9;
+
+  // PROTOTYPE ?dshouse=1 — mesh tường 2D (xem wallBuilder trên): cùng
+  // vertexColors (tông tường + AO) nhân với texture vữa, Lambert ăn
+  // sáng như tường 3D. Chỉ tạo khi có tường 2D (cờ tắt → builder
+  // rỗng, 0 draw call thêm). +1 draw call khi bật.
+  if (wallBuilder.pos.length > 0) {
+    const wallTex = loadDshouseWallTexture();
+    const wallMesh = new THREE.Mesh(
+      wallGeo,
+      new THREE.MeshLambertMaterial({
+        vertexColors: true,
+        ...(wallTex ? { map: wallTex } : {}),
+      }),
+    );
+    wallMesh.castShadow = true;
+    wallMesh.receiveShadow = true;
+    group.add(wallMesh);
+    totalTris += wallBuilder.pos.length / 9;
+  }
 
   // Night-lit windows: unlit warm quads, opacity driven by the day/night
   // cycle (hidden in daylight). Shares the building cutaway ranges.
@@ -2977,12 +3058,12 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
   // trees spread along streets instead of hiding only inside parks).
   // 2 draw calls total; canopy colour varies per instance.
   const treeSpots = trees;
-  if (DSHOUSE_ENABLED && facadeSpots.length > 0) {
-    // PROTOTYPE ?dshouse=1 — mặt tiền nhà 2D kiểu Don't Starve thay
-    // cho chi tiết procedural mặt phố (dshouse3d.ts). Mặc định tắt.
-    // +2 draw call (1/mẫu facade). facadeIndex để cutaway ẩn/hiện.
-    const fac = createDshouseFacades(facadeSpots, facadeIndex);
-    if (fac) group.add(fac);
+  if (DSHOUSE_ENABLED && decalSpots.length > 0) {
+    // PROTOTYPE ?dshouse=1 — decal chi tiết tường 2D kiểu Don't Starve
+    // (cửa sổ/cửa/lan can/biển, dshouse3d.ts). Mặc định tắt.
+    // +4 draw call tối đa (1/loại sprite). decalIndex để cutaway ẩn/hiện.
+    const dec = createDshouseDecals(decalSpots, decalIndex);
+    if (dec) group.add(dec);
   }
   if (DSTREE_ENABLED) {
     // PROTOTYPE ?dstree=1 — cây 2D billboard kiểu Don't Starve thay cho

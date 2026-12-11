@@ -1,11 +1,19 @@
-// PROTOTYPE — nhà + nội thất 2D billboard kiểu Don't Starve (?dshouse=1).
-// Thành phố vẫn 3D; chỉ MẶT TIỀN nhà và ĐỒ NỘI THẤT được thay bằng ảnh 2D:
-//  - Mặt tiền: texture phẳng dán lên mặt trước hộp nhà (nhà vẫn giữ
-//    khối 3D, chỉ bỏ chi tiết procedural trên mặt tiền: dải tầng trệt,
-//    cửa sổ/cửa 3D mặt phố, biển gắn nhà, ban công, mái hiên). Mái dốc
-//    cũng bỏ (dùng mái bằng) để khỏi đè lên mái vẽ trong texture.
-//    Ảnh facade là hình chữ nhật đầy, KHÔNG tách nền, kéo giãn theo
-//    chiều cao hộp nhà (chấp nhận méo ở prototype).
+// PROTOTYPE — nhà 2D kiểu Don't Starve (?dshouse=1), HƯỚNG MỚI (user
+// chốt 2026-12-11, thay hướng facade cũ): tường là BỀ MẶT + chi tiết
+// là sprite RIÊNG — KHÔNG dán cả ảnh 1 ngôi nhà khác lên tường.
+//  - Tường: texture vữa vàng bong tróc (dswall-vang-tile.png) lát lên
+//    CÁC MẶT hộp nhà thật (cityMesh.ts: wallBuilder riêng, material
+//    Lambert ăn sáng, UV phẳng có sẵn của GeomBuilder ~0,35/m, nhân
+//    với vertexColors nên mỗi nhà giữ tông tường + AO chân tường).
+//    Hướng cũ (d5c4d46f) dán ảnh nhà ống/biệt thự Pháp lên mặt trước:
+//    ảnh có mái/tầng/tỉ lệ riêng không khớp hộp nhà thật → mặt trắng
+//    dán lên hông vàng, 2 tông — user chê đúng, đã gỡ hẳn.
+//  - Chi tiết: decal PHẲNG dán sát tường (KHÔNG billboard xoay như
+//    cây/nội thất) — cửa sổ, cửa, lan can ban công, biển gỗ — đặt
+//    đúng vị trí thật mà game đã tính cho chi tiết 3D cũ.
+//    Vật liệu Lambert + alphaTest (ăn sáng như tường, không chói
+//    như MeshBasicMaterial). Mái dốc/mái hiên 3D giữ nguyên (không
+//    có sprite 2D thay thế); biển tên đường trên cột giữ nguyên.
 //  - Nội thất: đồ nội thất đổi sang sprite billboard TRỤ (luôn xoay
 //    quanh Y hướng về camera, như cây dstree) — TV, bàn, bếp ga, kệ.
 //    Vỏ phòng (tường/sàn/trần 3D) giữ nguyên. Đồ nhỏ trên mặt đồ kê
@@ -14,18 +22,13 @@
 // Mặc định TẮT — game không đổi gì khi không có ?dshouse=1.
 //
 // Sprite hiện tại là ẢNH AI làm MẪU test (xem ~/workspace/pilot-previews/
-// dshouse/): facade downscale 512px, đồ nội thất crop từ 2 ảnh nguyên
-// cảnh rồi tách nền bằng PIL (xem process-dshouse2.py). KHÔNG phải art
-// cuối — nếu user chốt hướng này, art cuối phải vẽ lại bằng tay/Aseprite
-// trước khi merge (xem quy tắc art đứng).
+// dshouse/): tường crop 512px từ ảnh vữa, chi tiết tách nền bằng PIL
+// (xem process-dshouse3.py). KHÔNG phải art cuối — nếu user chốt hướng
+// này, art cuối phải vẽ lại bằng tay/Aseprite trước khi merge (xem quy
+// tắc art đứng).
 //
-// Quy tắc gán mẫu facade (theo tỉ lệ mặt tiền edgeLen/h):
-//  - aspect < 0,75 → nhà ống (hẹp/cao, ảnh 512×768, aspect 0,667)
-//  - aspect >= 0,75 → biệt thự Pháp (rộng/thấp, ảnh 512×341, aspect 1,501)
-// Chỉ áp cho nhà h <= 15m (tòa cao giữ chi tiết 3D để tránh giãn quá đà).
-//
-// Chưa test: ban đêm (facade/sprite dùng MeshBasicMaterial không ăn
-// sáng — ban đêm sẽ phẳng/sáng hơn cảnh) và cây cháy. Việc còn mở.
+// Chưa test: ban đêm (decal Lambert ăn sáng nên theo cảnh, nhưng chưa
+// kiểm mắt) và cây cháy. Việc còn mở.
 //
 // Node-safe: file này được import bởi cityMesh.ts / interior3d.ts mà
 // các check node bundle + chạy bằng node — nên KHÔNG chạm window/
@@ -39,94 +42,136 @@ export const DSHOUSE_ENABLED: boolean =
   typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).get('dshouse') === '1';
 
-/** Chỉ nhà cao <= 15m mới dán facade (98% nhà Hoàng Cầu; tòa cao giữ 3D). */
+/** Chỉ nhà cao <= 15m mới dùng tường 2D (98% nhà Hoàng Cầu; tòa cao giữ 3D). */
 export const DSHOUSE_MAX_H = 15;
 
-/** Facade dán cách mặt tường 0,08m — ngoài cửa 3D (±0,07m) nên che
- *  được panel cửa khi đóng; cửa mở vào trong nên không va. */
-export const DSHOUSE_FACADE_OFF = 0.08;
+/** Decal dán cách mặt tường 0,05m — ngoài kính cửa sổ 3D (0,045m) để
+ *  khỏi z-fight; cửa sổ 3D đã bỏ nên mặt decal là mặt ngoài cùng. */
+export const DSHOUSE_DECAL_OFF = 0.05;
 
-// ---------------------------------------------------------------- facade
+/** Decal cửa: panel cửa đóng nhô tới 0,15m ngoài tường (panel dày
+ *  0,14m, tâm 0,08m — interior3d.ts refreshNearbyDoors) nên decal cửa
+ *  phải ở 0,16m mới che được panel khi đóng. Khi cửa mở, panel xoay
+ *  vào trong còn decal vẫn ở đó — lệch prototype, chấp nhận (facade
+ *  cũ cũng vậy); ván chắn (0,22m) vẫn hiện trước decal. */
+export const DSHOUSE_DOOR_DECAL_OFF = 0.16;
 
-interface DshouseFacadeVariant {
-  key: string;
+// ---------------------------------------------------------------- tường
+
+/** Texture vữa tường lát lên các mặt hộp nhà (xem cityMesh wallBuilder).
+ *  RepeatWrapping để UV phẳng ~0,35/m của GeomBuilder lát lại mỗi
+ *  ~2,9m; SRGB như texture khác. Node-safe: trả null khi không có
+ *  window (check node). */
+export function loadDshouseWallTexture(): THREE.Texture | null {
+  if (typeof window === 'undefined') return null;
+  const tex = new THREE.TextureLoader().load('/textures/dswall-vang-tile.png');
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+// ------------------------------------------------------- decal chi tiết
+
+export type DshouseDecalKind = 'win' | 'door' | 'railing' | 'sign';
+
+interface DsDecalDef {
   file: string;
-  /** Tỉ lệ rộng/cao của ảnh facade (512px rộng). */
+  /** Tỉ lệ rộng/cao đo từ PNG đã trim (xem process-dshouse3.py). */
   aspect: number;
 }
 
-const FACADE_VARIANTS: DshouseFacadeVariant[] = [
-  { key: 'ong', file: 'dshouse-ong.png', aspect: 512 / 768 },
-  { key: 'phap', file: 'dshouse-phap.png', aspect: 512 / 341 },
-];
+/** Sprite chi tiết tường (đo từ PNG đã trim): cửa sổ 499×512,
+ *  cửa 433×512, lan can 499×166, biển 422×153. */
+export const DS_DECAL_DEFS: Record<DshouseDecalKind, DsDecalDef> = {
+  win: { file: 'dswall-win.png', aspect: 499 / 512 },
+  door: { file: 'dswall-door.png', aspect: 433 / 512 },
+  railing: { file: 'dswall-railing.png', aspect: 499 / 166 },
+  sign: { file: 'dswall-sign.png', aspect: 422 / 153 },
+};
 
-/** Ngưỡng aspect mặt tiền: < 0,75 → nhà ống, >= 0,75 → biệt thự Pháp. */
-export const DSHOUSE_ASPECT_SPLIT = 0.75;
-
-export function facadeVariantFor(edgeLen: number, h: number): DshouseFacadeVariant {
-  return edgeLen / Math.max(h, 0.01) < DSHOUSE_ASPECT_SPLIT
-    ? FACADE_VARIANTS[0]
-    : FACADE_VARIANTS[1];
+/** Cửa sổ: cao = cao cửa thật (1,25m), rộng = cao × aspect — cánh
+ *  chớp mở xòe ra 2 bên khung cửa, đúng như chớp thật trên tường. */
+export function dsWinDecalSize(winH: number): { w: number; h: number } {
+  return { w: winH * DS_DECAL_DEFS.win.aspect, h: winH };
 }
 
-export interface DshouseFacadeSpot {
+/** Cửa: cao = cao cửa thật (2,5m, chân đúng mặt đất nên bậc đá trong
+ *  sprite chạm đất), rộng = cao × aspect — khung vữa xòe 2 bên cửa. */
+export function dsDoorDecalSize(doorH: number): { w: number; h: number } {
+  return { w: doorH * DS_DECAL_DEFS.door.aspect, h: doorH };
+}
+
+/** Lan can: rộng = rộng ban công, cao 0,9m (kích thước lan can 3D cũ)
+ *  — sprite dải cuộn bị kéo ngang theo rộng ban công, chấp nhận ở
+ *  prototype (chi tiết cuộn nhỏ, ở cự ly chơi chỉ đọc ra dải lan can). */
+export function dsRailingDecalSize(balconyW: number): { w: number; h: number } {
+  return { w: balconyW, h: 0.9 };
+}
+
+/** Biển: vừa khít trong khung biển 3D cũ (w×h), giữ đúng tỉ lệ ảnh. */
+export function dsSignDecalSize(sgW: number, sgH: number): { w: number; h: number } {
+  const h = Math.min(sgH, sgW / DS_DECAL_DEFS.sign.aspect);
+  return { w: h * DS_DECAL_DEFS.sign.aspect, h };
+}
+
+export interface DshouseDecalSpot {
   bIdx: number;
-  /** Giữa cạnh mặt tiền (mốc cửa — xem CityBand). */
-  x: number;
-  z: number;
-  /** Unit dọc tường / pháp tuyến ngoài của cạnh mặt tiền. */
-  ux: number;
-  uz: number;
-  nx: number;
-  nz: number;
-  /** Độ dài cạnh mặt tiền (m) — cũng là rộng quad facade. */
-  edgeLen: number;
-  /** Chiều cao nhà (m) — cũng là cao quad facade. */
-  h: number;
+  kind: DshouseDecalKind;
+  /** Tâm quad (mặt tường + offset dọc pháp tuyến — xem off). */
+  x: number; y: number; z: number;
+  /** Unit dọc tường / pháp tuyến ngoài. */
+  ux: number; uz: number;
+  nx: number; nz: number;
+  /** Kích thước quad (m). */
+  w: number; h: number;
+  /** Khoảng cách từ mặt tường (m). */
+  off: number;
 }
 
-const facadeTexByKey = new Map<string, THREE.Texture>();
-
-function loadFacadeTextures(): void {
-  for (const v of FACADE_VARIANTS) {
-    if (!facadeTexByKey.has(v.key)) {
-      const tex = new THREE.TextureLoader().load(`/textures/${v.file}`);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      facadeTexByKey.set(v.key, tex);
-    }
-  }
-}
-
-export interface DshouseFacadeIndex {
+export interface DshouseDecalIndex {
   mesh: THREE.InstancedMesh;
   index: number;
   /** Matrix gốc — cutaway restore lại khi ra khỏi nhà. */
   matrix: THREE.Matrix4;
 }
 
+const decalTexByKind = new Map<string, THREE.Texture>();
+
+function loadDecalTextures(): void {
+  for (const k of Object.keys(DS_DECAL_DEFS) as DshouseDecalKind[]) {
+    if (!decalTexByKind.has(k)) {
+      const tex = new THREE.TextureLoader().load(`/textures/${DS_DECAL_DEFS[k].file}`);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      decalTexByKind.set(k, tex);
+    }
+  }
+}
+
 /**
- * 2 InstancedMesh (1/mẫu facade), quad 1×1 scale theo (edgeLen, h).
- * Quad đứng yên trên tường (KHÔNG billboard — mặt tiền phải dính tường).
- * Trả về group + map bIdx -> (mesh, index, matrix) để cityMesh cắt
- * facade khi vào nhà (cutaway) giống bldRanges/litRanges.
+ * Decal phẳng dán sát tường: 1 InstancedMesh/loại sprite, quad 1×1
+ * scale theo (w, h), đứng yên trên tường (KHÔNG billboard — chi tiết
+ * phải dính tường). Vật liệu Lambert + alphaTest (ăn sáng như tường,
+ * không chói như MeshBasicMaterial). Trả về group + map bIdx ->
+ * [(mesh, index, matrix)] để cityMesh cắt khi vào nhà (cutaway).
  */
-export function createDshouseFacades(
-  spots: DshouseFacadeSpot[],
-  byBIdx: Map<number, DshouseFacadeIndex>,
+export function createDshouseDecals(
+  spots: DshouseDecalSpot[],
+  byBIdx: Map<number, DshouseDecalIndex[]>,
 ): THREE.Group | null {
   if (spots.length === 0) return null;
-  loadFacadeTextures();
+  loadDecalTextures();
   const group = new THREE.Group();
   const geo = new THREE.PlaneGeometry(1, 1);
   const dummy = new THREE.Object3D();
-  for (const v of FACADE_VARIANTS) {
-    const mine = spots.filter((s) => facadeVariantFor(s.edgeLen, s.h).key === v.key);
+  for (const k of Object.keys(DS_DECAL_DEFS) as DshouseDecalKind[]) {
+    const mine = spots.filter((s) => s.kind === k);
     if (mine.length === 0) continue;
-    const tex = facadeTexByKey.get(v.key);
+    const tex = decalTexByKind.get(k);
     if (!tex) continue;
-    // Facade là hình chữ nhật đầy (không alpha) — opaque, DoubleSide
-    // để khỏi lo winding khi flip scale.x.
-    const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
+    // Decal có alpha (nền đã tách) — alphaTest 0.5, không transparent.
+    // DoubleSide để khỏi lo winding khi flip scale.x.
+    const mat = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide });
     const mesh = new THREE.InstancedMesh(geo, mat, mine.length);
     mesh.frustumCulled = false;
     mine.forEach((s, i) => {
@@ -134,16 +179,15 @@ export function createDshouseFacades(
       // pháp tuyến ngoài. Local X sau xoay là (nz, 0, -nx): nếu nó
       // ngược hướng (ux, uz) thì flip scale.x cho texture khỏi mirror.
       const flip = s.nz * s.ux - s.nx * s.uz < 0;
-      dummy.position.set(
-        s.x + s.nx * DSHOUSE_FACADE_OFF,
-        s.h / 2,
-        s.z + s.nz * DSHOUSE_FACADE_OFF,
-      );
+      dummy.position.set(s.x + s.nx * s.off, s.y, s.z + s.nz * s.off);
       dummy.rotation.set(0, Math.atan2(s.nx, s.nz), 0);
-      dummy.scale.set(flip ? -s.edgeLen : s.edgeLen, s.h, 1);
+      dummy.scale.set(flip ? -s.w : s.w, s.h, 1);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
-      byBIdx.set(s.bIdx, { mesh, index: i, matrix: dummy.matrix.clone() });
+      const entry: DshouseDecalIndex = { mesh, index: i, matrix: dummy.matrix.clone() };
+      const list = byBIdx.get(s.bIdx);
+      if (list) list.push(entry);
+      else byBIdx.set(s.bIdx, [entry]);
     });
     mesh.instanceMatrix.needsUpdate = true;
     group.add(mesh);
