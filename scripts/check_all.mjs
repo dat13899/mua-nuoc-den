@@ -270,7 +270,20 @@ for (const s of scripts) if (TIMING_LANE.has(s)) runSequential(s);
 
 // Pool song song cho phần còn lại (output nhóm theo từng script: header
 // + toàn bộ output của script đó in một lần khi nó xong).
-const pool = scripts.filter((s) => !TIMING_LANE.has(s));
+// LPT scheduling: xếp các check build-mesh nặng chạy đầu tiên để 2–4
+// worker kết thúc đồng đều, không bị đuôi lẻ (không đổi thứ tự mảng CHECKS
+// và không lặp lại tên file .mjs để không ảnh hưởng check soi check_all.mjs).
+const HEAVY_TAGS = new Set([
+  '3d_city_assert', 'checkcache2', 'streetlife3d', 'interior3d',
+  'streetprops3d', 'nightwindows3d', 'b2streets_assert', 'multifloor3d',
+  'signtypes3d', 'streetpolish3d', 'lampcone3d', 'nightrain3d',
+]);
+const isHeavy = (s) => HEAVY_TAGS.has(s.replace(/^check_|\.mjs$/g, ''));
+const poolRaw = scripts.filter((s) => !TIMING_LANE.has(s));
+const pool = [
+  ...poolRaw.filter(isHeavy),
+  ...poolRaw.filter((s) => !isHeavy(s)),
+];
 const runOne = (s) => new Promise((resolve) => {
   const t0 = Date.now();
   const child = spawn(process.execPath, [`scripts/${s}`], { stdio: ['ignore', 'pipe', 'pipe'], env: process.env });

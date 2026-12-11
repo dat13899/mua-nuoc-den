@@ -14,7 +14,8 @@
 // = thua như thường; tiến độ lưu save field `escape`, chơi mới reset.
 // Fail-on-old: FAILS on master a945238 (no escape3d.ts).
 // Run: node scripts/check_escape3d.mjs
-import { buildSync, transformSync } from 'esbuild';
+import { transformSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

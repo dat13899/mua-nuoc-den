@@ -11,7 +11,8 @@
 // ±20%, chênh hơn bị chặn; save/load giữ stock + vị trí.
 // Fail-on-old: FAILS on master b9c6aed (không có trader3d.ts).
 // Run: node scripts/check_trader3d.mjs
-import { buildSync, transformSync } from 'esbuild';
+import { transformSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';

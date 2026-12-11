@@ -12,7 +12,8 @@
 // giữ nhiệm vụ + số lần hoàn thành, save cũ -> không nhiệm vụ mở.
 // Fail-on-old: FAILS on master fc7100f (no radioquest3d.ts).
 // Run: node scripts/check_radioquest3d.mjs
-import { buildSync, transformSync } from 'esbuild';
+import { transformSync } from 'esbuild';
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
