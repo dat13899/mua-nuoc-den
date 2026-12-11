@@ -721,6 +721,14 @@ const ITEMS: Record<string, ItemDef> = {
   bread: { id: 'bread', name: '🥖 Bánh mì', weight: 0.5, kind: 'food', desc: '+18 Đói, +2 Máu — hỏng sau 3 ngày' },
   seed_herbs: { id: 'seed_herbs', name: '🌱 Hạt thảo mộc', weight: 0.05, kind: 'mat', desc: 'Gieo xuống luống đã đào [E] (chín sau 5 ngày)' },
   coffee: { id: 'coffee', name: '☕ Cà-phê', weight: 0.3, kind: 'water', desc: '+30 Khát, +40 Thể lực, bớt mệt' },
+  // Đợt 26-dishloot: bát/đĩa + bóng đèn gia dụng — đồ nhỏ dishes/lamp
+  // trong nhà giờ loot được (đợt 23 chỉ trang trí vì catalog không có
+  // item). bulb port 1 dòng từ catalog 2D cũ (items.ts:346, GĐ14
+  // electrical); kind 'misc' của 2D không có trong ItemDef 3D nên
+  // dùng 'mat' như đồ gia dụng khác. bowl/plate thêm mới.
+  bulb: { id: 'bulb', name: '💡 Bóng đèn', weight: 0.1, kind: 'mat', desc: 'Bóng đèn gia dụng — thay bóng đèn bàn đã cháy' },
+  bowl: { id: 'bowl', name: '🥣 Bát', weight: 0.2, kind: 'mat', desc: 'Bát sứ — đựng đồ ăn' },
+  plate: { id: 'plate', name: '🍽️ Đĩa', weight: 0.2, kind: 'mat', desc: 'Đĩa sứ — đựng đồ ăn' },
   beer: { id: 'beer', name: '🍺 Bia', weight: 0.5, kind: 'water', desc: '+20 Khát, +5 Đói, −10 Thể lực' },
   painkillers: { id: 'painkillers', name: '💊 Thuốc giảm đau', weight: 0.1, kind: 'med', desc: '+20 Máu, +10 Thể lực' },
   // Đợt 6-herbal: thuốc thảo dược — yếu hơn thuốc tây một nửa (đúng

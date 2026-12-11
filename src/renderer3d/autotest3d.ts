@@ -224,6 +224,7 @@ export const AUTOTEST_NAMES = [
   'signtypes',
   'narrowhud',
   'nightzombie',
+  'dishloot',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -11222,6 +11223,95 @@ export class Autotest3D {
     return fail(`thử ${tried} đồ nhỏ mà không lấy được món nào ([E] thua entry khác hoặc ngoài tầm)`);
   }
 
+  /** Đợt 26 — bát đĩa + đèn bàn loot được (dishloot): 5/5 loại đồ nhỏ
+   *  loot được (dishes roll 50/50 bowl/plate, lamp -> bulb). Cùng
+   *  đường chạy với autotestInteriorloot nhưng chỉ quét 2 loại mới
+   *  (dishes/lamp) trên bàn/giường ở Hoàng Cầu; không giữ showcase
+   *  dài sau khi lấy (đường vào lại + drawCalls đã có ở interiorloot)
+   *  — chỉ giữ prompt 10s để chụp ảnh kiểm mắt. */
+  async autotestDishloot(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const map = this.sim.currentMap;
+    if (!map) return atFail('chưa load map quận nào');
+    if (!h.cityResult) return atFail('không có cityResult (chưa buildCity3D)');
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    await this.autotestFreshStart();
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    type Cand = { bIdx: number; propIdx: number; kind: 'dishes' | 'lamp'; x: number; z: number };
+    const cands: Cand[] = [];
+    for (let i = 0; i < map.buildings.length && cands.length < 8; i++) {
+      const furn = this.sim.interiorMgr.getInterior(map, i, 0).furniture;
+      const props = planInteriorProps(furn, interiorSeedForFloor(i, 0));
+      for (let pi = 0; pi < props.length && cands.length < 8; pi++) {
+        const p = props[pi];
+        if (p.kind !== 'dishes' && p.kind !== 'lamp') continue;
+        if (p.onKind !== 'table' && p.onKind !== 'bed') continue;
+        const part = p.parts[0];
+        if (!part) continue;
+        cands.push({ bIdx: i, propIdx: pi, kind: p.kind, x: part.x, z: part.z });
+      }
+    }
+    if (cands.length === 0) return fail('không tìm được bát đĩa/đèn bàn nào trên bàn/giường ở Hoàng Cầu');
+    const propsVerts = (): number => {
+      const act = this.sim.interiorMgr.getActive();
+      if (!act) return -1;
+      let mesh: THREE.Mesh | null = null;
+      act.group.traverse((o) => { if ((o as THREE.Mesh).name === 'interior-props') mesh = o as THREE.Mesh; });
+      if (!mesh) return 0;
+      const found: THREE.Mesh = mesh;
+      return (found.geometry.getAttribute('position') as THREE.BufferAttribute).count;
+    };
+    let tried = 0;
+    for (const cand of cands) {
+      tried++;
+      const door = this.sim.interiorMgr.getDoor(map, cand.bIdx);
+      await this.autotestTeleport(h.state.zoneSlug, door.mid.x - door.nx * 2, door.mid.y - door.ny * 2, 'nhà bát đĩa/đèn bàn');
+      h.debug.debugEnterNearestHouse();
+      await this.autotestFrames(3);
+      const act = this.sim.interiorMgr.getActive();
+      if (!act || act.bIdx !== cand.bIdx) continue;
+      const spot = h.debug.debugFindWalkable(map, cand.x, cand.z) ?? { x: cand.x, z: cand.z };
+      this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+      h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      await this.autotestFrames(3);
+      if (Math.hypot(this.sim.player.x - cand.x, this.sim.player.z - cand.z) > 2.5) continue;
+      const prompt = this.autotestPrompt();
+      if (!prompt.includes('Lấy')) continue;
+      // Showcase kiểm mắt: giữ prompt [E] 10s để chụp ảnh.
+      const promptEl = document.getElementById('interact-prompt');
+      console.log(`[dishloot-coords] outside=(${(door.mid.x - door.nx * 2).toFixed(1)},${(door.mid.y - door.ny * 2).toFixed(1)}) spot=(${spot.x.toFixed(1)},${spot.z.toFixed(1)}) kind=${cand.kind} bIdx=${cand.bIdx} prompt=${prompt}`);
+      if (promptEl && promptEl.style.display !== 'none') {
+        promptEl.dataset.showcase = 'dishloot-prompt';
+        await this.autotestSleep(10000);
+        delete promptEl.dataset.showcase;
+      }
+      const key = interiorPropKey(h.state.zoneSlug, cand.bIdx, 0, cand.propIdx);
+      const itemId = propItemId(cand.kind, propRngForKey(key));
+      if (!itemId) return fail(`đồ ${cand.kind} loot được mà propItemId trả null`);
+      const haveBefore = h.countItem(itemId);
+      const vertsBefore = propsVerts();
+      if (vertsBefore <= 0) return fail('mesh interior-props rỗng trước khi lấy');
+      h.tryInteractE();
+      await this.autotestFrames(2);
+      if (h.countItem(itemId) !== haveBefore + 1) {
+        return fail(`bấm [E] mà túi không thêm ${itemId} (trước ${haveBefore}, sau ${h.countItem(itemId)})`);
+      }
+      if (!this.sim.interiorMgr.lootedProps.has(key)) {
+        return fail(`lấy đồ mà lootedProps không có key ${key}`);
+      }
+      const vertsAfter = propsVerts();
+      if (vertsAfter >= vertsBefore) {
+        return fail(`lấy đồ mà mesh interior-props không vơi (${vertsBefore} -> ${vertsAfter} đỉnh)`);
+      }
+      h.closeAllModals();
+      return atOk(`lấy ${cand.kind} nhà ${cand.bIdx} -> ${itemId} (key ${key}), mesh ${vertsBefore} -> ${vertsAfter} đỉnh`);
+    }
+    return fail(`thử ${tried} bát đĩa/đèn bàn mà không lấy được món nào ([E] thua entry khác hoặc ngoài tầm)`);
+  }
+
   /** Đợt 24 — đồ nhỏ vào band (propband): đồ nhỏ (entry 47, trong
    *  band container/cửa) thách đấu tủ/cửa bằng khoảng cách thật —
    *  đứng gần sách hơn tủ thì prompt "Lấy sách", đứng gần tủ hơn
@@ -13923,6 +14013,7 @@ export class Autotest3D {
     signtypes: () => this.autotestSigntypes(),
     narrowhud: () => this.autotestNarrowhud(),
     nightzombie: () => this.autotestNightzombie(),
+    dishloot: () => this.autotestDishloot(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

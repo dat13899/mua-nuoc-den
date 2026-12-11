@@ -21,14 +21,13 @@
 //             lấy hạt đem gieo, như hạt trong tủ).
 //   mug    -> 'coffee' (cốc cà-phê còn dở trên bàn — món uống duy
 //             nhất trong catalog hợp với cái cốc).
-//   dishes -> KHÔNG loot được: catalog không có item bát/đĩa (grep
-//             'plate'/'bowl' = 0). Bát đĩa bày trên bàn vẫn chỉ để
-//             ngắm — ghi rõ, không gán bừa 'cloth' hay đồ ăn.
-//   lamp   -> KHÔNG loot được: catalog không có bóng đèn gia dụng
-//             ('headlight_bulb' là phụ tùng xe, 'flashlight' là đèn
-//             pin cầm tay — đèn bàn không phải 2 món đó).
-// 3/5 loại loot được (books 35% + plant 15% + mug 10% = 60% số lần
-// roll loại) — nhà trung bình ~5-7 món loot được trong tối đa 12 đồ.
+//   dishes -> roll 50/50 'bowl' / 'plate' (đợt 26 thêm mới vào
+//             catalog 3D — bát/đĩa là đồ gia dụng thường).
+//   lamp   -> 'bulb' (đợt 26 port 1 dòng từ catalog 2D cũ
+//             items.ts:346, GĐ14 electrical — khác 'headlight_bulb'
+//             phụ tùng xe và 'flashlight' đèn pin cầm tay).
+// 5/5 loại loot được (đợt 26 lấp nốt 40% roll loại dishes/lamp) —
+// nhà trung bình ~5-7 món loot được trong tối đa 12 đồ.
 import { mulberry32 } from '../iso';
 import { registerInteract, type InteractCtx } from './interact3d';
 import { rollSkillBookId } from './skillbooks3d';
@@ -49,11 +48,13 @@ export const INTERIOR_PROP_LOOT_PRIORITY = 47;
  *  chơi đứng sát mép đồ kê là trong tầm; tủ là 2,8m). */
 export const INTERIOR_PROP_LOOT_REACH_M = 2.5;
 
-/** Các loại đồ nhỏ loot được (có item thật trong catalog). */
-export const INTERIOR_PROP_LOOTABLE_KINDS: InteriorPropKind[] = ['books', 'plant', 'mug'];
+/** Các loại đồ nhỏ loot được (có item thật trong catalog). Đợt 26:
+ *  5/5 loại (dishes/lamp vào sau khi catalog có bowl/plate/bulb). */
+export const INTERIOR_PROP_LOOTABLE_KINDS: InteriorPropKind[] = ['books', 'plant', 'mug', 'dishes', 'lamp'];
 /** Các loại đồ nhỏ CHỈ trang trí (không có item phù hợp trong
- *  catalog — xem header). */
-export const INTERIOR_PROP_DECOR_ONLY_KINDS: InteriorPropKind[] = ['dishes', 'lamp'];
+ *  catalog). Đợt 26: rỗng — 5/5 loại đã loot được; giữ hằng để code
+ *  cũ/check cũ còn tham chiếu không vỡ. */
+export const INTERIOR_PROP_DECOR_ONLY_KINDS: InteriorPropKind[] = [];
 
 export function isLootablePropKind(kind: InteriorPropKind): boolean {
   return (INTERIOR_PROP_LOOTABLE_KINDS as InteriorPropKind[]).includes(kind);
@@ -74,9 +75,9 @@ export function propRngForKey(key: string): () => number {
   return mulberry32(hashString32(key));
 }
 
-/** Item của 1 đồ nhỏ (null = loại chỉ trang trí). `rnd` gieo theo
- *  key đồ nên kết quả deterministic theo đồ, không phụ thuộc thứ tự
- *  lấy. */
+/** Item của 1 đồ nhỏ. `rnd` gieo theo key đồ nên kết quả
+ *  deterministic theo đồ, không phụ thuộc thứ tự lấy. Đợt 26: 5/5
+ *  loại đều có item (không còn loại nào trả null). */
 export function propItemId(kind: InteriorPropKind, rnd: () => number): string | null {
   switch (kind) {
     case 'books':
@@ -88,8 +89,11 @@ export function propItemId(kind: InteriorPropKind, rnd: () => number): string | 
     case 'mug':
       return 'coffee';
     case 'dishes':
+      // Đợt 26: bát/đĩa 50/50 (cùng 1 chồng bát đĩa trên bàn).
+      return rnd() < 0.5 ? 'bowl' : 'plate';
     case 'lamp':
-      return null;
+      // Đợt 26: bóng đèn gia dụng (port từ catalog 2D cũ).
+      return 'bulb';
   }
 }
 
@@ -104,8 +108,9 @@ export function propPromptLabel(kind: InteriorPropKind): string | null {
     case 'mug':
       return '☕ [E] Lấy cốc cà-phê';
     case 'dishes':
+      return '🍽️ [E] Lấy bát đĩa';
     case 'lamp':
-      return null;
+      return '💡 [E] Lấy bóng đèn';
   }
 }
 
