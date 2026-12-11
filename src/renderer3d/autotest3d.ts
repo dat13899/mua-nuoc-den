@@ -712,7 +712,15 @@ export class Autotest3D {
   }
 
   /** Đứng cạnh 1 tủ trong nhà đang ở (ưu tiên tủ lạnh — refill luôn có
-   *  đồ ăn/nước), trả về thông tin để mở lại đúng tủ đó sau khi nhảy ngày. */
+   *  đồ ăn/nước), trả về thông tin để mở lại đúng tủ đó sau khi nhảy ngày.
+   *  Đợt 30 lootsort — chỉ nhận điểm đứng mà [E] THẬT SỰ mở tủ đó:
+   *  "tủ gần nhất" chưa đủ, vì band container/door chọn theo khoảng
+   *  cách thật (pickBandWinner, đợt 24): đồ nhỏ (interiorprop) hay
+   *  cửa gần hơn thì cướp [E] trước tủ — lootsort + lootrespawn đỏ
+   *  trên master vì đứng cạnh tủ lạnh mà prompt là "[E] Lấy hạt
+   *  giống" (cây trong nhà gần hơn tủ). Kiểm prompt sau 2 frame:
+   *  prompt tủ bắt đầu bằng '📦' (cả dạng "Lục ..." lẫn dạng trống
+   *  chờ hồi), còn prop/cửa/cửa sổ/thang có emoji khác. */
   async autotestGoContainer(): Promise<{ bIdx: number; fIdx: number; label: string; lootKind: string } | null> {
     const act = this.sim.interiorMgr.getActive();
     if (!act || !this.sim.currentMap) return null;
@@ -732,7 +740,12 @@ export class Autotest3D {
         this.sim.player.x = spot.x; this.sim.player.z = spot.z;
         this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
         const near = this.h.findNearestIndoorContainer();
-        if (near && near.bIdx === act.bIdx && near.fIdx === fIdx) return near;
+        if (near && near.bIdx === act.bIdx && near.fIdx === fIdx) {
+          // Đợt 30 lootsort: tủ gần nhất chưa chắc thắng [E] — chờ
+          // prompt tính lại rồi chỉ nhận khi prompt đúng là tủ này.
+          await this.autotestFrames(2);
+          if (this.autotestPrompt().startsWith('📦')) return near;
+        }
       }
     }
     return null;
@@ -5220,7 +5233,7 @@ export class Autotest3D {
     const key = `${this.h.state.zoneSlug}:${c.bIdx}:${c.fIdx}`;
     this.h.tryInteractE();
     await this.autotestFrames(2);
-    if (this.h.modalLoot.style.display !== 'flex') return fail('bấm E cạnh tủ mà modal loot không mở');
+    if (this.h.modalLoot.style.display !== 'flex') return fail(`bấm E cạnh tủ mà modal loot không mở (prompt lúc bấm: ${JSON.stringify(this.autotestPrompt())})`);
     const items0 = this.h.containerLootCache.get(key) ?? [];
     if (items0.length === 0) { this.h.closeAllModals(); return fail('tủ mở ra đã trống ngay từ đầu (không có đồ để test loot)'); }
     // 1) Modal loot [E] thống nhất với pane [I]: ô tìm kiếm + 9 tab + cân từng món.
@@ -6200,6 +6213,23 @@ export class Autotest3D {
       const r = document.getElementById(id)!.getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     };
+    // Đợt 30 lootsort — thả stack >= 2 thì game hỏi popup chọn số
+    // lượng (dragqty đợt 11: 1 / Một nửa / Tất cả) rồi mới chuyển,
+    // test đợt 9 viết trước popup nên không bấm gì → đồ không chuyển
+    // (lỗi này bị bước 0 che từ đợt 24 tới giờ). Chọn "Tất cả" sau
+    // mỗi lần thả để giữ đúng ý gốc của test: chuyển cả stack.
+    const popup = (): HTMLElement => document.getElementById('drag-qty')!;
+    const popupBtn = (label: string): HTMLButtonElement | undefined =>
+      [...popup().querySelectorAll<HTMLButtonElement>('.dq-btn')].find((b) => b.textContent === label);
+    const chooseAll = async (qty: number): Promise<string | null> => {
+      await this.autotestFrames(1);
+      if (popup().style.display !== 'block') return 'thả kéo mà popup chọn số lượng không hiện';
+      const btn = popupBtn(`Tất cả (${qty})`);
+      if (!btn) return `popup thiếu nút "Tất cả (${qty})"`;
+      btn.click();
+      await this.autotestFrames(2);
+      return null;
+    };
     // Kéo thật bằng PointerEvent tổng hợp (đúng đường pointerdown
     // trên hàng → pointermove trên document → pointerup): mid được
     // gọi sau bước kéo cuối, trước pointerup, để kiểm ghost +
@@ -6252,6 +6282,9 @@ export class Autotest3D {
       return null;
     });
     if (err1) return fail(err1);
+    // Đợt 30: thả 3 ván thì popup hỏi số lượng — chọn Tất cả mới chuyển.
+    const err1q = await chooseAll(3);
+    if (err1q) return fail(err1q);
     if (h.countItem('plank') !== 0) return fail(`kéo túi → tủ mà túi còn ${h.countItem('plank')} ván (mong 0)`);
     if (cachePlanks(key) !== movedPlanks) return fail(`kéo túi → tủ mà tủ có ${cachePlanks(key)} ván (mong ${movedPlanks}: roll sẵn ${basePlanks} + 3 kéo sang)`);
     if (ghost().style.display !== 'none') return fail('thả xong mà ghost vẫn hiện');
@@ -6261,6 +6294,9 @@ export class Autotest3D {
     const playerC = paneCenter('inv2-pane-player');
     const err2 = await drag(row2, playerC.x, playerC.y);
     if (err2) return fail(err2);
+    // Đợt 30: thả cả stack gộp thì popup hỏi số lượng — chọn Tất cả mới chuyển.
+    const err2q = await chooseAll(movedPlanks);
+    if (err2q) return fail(err2q);
     if (h.countItem('plank') !== movedPlanks) return fail(`kéo tủ → túi mà túi có ${h.countItem('plank')} ván (mong ${movedPlanks}: cả stack gộp về)`);
     if (cachePlanks(key) !== 0) return fail(`kéo tủ → túi mà tủ còn ${cachePlanks(key)} ván (mong 0)`);
     // 3) Kéo trong cùng pane thì không làm gì.
@@ -6278,6 +6314,11 @@ export class Autotest3D {
     if (!row4) return fail('không thấy hàng Ván gỗ trong túi để kéo vào tủ đầy');
     const err4 = await drag(row4, lootC.x, lootC.y);
     if (err4) return fail(err4);
+    // Đợt 30: popup hỏi số lượng hiện trước — chọn Tất cả thì chuyển
+    // mới bị chặn bởi tủ đầy (toast "đã đầy"), không chọn thì chưa
+    // chuyển gì nên không có toast để kiểm.
+    const err4q = await chooseAll(movedPlanks);
+    if (err4q) return fail(err4q);
     // Toast đang hiện chỉ sống 2,45s wall-clock mà mỗi frame headless
     // chậm vài giây nên đọc toastWrap hay miss — đọc nhật ký toast
     // (đợt 8, lưu 30 mục) thay vì toast đang hiện.
@@ -6303,6 +6344,9 @@ export class Autotest3D {
     const lootList = document.getElementById('inv2-loot-list')!;
     lootList.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: lootC.x, clientY: lootC.y, button: 0 }));
     await this.autotestFrames(1);
+    // Đợt 30: chạm thả "cầm trên tay" cũng hỏi popup số lượng — chọn Tất cả mới chuyển.
+    const err5q = await chooseAll(movedPlanks);
+    if (err5q) return fail(err5q);
     if (h.countItem('plank') !== 0) return fail(`Cầm lên rồi chạm pane tủ mà túi còn ${h.countItem('plank')} ván (mong 0)`);
     if (cachePlanks(key) !== movedPlanks) return fail(`Cầm lên rồi chạm pane tủ mà tủ có ${cachePlanks(key)} ván (mong ${movedPlanks})`);
     if (ghost().style.display !== 'none') return fail('thả "cầm trên tay" xong mà ghost vẫn hiện');
@@ -7939,7 +7983,7 @@ export class Autotest3D {
     const key = `${this.h.state.zoneSlug}:${c.bIdx}:${c.fIdx}`;
     this.h.tryInteractE();
     await this.autotestFrames(2);
-    if (this.h.modalLoot.style.display !== 'flex') return fail('bấm E cạnh tủ mà modal loot không mở');
+    if (this.h.modalLoot.style.display !== 'flex') return fail(`bấm E cạnh tủ mà modal loot không mở (prompt lúc bấm: ${JSON.stringify(this.autotestPrompt())})`);
     // Đồ xác định trong tủ (cùng bộ 5 món như invpolish để thứ tự
     // mong đợi đã được kiểm chứng): katana 1, đạn 10, băng 3, ván 2,
     // đồ hộp 5 — presetLoot bỏ qua roll ngẫu nhiên của tủ.

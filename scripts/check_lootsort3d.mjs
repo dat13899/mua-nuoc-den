@@ -91,6 +91,8 @@ check('autotest: có test lootsort (NAMES + dispatch + method)',
   && autoSrc.includes('async autotestLootsort()'), '');
 check('autotest: test mở modal loot bằng E thật + preset đồ xác định',
   autoSrc.includes('tryInteractE()') && autoSrc.includes('openLootModal(key, c.label, c.lootKind, c.bIdx, c.fIdx, preset)'), '');
+check('autotest: autotestGoContainer chỉ nhận điểm đứng mà prompt [E] đúng là tủ (đợt 30 lootsort: tủ gần nhất chưa đủ, đồ nhỏ/cửa gần hơn cướp [E])',
+  autoSrc.includes("autotestPrompt().startsWith('📦')"), '');
 check('autotest: test kiểm đủ 4 lựa chọn sort + mặc định Thứ tự nhặt',
   autoSrc.includes("opts !== 'added,name,weight,kind'") && autoSrc.includes("sel.value !== 'added'"), '');
 check('autotest: test kiểm sort Nặng nhất đúng thứ tự cân giảm dần',
