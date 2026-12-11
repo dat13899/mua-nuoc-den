@@ -5427,9 +5427,34 @@ export class Autotest3D {
     await this.autotestFrames(2);
     (playerRow('ammo9')!.querySelector('button[data-fav="ammo9"]') as HTMLButtonElement).click();
     await this.autotestFrames(2);
+    // Làm cứng flake loot ngẫu nhiên (đợt 31): "Lấy tất cả" lấy từng
+    // stack tất-hoặc-không qua inv.add (trần túi 12 kg) — lần 1 đã
+    // cuốn hết loot ngẫu nhiên của tủ vào túi nên chỗ trống có thể
+    // nhỏ hơn stack đạn còn trong tủ (ammoBase+9 viên × 0,03 kg).
+    // Dọn chỗ trước bằng món đã hết vai trò: vứt đồ hộp (0,6 kg/cái,
+    // xong việc ở bước 7–8), thiếu nữa thì vứt băng (0,15 kg/cái);
+    // GIỮ ván làm ballast cho bước 11 (katana showcase).
+    const needKg = cacheQty(key, 'ammo9') * 0.03;
+    const freeKgAtClick = (): number => this.h.state.maxWeight - this.h.totalWeight();
+    let freeKg = freeKgAtClick();
+    const dropOne = async (id: string): Promise<boolean> => {
+      const row = playerRow(id);
+      if (!row) return false;
+      (row.querySelector(`button[data-drop="${id}"]`) as HTMLButtonElement).click();
+      await this.autotestFrames(2);
+      return true;
+    };
+    while (freeKg < needKg + 0.5 && this.h.countItem('canned_food') > 0) {
+      if (!await dropOne('canned_food')) break;
+      freeKg = freeKgAtClick();
+    }
+    while (freeKg < needKg + 0.5 && this.h.countItem('bandage') > 0) {
+      if (!await dropOne('bandage')) break;
+      freeKg = freeKgAtClick();
+    }
     (document.getElementById('inv2-loot-all') as HTMLButtonElement).click();
     await this.autotestFrames(2);
-    if (this.h.countItem('ammo9') !== ammoBase + 10) return fail(`bỏ star rồi Lấy tất cả mà túi chỉ có ${this.h.countItem('ammo9')} đạn (mong ${ammoBase + 10})`);
+    if (this.h.countItem('ammo9') !== ammoBase + 10) return fail(`bỏ star rồi Lấy tất cả mà túi chỉ có ${this.h.countItem('ammo9')} đạn (mong ${ammoBase + 10}; lúc bấm túi trống ${freeKg.toFixed(2)} kg, cần ${needKg.toFixed(2)} kg cho stack đạn trong tủ)`);
     // 11) Showcase kiểm mắt: star katana + sort Loại, giữ khung 20s.
     // addItem không tự render lại modal đang mở — phải đổi sort (gọi
     // renderInventoryModal) thì hàng katana mới cho mới hiện ra.

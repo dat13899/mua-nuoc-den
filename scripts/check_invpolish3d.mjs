@@ -173,6 +173,11 @@ check('autotest: có test invpolish (NAMES + dispatch + method)',
   && autoSrc.includes('async autotestInvpolish()'), '');
 check('wiring: check_autotest3d liệt kê invpolish (invpolish là test thứ 51)',
   checkAutotest.includes("'invpolish'"), '');
+check('autotest invpolish: làm cứng flake Lấy tất cả cuối (đợt 31) — tính needKg/freeKg, vứt đồ hộp rồi băng dọn chỗ, giữ ván, trước lần bấm inv2-loot-all thứ 2',
+  autoSrc.includes("const needKg = cacheQty(key, 'ammo9') * 0.03")
+  && autoSrc.includes('freeKg < needKg + 0.5')
+  && autoSrc.includes("dropOne('canned_food')") && autoSrc.includes("dropOne('bandage')")
+  && autoSrc.indexOf('needKg') < autoSrc.lastIndexOf("getElementById('inv2-loot-all')"), '');
 
 // --- 11. Đăng ký check_all --------------------------------------------------
 check('check_all: đăng ký check_invpolish3d sau check_craftsearch3d',
