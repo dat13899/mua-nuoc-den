@@ -35,7 +35,7 @@ if (typeof planStreetSigns !== 'function' || typeof buildStreetSigns !== 'functi
   console.log('FAIL: planStreetSigns/buildStreetSigns missing from src/renderer3d/streetsigns3d.ts (street signs not implemented)');
   process.exit(1);
 }
-assert(STREETSIGN_MAX_PER_ZONE === 48, `cap is 48/zone (got ${STREETSIGN_MAX_PER_ZONE})`);
+assert(STREETSIGN_MAX_PER_ZONE === 96, `cap is 96/zone (got ${STREETSIGN_MAX_PER_ZONE})`);
 assert(STREETSIGN_MIN_SPACING_M === 40, `min spacing is 40m (got ${STREETSIGN_MIN_SPACING_M})`);
 
 // ---------- splitStreetName ----------
@@ -190,11 +190,15 @@ for (const zone of ZONES) {
   }
 
   // Build: 1 texture / tên đường khác nhau, 1 cột / biển, 2 mặt / biển.
+  // Đợt 29 signbatch: plate batch theo tên — 1 InstancedMesh/tên
+  // (không còn Mesh rời), plateCount đếm instance, group chỉ còn
+  // 1 cột + N plate InstancedMesh (xem check_signbatch3d.mjs để
+  // verify matrix từng instance).
   const built = buildStreetSigns(map);
   assert(built.signs.length === signs.length, `${zone}: build returns the same ${signs.length} signs as the plan`);
   assert(built.poleCount === signs.length, `${zone}: 1 shared pole mesh per sign (${built.poleCount})`);
-  assert(built.plateCount === signs.length * 4, `${zone}: 2 plates x 2 faces per sign (${built.plateCount} meshes)`);
-  assert(built.group.children.length === signs.length * 4 + 1, `${zone}: group has poles + plate meshes only`);
+  assert(built.plateCount === signs.length * 4, `${zone}: 2 plates x 2 faces per sign (${built.plateCount} instances)`);
+  assert(built.group.children.length === distinctNames.size + 1, `${zone}: group has poles + 1 InstancedMesh per name (${built.group.children.length} children, ${distinctNames.size} names)`);
   assert(built.textureNames.length === distinctNames.size,
     `${zone}: 1 texture per distinct name (${built.textureNames.length} textures for ${distinctNames.size} names)`);
   assert(new Set(built.textureNames).size === built.textureNames.length, `${zone}: no duplicate sign textures`);

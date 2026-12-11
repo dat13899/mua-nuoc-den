@@ -20,7 +20,8 @@
 //   mỗi lần loadZone như cây/cột đèn (chơi mới/teleport không ảnh
 //   hưởng). planStreetSigns là pure + deterministic (không
 //   Math.random) nên cùng 1 map luôn cho cùng 1 bộ biển.
-// - CAP + TIÊU CHÍ CHỌN (giới hạn tải máy): tối đa 48 cột/quận.
+// - CAP + TIÊU CHÍ CHỌN (giới hạn tải máy): tối đa 96 cột/quận
+//   (đợt 29 signbatch nâng từ 48 sau khi batch plate theo tên).
 //   Ưu tiên nút giao của đường lớn trước: trọng số theo loại đường
 //   OSM (primary/trunk 5 > secondary 4 > tertiary 3 > residential
 //   2 > service 1; ngõ/ngách tính nửa trọng số, cầu/vòng xoay/bến
@@ -36,8 +37,10 @@ import type { GameMap, MapRoad } from '../mapData';
 import { distToSegment, pointInPoly, polyBBox } from '../iso';
 import { insideAnyWater } from '../zombies';
 
-/** Tối đa cột biển tên đường mỗi quận (cap chống nặng máy). */
-export const STREETSIGN_MAX_PER_ZONE = 48;
+/** Tối đa cột biển tên đường mỗi quận (cap chống nặng máy — đợt 29
+ *  signbatch nâng 48 -> 96 sau khi batch plate theo tên: renderable
+ *  biển/quận vẫn dưới mức cũ 193 dù cột tăng gấp đôi). */
+export const STREETSIGN_MAX_PER_ZONE = 96;
 /** Khoảng cách tối thiểu giữa 2 cột biển (rải đều khắp quận). */
 export const STREETSIGN_MIN_SPACING_M = 40;
 /** Chiều cao cột (m) — ngoài đời ~3m, biển trên ngang tầm mắt. */
@@ -386,6 +389,7 @@ function makePoleTexture(): THREE.CanvasTexture | null {
 export function buildStreetSigns(map: GameMap): StreetSignBuildResult {
   const signs = planStreetSigns(map);
   const group = new THREE.Group();
+  group.name = 'street-signs'; // autotest signbatch tìm group theo tên
   const textures: THREE.CanvasTexture[] = [];
   const textureNames: string[] = [];
 
@@ -413,6 +417,13 @@ export function buildStreetSigns(map: GameMap): StreetSignBuildResult {
   // Biển: 1 texture / tên đường khác nhau (cache theo tên), 1
   // PlaneGeometry(1,1) dùng chung rồi scale; mỗi biển 2 mặt (trước/sau
   // đều đọc được, không bị lật chữ như DoubleSide).
+  // Batch theo tên (đợt 29 signbatch): 1 InstancedMesh/tên thay vì
+  // 4 Mesh rời/cột — 192 call plate/quận -> 52-63 call (1 cột + 1
+  // shop-sign-text nữa là 53-64 renderable/quận). Mỗi mặt biển =
+  // 1 instance (vị trí + yaw + scale y hệt Mesh cũ); three tự tính
+  // boundingSphere của InstancedMesh theo toàn bộ instance nên mesh
+  // không bị cull oan (cột InstancedMesh sẵn có cũng vậy — đã chạy
+  // đúng từ trước, khác họ bug boundingSphere cache đợt 21).
   const plateGeo = new THREE.PlaneGeometry(1, 1);
   const matByName = new Map<string, THREE.MeshBasicMaterial>();
   const getMat = (name: string): THREE.MeshBasicMaterial => {
@@ -427,20 +438,35 @@ export function buildStreetSigns(map: GameMap): StreetSignBuildResult {
     matByName.set(name, mat);
     return mat;
   };
+  interface PlateFace { x: number; y: number; z: number; yaw: number; w: number; h: number }
+  const batches = new Map<string, { mat: THREE.MeshBasicMaterial; faces: PlateFace[] }>();
   let plateCount = 0;
   for (const s of signs) {
     for (const p of s.plates) {
-      const mat = getMat(p.name);
+      let b = batches.get(p.name);
+      if (!b) { b = { mat: getMat(p.name), faces: [] }; batches.set(p.name, b); }
       const nx = Math.sin(p.yaw), nz = Math.cos(p.yaw); // mặt trước
       for (const side of [1, -1]) {
-        const m = new THREE.Mesh(plateGeo, mat);
-        m.position.set(s.x + nx * 0.012 * side, p.y, s.z + nz * 0.012 * side);
-        m.rotation.y = side === 1 ? p.yaw : p.yaw + Math.PI;
-        m.scale.set(p.w, p.h, 1);
-        group.add(m);
+        b.faces.push({
+          x: s.x + nx * 0.012 * side, y: p.y, z: s.z + nz * 0.012 * side,
+          yaw: side === 1 ? p.yaw : p.yaw + Math.PI, w: p.w, h: p.h,
+        });
         plateCount++;
       }
     }
+  }
+  const dummy = new THREE.Object3D();
+  for (const { mat, faces } of batches.values()) {
+    const mesh = new THREE.InstancedMesh(plateGeo, mat, faces.length);
+    faces.forEach((f, i) => {
+      dummy.position.set(f.x, f.y, f.z);
+      dummy.rotation.set(0, f.yaw, 0);
+      dummy.scale.set(f.w, f.h, 1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    group.add(mesh);
   }
 
   return {

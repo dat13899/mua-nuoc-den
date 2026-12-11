@@ -38,6 +38,7 @@ import type { City3DBuildResult } from './cityMesh';
 import { buildingColors3D, CITY_BAND_H, CITY_BAND_OFF, CURB_H, hash01, LAMP_GLOW_VERTS, LIT_COLORS_3D, LIT_WINDOW_VERTS, PHOENIX_RED, planCityDetails, planStreetDetails, ROAD_DROP } from './cityMesh';
 import { PARKED_CAR_OFFSET } from './streetprops3d';
 import { SHOP_TYPES, SHOP_SIGNLESS_CATS, planShopFrontProps, shopKindForCat } from './shopsigns3d';
+import { planStreetSigns } from './streetsigns3d';
 import { MOON_DIR, NPC_PATROL_RADIUS, TRAFFIC_LAMP_DIM, TRAFFIC_LAMP_LIT, trafficLightPhase } from './streetlife3d';
 import type { Campfire3D } from './cooking3d';
 import type { InvStack } from './inventory3d';
@@ -230,6 +231,7 @@ export const AUTOTEST_NAMES = [
   'computedoor',
   'stallloot',
   'animalsil',
+  'signbatch',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -11723,6 +11725,126 @@ export class Autotest3D {
     return atOk(`thú silhouette hiện ra: thỏ/hươu/nai con/xác thú geometry merged (288/324/288/216 vertex), matrix đứng đúng vị trí, gặm cỏ pitch 0,45 + ngủ roll π/2 đúng tư thế, frustumCulled=false cả 4 mesh`);
   }
 
+  /** Đợt 29 signbatch (việc 1/4): batch plate biển tên đường theo tên.
+   *  Test: 4 quận — mỗi quận teleport spawn, đo live draw calls
+   *  (renderer.info.render.calls) ở 2 pose (spawn dist 40 + overview
+   *  dist 300), đếm renderable thật trong group biển: cột 1
+   *  InstancedMesh + plate 1 InstancedMesh/tên + shop-sign-text;
+   *  tổng instance plate == signs*4; tên biển vẫn đủ. Đo TRƯỚC rồi
+   *  mới assert (trên master cũ fail vẫn đọc được số đo cả 4 quận
+   *  trong message). Camera ra trước cột biển đầu tiên ở HC TRƯỚC
+   *  khi assert — giữ khung để driver chụp ảnh kiểm mắt
+   *  (showcase 20s như signtypes/bandall). */
+  async autotestSignbatch(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const ZONES = [
+      { slug: 'hoang-cau', label: 'Hoàng Cầu' },
+      { slug: 'pho-co', label: 'Phố Cổ' },
+      { slug: 'ga-hanoi', label: 'Ga Hà Nội' },
+      { slug: 'bach-mai', label: 'Bạch Mai' },
+    ] as const;
+    // Tìm group biển trong city group theo cột InstancedMesh
+    // (count == số cột đã plan) — group chưa có name riêng.
+    const findSignGroup = (root: THREE.Group, poleCount: number): THREE.Group | null => {
+      for (const child of root.children) {
+        if (!(child as THREE.Group).isGroup) continue;
+        let found = false;
+        (child as THREE.Group).traverse((o) => {
+          const im = o as THREE.InstancedMesh;
+          if (im.isInstancedMesh && im.count === poleCount) found = true;
+        });
+        if (found) return child as THREE.Group;
+      }
+      return null;
+    };
+    // 0) Showcase HC: camera trước cột biển đầu tiên, giữ 20s.
+    if (this.h.state.zoneSlug !== 'hoang-cau') {
+      await this.h.debug.debugTeleportSpawn('hoang-cau', 'Hoàng Cầu');
+    }
+    {
+      const map0 = this.sim.currentMap;
+      if (!map0) return fail('không có map đang load (HC)');
+      const signs0 = planStreetSigns(map0);
+      if (signs0.length === 0) return fail('HC không plan được biển nào');
+      const s0 = signs0[0];
+      const nx = Math.sin(s0.plates[0].yaw), nz = Math.cos(s0.plates[0].yaw);
+      const spot = this.h.debug.debugFindWalkable(map0, s0.x + nx * 7, s0.z + nz * 7)
+        ?? { x: s0.x + nx * 7, z: s0.z + nz * 7 };
+      this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+      this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      this.h.applySkyLighting(this.h.debug.debugModeForHour(12));
+      this.h.cam.dist = 16;
+      this.h.cam.phi = 1.15;
+      this.h.cam.theta = Math.atan2(nx, nz);
+      this.h.cam.targetX = s0.x;
+      this.h.cam.targetZ = s0.z;
+      await this.autotestFrames(3);
+      document.body.dataset.showcase = 'signbatch';
+      await this.autotestSleep(20000);
+      document.body.dataset.showcase = '';
+    }
+    // 1) Đo cả 4 quận trước (live calls + đếm renderable group biển).
+    interface ZoneStat {
+      label: string; signs: number; names: number;
+      liveSpawn: number; liveOver: number;
+      renderables: number; poles: number; plateMeshes: number;
+      plateInstances: number; otherMesh: number;
+    }
+    const stats: ZoneStat[] = [];
+    for (const z of ZONES) {
+      if (this.h.state.zoneSlug !== z.slug) {
+        await this.h.debug.debugTeleportSpawn(z.slug, z.label);
+      }
+      const map = this.sim.currentMap;
+      if (!map) return fail(`không có map đang load (${z.label})`);
+      if (!this.h.cityResult) return fail(`không có cityResult (${z.label})`);
+      this.h.debug.debugClearZombies();
+      const signs = planStreetSigns(map);
+      const distinct = new Set<string>();
+      for (const s of signs) for (const p of s.plates) distinct.add(p.name);
+      this.h.applySkyLighting(this.h.debug.debugModeForHour(12));
+      // Pose spawn: dist 40 — góc chơi thường.
+      this.h.cam.dist = 40; this.h.cam.phi = 1.0; this.h.cam.theta = 0.7;
+      this.h.cam.targetX = this.sim.player.x; this.h.cam.targetZ = this.sim.player.z;
+      await this.autotestFrames(5);
+      const liveSpawn = this.h.renderer.info.render.calls;
+      // Pose overview: dist 300 — nhìn được nhiều biển hơn.
+      this.h.cam.dist = 300; this.h.cam.phi = 0.4;
+      await this.autotestFrames(5);
+      const liveOver = this.h.renderer.info.render.calls;
+      const group = findSignGroup(this.h.cityResult.group, signs.length);
+      if (!group) return fail(`${z.label}: không tìm thấy group biển (cột InstancedMesh count ${signs.length})`);
+      let poles = 0, plateMeshes = 0, plateInstances = 0, otherMesh = 0;
+      for (const child of group.children) {
+        const im = child as THREE.InstancedMesh;
+        if (im.isInstancedMesh && im.count === signs.length) poles++;
+        else if (im.isInstancedMesh) { plateMeshes++; plateInstances += im.count; }
+        else otherMesh++;
+      }
+      stats.push({
+        label: z.label, signs: signs.length, names: distinct.size,
+        liveSpawn, liveOver,
+        renderables: group.children.length, poles, plateMeshes,
+        plateInstances, otherMesh,
+      });
+    }
+    // 2) Assert trên số đo đã gom (fail vẫn kèm đủ 4 quận).
+    const summary = stats.map((s) =>
+      `${s.label}: cột ${s.signs}, tên ${s.names}, live ${s.liveSpawn}/${s.liveOver}, group ${s.renderables} = 1 cột + ${s.plateMeshes} plate + ${s.otherMesh} khác, instance plate ${s.plateInstances}`).join('\n');
+    // Ghi số đo vào #autotest-result để driver đọc được cả khi PASS
+    // (formatAutotestLine chỉ kèm detail khi FAIL).
+    this.autotestResultEl().textContent += `${summary}\n`;
+    for (const s of stats) {
+      if (s.poles !== 1) return fail(`${s.label}: ${s.poles} cột InstancedMesh (mong đợi 1)\n${summary}`);
+      if (s.plateMeshes !== s.names) return fail(`${s.label}: ${s.plateMeshes} plate InstancedMesh (mong đợi ${s.names} tên — plate chưa batch theo tên)\n${summary}`);
+      if (s.plateInstances !== s.signs * 4) return fail(`${s.label}: ${s.plateInstances} instance plate (mong đợi ${s.signs * 4} = 2 biển x 2 mặt x ${s.signs} cột)\n${summary}`);
+      if (s.otherMesh !== 1) return fail(`${s.label}: ${s.otherMesh} mesh khác trong group biển (mong đợi 1 shop-sign-text)\n${summary}`);
+      if (s.renderables !== 1 + s.names + 1) return fail(`${s.label}: group ${s.renderables} renderable (mong đợi ${1 + s.names + 1} = 1 cột + ${s.names} plate + 1 shop-sign-text)\n${summary}`);
+    }
+    return atOk(summary.split('\n').join('; '));
+  }
+
   /** Đợt 22 việc 2/4 — nón sáng đèn đường ban đêm KHÔNG còn là kim tự
    *  tháp trắng đặc: lit mesh additive + depthWrite false (ánh sáng
    *  cộng lên nền đêm), đỉnh nón GẦN TẮT qua vertex color (0.04),
@@ -14506,6 +14628,7 @@ export class Autotest3D {
     trashloot: () => this.autotestTrashloot(),
     stallloot: () => this.autotestStallloot(),
     animalsil: () => this.autotestAnimalsil(),
+    signbatch: () => this.autotestSignbatch(),
     wildcull: () => this.autotestWildcull(),
     lampcone: () => this.autotestLampcone(),
     farmyield: () => this.autotestFarmyield(),
