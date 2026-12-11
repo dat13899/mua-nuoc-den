@@ -1083,7 +1083,8 @@ export class Autotest3D {
     // xanh có vạch trắng (vòng tròn giữa sân) nhưng đứng lên chỉ có
     // prompt đào luống, không hái lượm được (isOnForageGround chỉ
     // park/grass). Đợt 29 mở 'pitch' cho cả hái lượm + bonus bẫy +
-    // spawn thú (ghi rõ trong comment isOnForageGround).
+    // spawn thú (ghi rõ trong comment isOnForageGround); đợt 30 đồng
+    // bộ world3d.isGrassPoint3D thêm 'pitch' để thú gặm cỏ trên sân.
     this.h.debug.debugSetTime(10);
     await this.autotestTeleport('pho-co', 676, 30, 'sân bóng Phố Cổ');
     // Teleport đáp đúng điểm (walkable search) — sân 58x62m nên điểm
