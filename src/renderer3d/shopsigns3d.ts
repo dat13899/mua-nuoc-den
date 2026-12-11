@@ -69,17 +69,26 @@ export function shopKindFor(bIdx: number): number {
   return Math.floor(shopHash01(bIdx * 53 + 7) * SHOP_TYPES.length);
 }
 
-/** Loại cửa hàng theo LOẠI NHÀ (đợt 24 streetpolish) — 1 hàm duy
- *  nhất cho cả chữ atlas lẫn plan props, không lệch nhau:
- *  bệnh viện -> THUỐC TÂY, trường -> TẠP HÓA (không có loại
- *  "SÁCH" trong atlas); còn lại giữ hash như cũ (kể cả
- *  religious/government — không xáo trộn). cat undefined (input
- *  cũ không có cat) -> hash như cũ. */
+/** Loại nhà KHÔNG treo biển cửa hàng (đợt 25 signtypes): trường /
+ *  chùa / cơ quan không phải mặt tiền buôn bán — treo "TẠP HÓA"
+ *  trên trường hay "BIA HƠI" trên chùa đều sai. Đếm thật từ map
+ *  2026-12-11: 180 biển sai loại (trường 105, tôn giáo 32, cơ
+ *  quan 43) — bỏ hết, giữ bệnh viện -> THUỐC TÂY (70 biển). */
+export const SHOP_SIGNLESS_CATS: readonly string[] = ['school', 'religious', 'government'];
+/** Không có biển: trả -1 (sentinel — code nào quên gate sẽ thấy
+ *  kind -1 thay vì treo nhầm biển, không lặng lẽ sai). */
+export const SHOP_SIGNLESS_KIND = -1;
+
+/** Loại cửa hàng theo LOẠI NHÀ (đợt 24 streetpolish, đợt 25
+ *  signtypes) — 1 hàm duy nhất cho cả chữ atlas lẫn plan props,
+ *  không lệch nhau: bệnh viện -> THUỐC TÂY; trường/chùa/cơ quan
+ *  -> -1 (không biển); còn lại giữ hash như cũ. cat undefined
+ *  (input cũ không có cat) -> hash như cũ. */
 const CAT_SHOP_KIND: Record<string, number> = {
   hospital: 4, // THUỐC TÂY
-  school: 3, // TẠP HÓA
 };
 export function shopKindForCat(cat: string | undefined, bIdx: number): number {
+  if (cat !== undefined && SHOP_SIGNLESS_CATS.includes(cat)) return SHOP_SIGNLESS_KIND;
   const k = cat === undefined ? undefined : CAT_SHOP_KIND[cat];
   return k === undefined ? shopKindFor(bIdx) : k;
 }
@@ -180,6 +189,7 @@ export function buildShopSignTextMesh(signs: readonly ShopSignInput[]): {
   const uv: number[] = [];
   for (const s of signs) {
     const kind = shopKindForCat(s.cat, s.bIdx);
+    if (kind === SHOP_SIGNLESS_KIND) continue; // phòng thủ: biển không loại không lọt vào mesh chữ
     // Atlas flipY=true: mặt k (canvas y k*128..(k+1)*128) map v
     // [1-(k+1)/8, 1-k/8]; v0 = mép dưới mặt, v1 = mép trên mặt.
     const v0 = 1 - (kind + 1) / SHOP_TYPES.length;
@@ -226,7 +236,10 @@ export function buildShopSignTextMesh(signs: readonly ShopSignInput[]): {
   });
   const mesh = new THREE.Mesh(geom, mat);
   mesh.name = 'shop-sign-text';
-  return { mesh, quads: signs.length };
+  // quads = số biển thật sự vẽ (biển không loại bị guard bỏ qua
+  // thì không đếm — check `quads === signs.length` sẽ đỏ to nếu
+  // có biển lạ lọt vào đây thay vì lặng lẽ lệch mesh).
+  return { mesh, quads: pos.length / 18 };
 }
 
 // --- Props mặt phố (plan thuần, deterministic) ------------------------------
@@ -299,6 +312,7 @@ export function planShopFrontProps(
   const bins: ShopBin[] = [];
   for (const s of signs) {
     const kind = shopKindForCat(s.cat, s.bIdx);
+    if (kind === SHOP_SIGNLESS_KIND) continue; // phòng thủ: nhà không biển thì không có props mặt phố
     const h = (salt: number): number => shopHash01(s.bIdx * 1000 + salt);
     const at = (out: number, along: number): [number, number] => [
       s.x + s.nx * out + s.ux * along,

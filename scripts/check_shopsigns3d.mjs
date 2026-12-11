@@ -32,6 +32,7 @@ try {
 const m = await import(pathToFileURL(out).href);
 const {
   SHOP_TYPES, SHOP_SIGN_FACE_W, SHOP_SIGN_FACE_H, SHOP_SIGN_ATLAS_SIZE,
+  SHOP_SIGNLESS_CATS, SHOP_SIGNLESS_KIND,
   SHOP_MOTORBIKE_MAX, SHOP_STALL_MAX, SHOP_POT_MAX, SHOP_BIN_MAX,
   SHOP_MOTORBIKE_OFFSET, SHOP_STALL_OFFSET, SHOP_POT_OFFSET,
   MOTORBIKE_COLORS, STALL_CANOPY_COLORS,
@@ -86,20 +87,26 @@ for (let b = 0; b < 3000; b++) {
 for (let k = 0; k < 8; k++) {
   assert(kindCount[k] >= 240 && kindCount[k] <= 540, `kind ${SHOP_TYPES[k].key} share ${kindCount[k]}/3000 outside [8%, 18%] (must be ~1/8)`);
 }
-// ---------- 3b) shopKindForCat (đợt 24 streetpolish): biển theo loại nhà ----------
-// Bệnh viện -> THUỐC TÂY (kind 4), trường -> TẠP HÓA (kind 3); còn
-// lại + cat undefined giữ hash như cũ (không xáo trộn).
+// ---------- 3b) shopKindForCat (đợt 24 streetpolish, đợt 25 signtypes):
+// biển theo loại nhà ----------
+// Bệnh viện -> THUỐC TÂY (kind 4); trường/chùa/cơ quan -> -1
+// (không biển — đợt 25 signtypes); còn lại + cat undefined giữ
+// hash như cũ (không xáo trộn).
 assert(typeof shopKindForCat === 'function', 'shopKindForCat must exist (one function for text mesh + props planning)');
+assert(JSON.stringify(SHOP_SIGNLESS_CATS) === JSON.stringify(['school', 'religious', 'government']),
+  `SHOP_SIGNLESS_CATS must be [school, religious, government] (got ${JSON.stringify(SHOP_SIGNLESS_CATS)})`);
+assert(SHOP_SIGNLESS_KIND === -1, `SHOP_SIGNLESS_KIND must be -1 (got ${SHOP_SIGNLESS_KIND})`);
 assert(shopKindForCat('hospital', 0) === 4, `hospital must map to THUỐC TÂY (kind 4, got ${shopKindForCat('hospital', 0)})`);
 assert(shopKindForCat('hospital', 1234) === 4, 'hospital must map to THUỐC TÂY for any bIdx');
-assert(shopKindForCat('school', 0) === 3, `school must map to TẠP HÓA (kind 3, got ${shopKindForCat('school', 0)})`);
-assert(shopKindForCat('school', 1234) === 3, 'school must map to TẠP HÓA for any bIdx');
-for (const cat of ['house', 'apartments', 'commercial', 'industrial', 'religious', 'government']) {
+for (const cat of ['school', 'religious', 'government']) {
+  assert(shopKindForCat(cat, 0) === -1, `${cat} must map to -1 (no sign, got ${shopKindForCat(cat, 0)})`);
+  assert(shopKindForCat(cat, 1234) === -1, `${cat} must map to -1 for any bIdx`);
+}
+for (const cat of ['house', 'apartments', 'commercial', 'industrial']) {
   assert(shopKindForCat(cat, 5) === shopKindFor(5), `${cat} must keep the hash kind (got ${shopKindForCat(cat, 5)} vs hash ${shopKindFor(5)})`);
 }
 assert(shopKindForCat(undefined, 5) === shopKindFor(5), 'cat undefined must fall back to the hash kind');
 assert(SHOP_TYPES[shopKindForCat('hospital', 0)].key === 'thuoc', 'hospital kind key must be thuoc');
-assert(SHOP_TYPES[shopKindForCat('school', 0)].key === 'taphoa', 'school kind key must be taphoa');
 // ---------- 4) shopSignTextColor: nền tối -> trắng, nền sáng -> đỏ sẫm ----------
 assert(JSON.stringify(shopSignTextColor([0.78, 0.16, 0.12])) === JSON.stringify([1, 1, 1]), 'red backing -> white text');
 assert(JSON.stringify(shopSignTextColor([0.12, 0.32, 0.62])) === JSON.stringify([1, 1, 1]), 'blue backing -> white text');

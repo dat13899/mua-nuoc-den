@@ -37,7 +37,7 @@ import type { SupplyDropCrate } from './supplydrop3d';
 import type { City3DBuildResult } from './cityMesh';
 import { buildingColors3D, CITY_BAND_H, CITY_BAND_OFF, CURB_H, hash01, LAMP_GLOW_VERTS, LIT_COLORS_3D, LIT_WINDOW_VERTS, PHOENIX_RED, planCityDetails, planPuddles, planStreetDetails, ROAD_DROP, updatePuddleWetness } from './cityMesh';
 import { PARKED_CAR_OFFSET } from './streetprops3d';
-import { SHOP_TYPES, planShopFrontProps, shopKindForCat } from './shopsigns3d';
+import { SHOP_TYPES, SHOP_SIGNLESS_CATS, planShopFrontProps, shopKindForCat } from './shopsigns3d';
 import { MOON_DIR, NPC_PATROL_RADIUS, TRAFFIC_LAMP_DIM, TRAFFIC_LAMP_LIT, trafficLightPhase } from './streetlife3d';
 import type { Campfire3D } from './cooking3d';
 import type { InvStack } from './inventory3d';
@@ -221,6 +221,7 @@ export const AUTOTEST_NAMES = [
   'smallfixes',
   'streetpolish',
   'trashloot',
+  'signtypes',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -11492,9 +11493,10 @@ export class Autotest3D {
   /** Đợt 24 streetpolish (việc 1/4): dải tầng trệt + bỏ nón sáng +
    *  biển theo loại nhà. Test: dải 1/biển trong mesh nhà (đo góc
    *  geometry thật 3 biển gần người chơi); biển hospital -> THUỐC
-   *  TÂY / school -> TẠP HÓA trên map thật; đêm: lit mesh additive,
-   *  KHÔNG còn đỉnh nón y≈4,85, đĩa vũng r=3,2m; dải + biển lọt
-   *  khung ở góc phố ngày; drawCalls không tăng. */
+   *  TÂY, KHÔNG biển trên school/religious/government (đợt 25
+   *  signtypes) trên map thật; đêm: lit mesh additive, KHÔNG còn
+   *  đỉnh nón y≈4,85, đĩa vũng r=3,2m; dải + biển lọt khung ở góc
+   *  phố ngày; drawCalls không tăng. */
   async autotestStreetpolish(): Promise<AutotestOutcome> {
     const map = this.sim.currentMap;
     if (!map) return atFail('không có map đang load');
@@ -11505,13 +11507,14 @@ export class Autotest3D {
     const sf = this.h.cityResult.shopFront;
     if (sf.bands !== sf.signs) return atFail(`bands ${sf.bands} != signs ${sf.signs} (dải phải 1/biển)`);
     if (sf.bands < 1) return atFail('không có dải tầng trệt nào');
-    // 2) Biển theo loại nhà trên map thật (bệnh viện không treo BIA HƠI).
+    // 2) Biển theo loại nhà trên map thật (bệnh viện không treo BIA HƠI;
+    // đợt 25 signtypes: trường/chùa/cơ quan không có biển).
     for (const s of city.signs) {
       if (s.cat === 'hospital' && shopKindForCat(s.cat, s.bIdx) !== 4) {
         return atFail(`biển bệnh viện bIdx ${s.bIdx} kind ${shopKindForCat(s.cat, s.bIdx)} (mong đợi 4 THUỐC TÂY)`);
       }
-      if (s.cat === 'school' && shopKindForCat(s.cat, s.bIdx) !== 3) {
-        return atFail(`biển trường bIdx ${s.bIdx} kind ${shopKindForCat(s.cat, s.bIdx)} (mong đợi 3 TẠP HÓA)`);
+      if (SHOP_SIGNLESS_CATS.includes(s.cat)) {
+        return atFail(`biển trên ${s.cat} bIdx ${s.bIdx} (trường/chùa/cơ quan không treo biển)`);
       }
     }
     // 3) Ra trước biển gần spawn nhất, camera góc phố nhìn thẳng dải.
@@ -11644,7 +11647,79 @@ export class Autotest3D {
     this.h.cam.phi = 1.15;
     this.h.cam.theta = Math.atan2(near.nx, near.nz);
     this.h.applySkyLighting(this.h.debug.debugModeForHour(Math.floor(this.h.state.gameMinutes / 60)));
-    return atOk(`dải ${sf.bands}/${sf.signs} biển trong mesh nhà (góc đo ${bandHits}/${bandProbes}), biển hospital/school theo loại nhà, đêm không nón (đĩa vũng r=${poolMax.toFixed(1)}m), drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
+    return atOk(`dải ${sf.bands}/${sf.signs} biển trong mesh nhà (góc đo ${bandHits}/${bandProbes}), biển hospital theo loại nhà + không biển school/religious/government, đêm không nón (đĩa vũng r=${poolMax.toFixed(1)}m), drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
+  }
+
+  /** Đợt 25 signtypes (việc 4/4): bỏ biển trên trường/chùa/cơ quan.
+   *  Test: camera ra trước mặt tiền trường HC 562 (nhắm bằng CỬA
+   *  của nhà đó — biển đã bỏ nên không còn sign để nhắm), ngày
+   *  12:00, TRƯỚC khi assert (driver chụp ảnh cuối test dùng khung
+   *  này; trên master cũ assert sẽ đỏ nhưng khung hình vẫn là mặt
+   *  tiền trường); 0 biển school/religious/government trên map
+   *  thật; không biển bIdx 562; tổng biển HC = 1642; bands =
+   *  signs. Sau đó qua Bạch Mai: bệnh viện 173 vẫn có biển THUỐC
+   *  TÂY, camera dừng ở mặt tiền bệnh viện (driver chụp ảnh sau). */
+  async autotestSigntypes(): Promise<AutotestOutcome> {
+    const map = this.sim.currentMap;
+    if (!map) return atFail('không có map đang load');
+    if (!this.h.cityResult) return atFail('không có cityResult (chưa buildCity3D)');
+    const city = planCityDetails(map);
+    this.h.debug.debugClearZombies();
+    // 1) Camera ra trước mặt tiền trường 562 TRƯỚC khi assert.
+    const door562 = city.doors.find((d) => d.bIdx === 562);
+    if (!door562) return atFail('không tìm thấy cửa nhà 562 (trường HC)');
+    const spot = this.h.debug.debugFindWalkable(map, door562.x + door562.nx * 7, door562.z + door562.nz * 7)
+      ?? { x: door562.x + door562.nx * 7, z: door562.z + door562.nz * 7 };
+    this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+    this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+    this.h.applySkyLighting(this.h.debug.debugModeForHour(12));
+    this.h.cam.dist = 16;
+    this.h.cam.phi = 1.15;
+    this.h.cam.theta = Math.atan2(door562.nx, door562.nz);
+    this.h.cam.targetX = door562.x;
+    this.h.cam.targetZ = door562.z;
+    await this.autotestFrames(3);
+    // Giữ khung mặt tiền trường để script kiểm mắt chụp — giữ 20s
+    // vì chụp CDP full-frame dưới SwiftShader mất ~10–20s, hold
+    // ngắn sẽ chụp trượt sang Bạch Mai (đã gặp ở lần đầu).
+    document.body.dataset.showcase = 'signtypes-school';
+    await this.autotestSleep(20000);
+    document.body.dataset.showcase = '';
+    // 2) 0 biển sai loại + tổng biển HC + bands.
+    for (const s of city.signs) {
+      if (SHOP_SIGNLESS_CATS.includes(s.cat)) {
+        return atFail(`biển trên ${s.cat} bIdx ${s.bIdx} (trường/chùa/cơ quan không treo biển)`);
+      }
+      if (s.bIdx === 562) return atFail('trường HC 562 vẫn có biển (phải bỏ)');
+    }
+    if (city.signs.length !== 1642) return atFail(`HC có ${city.signs.length} biển (mong đợi 1642 — đã bỏ 31 biển sai loại)`);
+    const sf = this.h.cityResult.shopFront;
+    if (sf.bands !== sf.signs) return atFail(`bands ${sf.bands} != signs ${sf.signs} (dải phải 1/biển)`);
+    // 3) Qua Bạch Mai: bệnh viện 173 vẫn có biển THUỐC TÂY, camera
+    // dừng ở mặt tiền bệnh viện (driver chụp ảnh sau).
+    await this.h.debug.debugTeleport('bach-mai', -132, -14, 'Bệnh viện Bạch Mai');
+    const bm = this.sim.currentMap;
+    if (!bm) return atFail('không load được map Bạch Mai');
+    const bmCity = planCityDetails(bm);
+    const hosp = bmCity.signs.find((s) => s.bIdx === 173);
+    if (!hosp) return atFail('bệnh viện BM 173 mất biển (phải còn THUỐC TÂY)');
+    if (hosp.cat !== 'hospital' || shopKindForCat(hosp.cat, hosp.bIdx) !== 4) {
+      return atFail(`bệnh viện BM 173 kind ${shopKindForCat(hosp.cat, hosp.bIdx)} (mong đợi 4 THUỐC TÂY)`);
+    }
+    const door173 = bmCity.doors.find((d) => d.bIdx === 173);
+    if (!door173) return atFail('không tìm thấy cửa bệnh viện BM 173');
+    const spot2 = this.h.debug.debugFindWalkable(bm, door173.x + door173.nx * 7, door173.z + door173.nz * 7)
+      ?? { x: door173.x + door173.nx * 7, z: door173.z + door173.nz * 7 };
+    this.sim.player.x = spot2.x; this.sim.player.z = spot2.z;
+    this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+    this.h.applySkyLighting(this.h.debug.debugModeForHour(12));
+    this.h.cam.dist = 16;
+    this.h.cam.phi = 1.15;
+    this.h.cam.theta = Math.atan2(door173.nx, door173.nz);
+    this.h.cam.targetX = door173.x;
+    this.h.cam.targetZ = door173.z;
+    await this.autotestFrames(3);
+    return atOk(`0 biển trường/chùa/cơ quan, HC 1642 biển, BM bệnh viện 173 còn THUỐC TÂY`);
   }
 
   /** Đợt 23 farmyield (việc 4/4): farm (90) thắng hố gai (92) /
@@ -13562,6 +13637,7 @@ export class Autotest3D {
     botbtns: () => this.autotestBotbtns(),
     smallfixes: () => this.autotestSmallfixes(),
     streetpolish: () => this.autotestStreetpolish(),
+    signtypes: () => this.autotestSigntypes(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

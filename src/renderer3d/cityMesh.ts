@@ -39,6 +39,7 @@ import {
   buildShopSignTextMesh,
   planShopFrontProps,
   type ShopFrontProps,
+  shopKindForCat,
 } from './shopsigns3d';
 import {
   hexToRgb01,
@@ -832,8 +833,10 @@ export function planCityDetails(map: GameMap, power?: CityPowerOpts): CityDetail
       });
       break;
     }
-    // Shop sign above the front door (ground floor).
-    if (hash01(bIdx * 43 + 9) < 0.55) {
+    // Shop sign above the front door (ground floor). Đợt 25
+    // signtypes: trường/chùa/cơ quan không treo biển
+    // (shopKindForCat trả -1) — chỉ nhà buôn bán mới có biển.
+    if (hash01(bIdx * 43 + 9) < 0.55 && shopKindForCat(b.cat, bIdx) >= 0) {
       signs.push({
         bIdx,
         x: door.mid.x, y: 3.05, z: door.mid.y,

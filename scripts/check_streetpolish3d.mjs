@@ -9,7 +9,9 @@
 //   cao 0–2,9m, gộp vào mesh nhà, +0 draw call); nón sáng bỏ hẳn
 //   (chỉ còn đĩa vũng phẳng + quầng đầu đèn) → −4.800 tris/quận
 //   (1.200 đèn × 4 tris); biển theo loại nhà (hospital → THUỐC
-//   TÂY, school → TẠP HÓA, còn lại giữ hash).
+//   TÂY, school → TẠP HÓA, còn lại giữ hash). Đợt 25 signtypes
+//   bỏ biển trên trường/chùa/cơ quan (shopKindForCat trả -1,
+//   gate ở planCityDetails) — xem check_signtypes3d.mjs.
 // - Ngân sách tris liên thông (dải 2 tris/biển − nón 4 tris/đèn):
 //   BM 397.382/400k — cả 4 quận đều vừa trần, KHÔNG nâng trần.
 // - Số test 129 (đánh lại từ 126 dự kiến; gộp cuối đợt 24
@@ -74,12 +76,14 @@ assert(!citySrc.includes('Nón sáng: 4 tam giác'), 'cityMesh.ts must not conta
 // ---------- 3) Biển theo loại nhà (unit) ----------
 assert(shopKindForCat('hospital', 0) === 4, `hospital must map to THUỐC TÂY (kind 4, got ${shopKindForCat('hospital', 0)})`);
 assert(shopKindForCat('hospital', 99991) === 4, 'hospital must map to THUỐC TÂY for any bIdx');
-assert(shopKindForCat('school', 0) === 3, `school must map to TẠP HÓA (kind 3, got ${shopKindForCat('school', 0)})`);
-assert(shopKindForCat('school', 99991) === 3, 'school must map to TẠP HÓA for any bIdx');
+// Đợt 25 signtypes: trường/chùa/cơ quan không có biển (kind -1).
+assert(shopKindForCat('school', 0) === -1, `school must map to -1 (no sign, got ${shopKindForCat('school', 0)})`);
+assert(shopKindForCat('school', 99991) === -1, 'school must map to -1 for any bIdx');
+assert(shopKindForCat('religious', 0) === -1, 'religious must map to -1 (no sign)');
+assert(shopKindForCat('government', 0) === -1, 'government must map to -1 (no sign)');
 assert(shopKindForCat('house', 5) === shopKindFor(5), 'house must keep the hash kind');
 assert(shopKindForCat(undefined, 5) === shopKindFor(5), 'cat undefined must fall back to the hash kind');
 assert(SHOP_TYPES[shopKindForCat('hospital', 0)].key === 'thuoc', 'hospital kind key must be thuoc');
-assert(SHOP_TYPES[shopKindForCat('school', 0)].key === 'taphoa', 'school kind key must be taphoa');
 assert(signSrc.includes("cat: string"), 'ShopSignInput must carry cat (shopsigns3d.ts)');
 
 // ---------- 4) Map thật: dải + biển + ngân sách tris/draw call ----------
@@ -90,13 +94,11 @@ const BOUNDS = {
   'bach-mai': { tris: 400000, drawCalls: 28 },
 };
 // Spot-check biển theo loại nhà trên map thật (đo 2026-12-11):
-// HC trường bIdx 562 ở (-539, 30) biển cũ CƠM BÌNH DÂN -> TẠP HÓA;
-// BM bệnh viện bIdx 173 ở (-136, 6) biển cũ CÀ PHÊ -> THUỐC TÂY;
-// BM trường bIdx 1488 ở (12, 20) biển cũ THUỐC TÂY -> TẠP HÓA.
+// BM bệnh viện bIdx 173 ở (-136, 6) biển cũ CÀ PHÊ -> THUỐC TÂY.
+// Spot trường cũ (HC 562, BM 1488 — trước đây TẠP HÓA) đã dời
+// sang check_signtypes3d: 2 nhà đó giờ KHÔNG có biển.
 const SPOTS = [
-  { zone: 'hoang-cau', bIdx: 562, cat: 'school', kind: 3 },
   { zone: 'bach-mai', bIdx: 173, cat: 'hospital', kind: 4 },
-  { zone: 'bach-mai', bIdx: 1488, cat: 'school', kind: 3 },
 ];
 const foundSpots = new Set();
 for (const zone of Object.keys(BOUNDS)) {
@@ -114,9 +116,10 @@ for (const zone of Object.keys(BOUNDS)) {
   assert(res.stats.drawCallsEst <= bound.drawCalls,
     `${zone}: drawCallsEst ${res.stats.drawCallsEst} > ceiling ${bound.drawCalls}`);
   console.log(`ok: ${zone} signs=${res.shopFront.signs} bands=${res.shopFront.bands} tris=${res.stats.triangles}/${bound.tris} drawCallsEst=${res.stats.drawCallsEst}/${bound.drawCalls}`);
-  // 4c) Biển theo loại nhà trên map thật: hospital -> thuoc, school
-  // -> taphoa; KHÔNG bệnh viện nào treo BIA HƠI (kind 7).
-  let hospitalSeen = 0, schoolSeen = 0;
+  // 4c) Biển theo loại nhà trên map thật: hospital -> thuoc;
+  // KHÔNG bệnh viện nào treo BIA HƠI (kind 7); KHÔNG biển nào
+  // trên trường/chùa/cơ quan (đợt 25 signtypes).
+  let hospitalSeen = 0, signlessSeen = 0;
   for (const s of details.signs) {
     if (s.cat === 'hospital') {
       hospitalSeen++;
@@ -124,11 +127,7 @@ for (const zone of Object.keys(BOUNDS)) {
         `${zone}: hospital sign bIdx ${s.bIdx} must be THUỐC TÂY (got kind ${shopKindForCat(s.cat, s.bIdx)})`);
       assert(shopKindForCat(s.cat, s.bIdx) !== 7, `${zone}: hospital sign bIdx ${s.bIdx} must not be BIA HƠI`);
     }
-    if (s.cat === 'school') {
-      schoolSeen++;
-      assert(shopKindForCat(s.cat, s.bIdx) === 3,
-        `${zone}: school sign bIdx ${s.bIdx} must be TẠP HÓA (got kind ${shopKindForCat(s.cat, s.bIdx)})`);
-    }
+    if (s.cat === 'school' || s.cat === 'religious' || s.cat === 'government') signlessSeen++;
     for (const sp of SPOTS) {
       if (sp.zone === zone && s.bIdx === sp.bIdx) {
         assert(s.cat === sp.cat, `${zone}: spot sign ${sp.bIdx} cat must be ${sp.cat} (got ${s.cat})`);
@@ -138,7 +137,8 @@ for (const zone of Object.keys(BOUNDS)) {
       }
     }
   }
-  console.log(`ok: ${zone} hospital signs=${hospitalSeen} school signs=${schoolSeen} (all mapped by cat)`);
+  assert(signlessSeen === 0, `${zone}: ${signlessSeen} signs on school/religious/government (must be 0)`);
+  console.log(`ok: ${zone} hospital signs=${hospitalSeen} signless signs=${signlessSeen} (all mapped by cat)`);
   // 4d) Đo geometry thật: dải tầng trệt có mặt trong mesh nhà.
   // Mesh nhà = mesh có nhiều đỉnh nhất trong group (tường + cửa +
   // dải, không tên riêng). Với 5 biển đầu của quận, 4 góc dải
