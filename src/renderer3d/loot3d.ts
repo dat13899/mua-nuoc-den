@@ -222,6 +222,31 @@ export function rollContainerLoot(
     if (hit(0.08)) push('brake_pads', 1);
     if (hit(0.1)) push('headlight_bulb', 1);
   }
+  // Đợt 27 — sạp hàng rong ('stall'): lục sạp kiểu Zomboid — đồ ăn
+  // thừa của quán rong (bánh mì, đồ hộp, phở khô, nước, gạo/mì...),
+  // toàn item có sẵn trong catalog, KHÔNG súng/katana/phụ tùng xe
+  // (súng chỉ ở tủ nhà/xác zombie; phụ tùng chỉ ở cốp/gara). Tối
+  // thiểu luôn >= 1 món ăn, còn lại roll bảng sạp. Early return
+  // nên không dính bảng chung (súng/katana), không dính hạt giống/
+  // giun (khối seed ở dưới), không dính đồ Tết (không phải tủ nhà
+  // dân), không dính POI boost (openStall truyền poiKind '').
+  if (lootKind === 'stall') {
+    const r = rnd();
+    if (r < 0.35) push('bread', 1);
+    else if (r < 0.65) push('canned_food', 1);
+    else push('rice_noodles', 1);
+    if (hit(0.3)) push('bread', 1);
+    if (hit(0.35)) push('canned_food', 1);
+    if (hit(0.25)) push('rice_noodles', 1);
+    if (hit(0.45)) push('water_bottle', 1);
+    if (hit(0.2)) push('rice', 1);
+    if (hit(0.2)) push('noodles', 1);
+    if (hit(0.15)) push('rice_vermicelli', 1);
+    if (hit(0.2)) push('coffee', 1);
+    if (hit(0.15)) push('beer', 1);
+    if (hit(0.1)) push('salt', 1);
+    return out;
+  }
   // Farming seeds (loop1-farming): a seed packet or a worm turns up
   // in ~1 of 8 containers, so farming/fishing can start from loot
   // instead of only from the debug panel. Seeds are NOT food/drink,

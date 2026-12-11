@@ -40,6 +40,7 @@ import type { Traps2InteractHost } from './traps23d';
 import type { TvInteractHost } from './moodstats3d';
 import type { TrunkInteractHost } from './trunkloot3d';
 import type { TrashInteractHost } from './trashloot3d';
+import type { StallInteractHost } from './stallloot3d';
 import type { InteriorPropInteractHost } from './interiorloot3d';
 //
 // Thứ tự thật (xác nhận trên master f13f6cc, xem
@@ -196,6 +197,9 @@ export interface InteractCtx {
   /** Trash-bin [E] host (trashloot3d.ts, đợt 25) — chỉ entry
    *  'trashloot' dùng: thùng rác gần nhất + mở modal loot thùng. */
   trash?: TrashInteractHost;
+  /** Food-stall [E] host (stallloot3d.ts, đợt 27) — chỉ entry
+   *  'stallloot' dùng: sạp hàng rong gần nhất + mở modal loot sạp. */
+  stall?: StallInteractHost;
   /** Interior-prop [E] host (interiorloot3d.ts, đợt 23) — chỉ entry
    *  'interiorprop' dùng: đồ nhỏ loot được gần nhất trong nhà đang
    *  đứng + lấy đồ + rebuild mesh nhà đó. */
