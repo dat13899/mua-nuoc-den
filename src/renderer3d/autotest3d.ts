@@ -227,6 +227,7 @@ export const AUTOTEST_NAMES = [
   'bandall',
   'promptbag',
   'dishloot',
+  'computedoor',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -12266,6 +12267,68 @@ export class Autotest3D {
     return atOk(`dải ${sf.bands}/${city.doors.length} nhà (góc đo ${bandHits}/${bandProbes}), nhà không biển 562 có dải, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
   }
 
+  /** Đợt 27 computedoor (việc 1/4): sửa `computeDoor` lệch nhà lõm.
+   *  Test: mọi cửa trên map thật đều hướng ra ngoài (mid + n*0,5 ngoài
+   *  polygon, mid - n*0,1 trong polygon) — trên master cũ 9 cửa HC sai
+   *  hướng; camera ra trước mặt tiền nhà HC 179 (cạnh lõm 29,3m, cửa
+   *  (760.0, -668.1)) ngày 12:00 TRƯỚC khi assert (driver chụp ảnh
+   *  cuối test dùng khung này; trên master cũ assert sẽ đỏ nhưng khung
+   *  hình vẫn là mặt tiền nhà); cửa + dải + biển phải đọc được ở góc
+   *  phố ngày; drawCalls không tăng (HC 23). */
+  async autotestComputedoor(): Promise<AutotestOutcome> {
+    // Chạy ở Hoàng Cầu (nhà showcase 179 chỉ có ở HC); phiên gom
+    // nhiều test có thể đang ở quận khác thì teleport về trước.
+    if (this.h.state.zoneSlug !== 'hoang-cau') {
+      await this.h.debug.debugTeleportSpawn('hoang-cau', 'Hoàng Cầu');
+    }
+    const map = this.sim.currentMap;
+    if (!map) return atFail('không có map đang load');
+    if (!this.h.cityResult) return atFail('không có cityResult (chưa buildCity3D)');
+    const city = planCityDetails(map);
+    this.h.debug.debugClearZombies();
+    // 1) Camera ra trước mặt tiền nhà HC 179 (cạnh lõm 29,3m) TRƯỚC
+    // khi assert — giữ khung để driver chụp ảnh kiểm mắt.
+    const door179 = city.doors.find((d) => d.bIdx === 179);
+    if (!door179) return atFail('không tìm thấy cửa nhà 179 (HC)');
+    const spot = this.h.debug.debugFindWalkable(map, door179.x + door179.nx * 7, door179.z + door179.nz * 7)
+      ?? { x: door179.x + door179.nx * 7, z: door179.z + door179.nz * 7 };
+    this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+    this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+    this.h.applySkyLighting(this.h.debug.debugModeForHour(12));
+    this.h.cam.dist = 16;
+    this.h.cam.phi = 1.15;
+    this.h.cam.theta = Math.atan2(door179.nx, door179.nz);
+    this.h.cam.targetX = door179.x;
+    this.h.cam.targetZ = door179.z;
+    await this.autotestFrames(3);
+    // Giữ khung mặt tiền nhà 179 để script kiểm mắt chụp — giữ 20s
+    // vì chụp CDP full-frame dưới SwiftShader mất ~10–20s, hold
+    // ngắn sẽ chụp trượt (đã gặp ở signtypes).
+    document.body.dataset.showcase = 'computedoor';
+    await this.autotestSleep(20000);
+    document.body.dataset.showcase = '';
+    // 2) Mọi cửa hướng ra ngoài trên map thật.
+    let wrong = 0;
+    let firstBad = -1;
+    for (const d of city.doors) {
+      const poly = map.buildings[d.bIdx].poly;
+      const outOk = !pointInPoly(d.x + d.nx * 0.5, d.z + d.nz * 0.5, poly);
+      const inOk = pointInPoly(d.x - d.nx * 0.1, d.z - d.nz * 0.1, poly);
+      if (!outOk || !inOk) { wrong++; if (firstBad < 0) firstBad = d.bIdx; }
+    }
+    if (wrong > 0) return atFail(`${wrong} cửa hướng vào trong (đầu tiên bIdx ${firstBad}) — pháp tuyến cửa phải hướng ra ngoài`);
+    // 3) Spot nhà 179: pháp tuyến sau sửa phải là (0.96, 0.27)
+    // (trên master cũ là (-0.96, -0.27), chĩa vào trong nhà).
+    if (Math.abs(door179.nx - 0.96) > 0.01 || Math.abs(door179.nz - 0.27) > 0.01) {
+      return atFail(`cửa nhà 179 pháp tuyến (${door179.nx.toFixed(2)}, ${door179.nz.toFixed(2)}) (cần ~(0.96, 0.27))`);
+    }
+    // 4) Ngân sách draw call không tăng (HC 23).
+    if (this.h.cityResult.stats.drawCallsEst > 23) {
+      return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
+    }
+    return atOk(`cửa ${city.doors.length}/${city.doors.length} hướng ra ngoài, nhà 179 pháp tuyến (${door179.nx.toFixed(2)}, ${door179.nz.toFixed(2)}), drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
+  }
+
   /** Đợt 23 farmyield (việc 4/4): farm (90) thắng hố gai (92) /
    *  rào điện (93) / xác zombie (96) trên đất đào được — farm find()
    *  phải nhường [E] khi (a) cầm hố/rào, (b) có xác còn đồ trong tầm
@@ -14124,6 +14187,7 @@ export class Autotest3D {
     bandall: () => this.autotestBandall(),
     promptbag: () => this.autotestPromptbag(),
     dishloot: () => this.autotestDishloot(),
+    computedoor: () => this.autotestComputedoor(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
