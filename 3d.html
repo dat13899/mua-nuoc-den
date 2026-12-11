@@ -180,6 +180,14 @@
     #hud-weight.hud-weight-bad { color: #ff6b5e; font-weight: 700; }
     .bar-val { width: 28px; text-align: right; font-family: ui-monospace, monospace; font-size: 11.5px; }
     .tr-meta { margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.1); font-size: 11.5px; color: #c4d0dc; line-height: 1.55; }
+    /* Đợt 26 — promptbag: dòng Túi + Huyết thanh không gãy thành 2
+       dòng nữa (mẫu dòng Đang cầm ở block màn ngắn). Đo thật
+       700×390: lớp hẹp 641–799 panel chỉ 150px → chuỗi ~190px gãy
+       2 dòng (cao 28px) mọi mức túi (narrowhud); ở 844×390 chuỗi
+       vừa khít 192px, 1 dòng mọi mức túi — không gãy, nhưng nowrap
+       vẫn giữ an toàn nếu chuỗi dài thêm. 1 dòng + ellipsis: panel
+       không cao thêm, số vẫn đọc được phần đầu. */
+    #hud-bag-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     /* Đợt 17 — jamsignal: hậu tố KẸT đỏ riêng (không dùng chung màu
        vàng #d8b25c của tên súng), tiến độ nạp đạn xanh nhạt, độ bền
        mòn vàng — đều nằm trên dòng đạn riêng #hud-ammo. */
@@ -984,8 +992,9 @@
        dưới 251) nên xoay ngang xếp cụm thành 1 hàng 7 nút, dồn về
        trái sau joystick (x 140–530, y 162–210): tránh #hud-tr
        (x ≥ 600), tránh hotbar (mép trên 215) nhờ đáy vùng cảm ứng
-       nâng lên 180px, prompt bottom 250px (đáy y 140) thì qua đỉnh
-       cụm (162) 22px. Đợt 20 — safezone: 180px cộng thêm
+       nâng lên 180px, prompt bottom 250px ở touch (đáy y 140) thì qua
+       đỉnh cụm (162) 22px — xem block (pointer: coarse) đợt 26 sau
+       đây; desktop lùn dùng 166px. Đợt 20 — safezone: 180px cộng thêm
        env(safe-area-inset-bottom) (home indicator ngang); joystick
        + cụm nút trái/phải chừa inset ngang nhờ padding-left/right
        max(20px, env()) ở rule gốc (rule này chỉ ghi đè
@@ -1050,10 +1059,24 @@
       .hint-compact { display: block; }
       #mobile-touch { padding-bottom: calc(180px + env(safe-area-inset-bottom)); justify-content: flex-start; gap: 16px; }
       .touch-acts { grid-template-columns: repeat(7, 48px); }
-      #interact-prompt { bottom: 250px; }
+      /* Đợt 26 — promptbag: màn ngắn DESKTOP dùng 166px (block
+         (pointer: coarse) ngay sau đây giữ 250px cho touch). */
+      #interact-prompt { bottom: 166px; }
       #car-dash { padding-top: 4px; }
       #car-dash-kmh { font-size: 15px; }
       .car-dash-warn { font-size: 10px; }
+    }
+    /* Đợt 26 — promptbag: màn ngắn TOUCH giữ 250px (cụm nút y 162–210
+       + #hud-bot mép trên 215 ở 844×390 — 166px đè 9px, xem comment
+       block màn ngắn trên); màn ngắn DESKTOP không có cụm cảm ứng nên
+       166px đủ (đo thật 1396×450: #hud-bot mép trên y 346, prompt
+       166px → đáy y 284, khe còn 62px; còn 250px thì prompt lơ lửng
+       y 169–200, cách #hud-bot tới 146px). Gate bằng (pointer:
+       coarse) theo thiết bị, không theo chiều rộng — cửa sổ desktop
+       lùn không bị đẩy prompt lên cao oan. Block này PHẢI đứng sau
+       block màn ngắn gốc (cùng specificity, rule sau thắng). */
+    @media (max-height: 500px) and (pointer: coarse) {
+      #interact-prompt { bottom: 250px; }
     }
     /* Đợt 18 — hudoverlap (tiếp): hotbar 5 ô × 74px = 404px cũng vượt
        khe 352px giữa #hud-tl và #hud-tr — ô 60px + tên 52px (cắt "…"
@@ -1335,7 +1358,7 @@
           đỏ + Nạp đạn… % + Độ bền khi mòn) — màn ngắn không cắt nữa
           vì không còn dồn cuối dòng Đang cầm sau tên súng. -->
         <div id="hud-ammo" style="display:none"></div>
-        <div>Túi: <span id="hud-weight">1.2/12.0 kg</span> · Huyết thanh: <span id="hud-serum">0/3</span></div>
+        <div id="hud-bag-line">Túi: <span id="hud-weight">1.2/12.0 kg</span> · Huyết thanh: <span id="hud-serum">0/3</span></div>
         <div><span id="hud-z-row">Zombie còn: <span id="hud-z">180</span> · </span>Đã hạ: <span id="hud-kills">0</span></div>
         <div id="hud-fps-line" style="font-size:10.5px;color:#8fa0b0;">FPS: <span id="st-fps">--</span> · DC: <span id="st-dc">--</span></div>
       </div>

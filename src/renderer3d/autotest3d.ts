@@ -224,6 +224,7 @@ export const AUTOTEST_NAMES = [
   'signtypes',
   'narrowhud',
   'nightzombie',
+  'promptbag',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -11773,6 +11774,106 @@ export class Autotest3D {
     }
   }
 
+  /** Đợt 26 promptbag (việc 3/4, bugfix/regression narrowhud): prompt
+   *  [E] tách desktop 166px / touch 250px + dòng Túi nowrap.
+   *  Đo thật trên master e5dd1a34 (driver promptbag-measure.js):
+   *  1396×450 desktop lùn bottom 250px → prompt y 169–200, cách
+   *  #hud-bot (mép trên y 346) tới 146px; 844×390 touch bottom 250px
+   *  → đáy prompt y 140, qua đỉnh cụm 162 đúng 22px; 700×390 lớp
+   *  hẹp dòng Túi gãy 2 dòng (cao 28px) mọi mức túi, còn 844×390
+   *  1 dòng mọi mức (chuỗi vừa khít 192px). Test: rule CSS tách
+   *  đúng theo (pointer: coarse) + #hud-bag-line nowrap/ellipsis;
+   *  hình học thật theo từng lớp viewport: prompt không đè #hud-bot
+   *  / cụm cảm ứng, khe đủ; dòng Túi 1 dòng khi tràn (đặt túi
+   *  15,0 kg rồi đo, trả lại text cũ). */
+  async autotestPromptbag(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => atFail(msg);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    h.syncHud();
+    await this.autotestFrames(2);
+    // 1) Rule CSS tách desktop/touch + Túi nowrap (mọi viewport).
+    // Gom decl theo selector từ mọi stylesheet (longhand như
+    // autotestBotbtns — CSSOM không có shorthand).
+    let plainBottom = '';
+    let coarseBottom = '';
+    let bagWs = '';
+    let bagOv = '';
+    let bagTe = '';
+    for (const sheet of document.styleSheets) {
+      let rules: CSSRuleList | null = null;
+      try { rules = sheet.cssRules; } catch { continue; }
+      if (!rules) continue;
+      for (const r of rules) {
+        if (r instanceof CSSMediaRule) {
+          const cond = r.conditionText.trim();
+          // conditionText giữ dấu ngoặc: '(max-height: 500px)' — so
+          // sánh === chuỗi không ngoặc sẽ không bao giờ khớp.
+          const isPlain = cond === '(max-height: 500px)';
+          const isCoarse = cond.includes('pointer: coarse');
+          if (!isPlain && !isCoarse) continue;
+          for (const inner of r.cssRules) {
+            if (!(inner instanceof CSSStyleRule)) continue;
+            if (inner.selectorText !== '#interact-prompt') continue;
+            const v = inner.style.getPropertyValue('bottom');
+            if (isPlain) plainBottom = v;
+            if (isCoarse) coarseBottom = v;
+          }
+        } else if (r instanceof CSSStyleRule && r.selectorText === '#hud-bag-line') {
+          bagWs = r.style.getPropertyValue('white-space');
+          bagOv = r.style.getPropertyValue('overflow');
+          bagTe = r.style.getPropertyValue('text-overflow');
+        }
+      }
+    }
+    if (plainBottom !== '166px') return fail(`thiếu/chưa đúng rule màn ngắn: #interact-prompt bottom: 166px (đọc được "${plainBottom}")`);
+    if (coarseBottom !== '250px') return fail(`thiếu/chưa đúng rule touch: #interact-prompt bottom: 250px trong (pointer: coarse) (đọc được "${coarseBottom}")`);
+    if (bagWs !== 'nowrap' || bagOv !== 'hidden' || bagTe !== 'ellipsis') return fail(`thiếu/chưa đúng rule dòng Túi: #hud-bag-line nowrap/hidden/ellipsis (đọc được "${bagWs}/${bagOv}/${bagTe}")`);
+    // 2) Hình học thật: ép prompt hiện (vị trí thuần CSS) rồi đo.
+    const prompt = document.getElementById('interact-prompt');
+    if (!prompt) return fail('thiếu #interact-prompt trong HTML');
+    const bagLine = document.getElementById('hud-bag-line');
+    if (!bagLine) return fail('thiếu #hud-bag-line trong HTML');
+    const prevDisp = prompt.style.display;
+    const prevText = prompt.textContent;
+    prompt.textContent = '🚪 [E] Mở cửa';
+    prompt.style.display = 'block';
+    const overlaps = (a: DOMRect, b: DOMRect): boolean => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    const pr = prompt.getBoundingClientRect();
+    const bot = document.getElementById('hud-bot')?.getBoundingClientRect() ?? null;
+    const actsEl = document.querySelector('.touch-acts') as HTMLElement | null;
+    const acts = actsEl && getComputedStyle(actsEl).display !== 'none' ? actsEl.getBoundingClientRect() : null;
+    const compBottom = getComputedStyle(prompt).bottom;
+    prompt.style.display = prevDisp;
+    prompt.textContent = prevText;
+    if (vh <= 500) {
+      if (coarse) {
+        if (compBottom !== '250px') return fail(`màn ngắn touch mà prompt bottom tính được "${compBottom}" (cần 250px) (${vw}×${vh})`);
+        if (acts && pr.bottom > acts.top - 10) return fail(`prompt touch đáy y ${pr.bottom.toFixed(0)} chỉ cách đỉnh cụm ${acts.top.toFixed(0)} ${(acts.top - pr.bottom).toFixed(0)}px (cần ≥ 10px) (${vw}×${vh})`);
+        if (acts && overlaps(pr, acts)) return fail(`prompt vẫn đè cụm nút cảm ứng (${vw}×${vh})`);
+      } else if (vw > 1020) {
+        if (compBottom !== '166px') return fail(`màn ngắn desktop mà prompt bottom tính được "${compBottom}" (cần 166px) (${vw}×${vh})`);
+        if (bot && bot.top - pr.bottom < 30) return fail(`prompt desktop đáy y ${pr.bottom.toFixed(0)} chỉ cách mép trên #hud-bot ${bot.top.toFixed(0)} ${(bot.top - pr.bottom).toFixed(0)}px (cần ≥ 30px) (${vw}×${vh})`);
+      }
+      if (bot && overlaps(pr, bot)) return fail(`prompt vẫn đè #hud-bot (${vw}×${vh})`);
+    }
+    // 3) Dòng Túi 1 dòng khi tràn: đặt túi 15,0 kg rồi đo, trả lại
+    // text cũ. Trên master lớp hẹp gãy 2 dòng (cao 28px).
+    const wEl = document.getElementById('hud-weight');
+    if (!wEl) return fail('thiếu #hud-weight trong HTML');
+    const prevW = wEl.textContent;
+    wEl.textContent = '15.0/12.0 kg';
+    void bagLine.offsetHeight;
+    const lh = parseFloat(getComputedStyle(bagLine).lineHeight) || 16;
+    const lines = Math.round(bagLine.offsetHeight / lh);
+    const overflows = bagLine.scrollWidth > bagLine.clientWidth + 1;
+    wEl.textContent = prevW;
+    if (overflows && lines !== 1) return fail(`dòng Túi gãy ${lines} dòng khi tràn (scrollW ${bagLine.scrollWidth} > clientW ${bagLine.clientWidth}) — cần 1 dòng + ellipsis (${vw}×${vh})`);
+    return atOk(`prompt ${vw}×${vh} ${coarse ? 'touch' : 'desktop'}: bottom ${compBottom}, đáy y ${pr.bottom.toFixed(0)}${bot ? `, khe #hud-bot ${(bot.top - pr.bottom).toFixed(0)}px` : ''}${acts ? `, khe cụm ${(acts.top - pr.bottom).toFixed(0)}px` : ''}; dòng Túi túi 15,0 kg ${lines} dòng${overflows ? ' (tràn, ellipsis)' : ' (vừa khít)'}; rule tách 166px/250px + #hud-bag-line nowrap đủ`);
+  }
+
   /** Đợt 24 streetpolish (việc 1/4): dải tầng trệt + bỏ nón sáng +
    *  biển theo loại nhà. Test: dải 1/biển trong mesh nhà (đo góc
    *  geometry thật 3 biển gần người chơi); biển hospital -> THUỐC
@@ -13923,6 +14024,7 @@ export class Autotest3D {
     signtypes: () => this.autotestSigntypes(),
     narrowhud: () => this.autotestNarrowhud(),
     nightzombie: () => this.autotestNightzombie(),
+    promptbag: () => this.autotestPromptbag(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
