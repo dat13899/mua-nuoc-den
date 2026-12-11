@@ -4,6 +4,18 @@
 // cây 2D bật, để cây cháy khớp cây billboard (không còn mesh 3D lạc
 // lõng giữa rừng billboard). Mặc định TẮT — cờ tắt thì game y như cũ.
 //
+// Đợt 33 fireflat — nằm phẳng khi camera dốc (copy cơ chế treemap
+// đợt 32 của dstree3d.ts): sinElev = sin(góc nâng camera),
+// flatF = smoothstep(0.85, 0.95, sinElev) — trục dọc quad xoay dần
+// từ Y sang -fwdV để lửa/khói nằm phẳng trên mặt đất thành blob
+// (lửa: blob cam ~1,6m; khói: blob xám ~3m) thay vì xẹp thành vệt
+// mỏng khi nhìn từ trên cao. Góc chơi thường phi 0,64 / sinElev
+// ~0,80 nằm dưới ngưỡng nên KHÔNG đổi. Nâng về y=0,15 khi phẳng
+// hẳn (chống z-fight với đất/bóng blob); sway tắt dần theo
+// (1 - flatF); flicker giữ nguyên (blob vẫn nhấp nháy theo thời
+// gian). depthTest: false + renderOrder (lửa 10, khói 9) giữ nguyên
+// — blob phẳng vẫn vẽ đè lên billboard cây như lửa đứng.
+//
 // Phương án đã chốt (theo mắt nhìn): flame billboard TRỤ như cây
 // (cùng shader billboard quanh Y của dstree3d.ts, xoay theo camera,
 // sway + nhấp nháy trong shader, không tốn JS mỗi frame) + khói là
@@ -92,6 +104,8 @@ function makeSmokeTexture(): THREE.CanvasTexture | null {
  * các cây cháy không nhấp nháy đồng bộ) và sway nhẹ ±0,05 rad như cây.
  * KHÔNG patch dsnight (xem header: lửa ban đêm vẫn sáng hết cỡ).
  * `flicker` tắt cho khói (khói chỉ sway chậm, không nhấp nháy).
+ * Đợt 33: nằm phẳng khi camera dốc như cây (treemap đợt 32) — xem
+ * shader dưới: flatF smoothstep(0.85, 0.95, sinElev).
  */
 function makeFireBillboardMaterial(map: THREE.Texture, flicker: boolean): THREE.MeshBasicMaterial {
   // Lửa: alphaTest 0.5 (không transparent, tránh lỗi sort — như cây).
@@ -106,7 +120,7 @@ function makeFireBillboardMaterial(map: THREE.Texture, flicker: boolean): THREE.
   const mat = flicker
     ? new THREE.MeshBasicMaterial({ map, alphaTest: 0.5, depthTest: false })
     : new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.85, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
-  mat.customProgramCacheKey = () => (flicker ? 'dstree-fire-flame-v1' : 'dstree-fire-smoke-v1');
+  mat.customProgramCacheKey = () => (flicker ? 'dstree-fire-flame-v2' : 'dstree-fire-smoke-v2'); // đợt 33: thêm chế độ nằm phẳng khi camera dốc
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = { value: 0 };
     shader.vertexShader = shader.vertexShader
@@ -130,15 +144,32 @@ function makeFireBillboardMaterial(map: THREE.Texture, flicker: boolean): THREE.
           '  ipos = vec3(modelMatrix[3][0], modelMatrix[3][1], modelMatrix[3][2]);',
           '  iscale = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));',
           '#endif',
-          'vec3 toCam = cameraPosition - ipos;',
-          'toCam.y = 0.0;',
+          'vec3 toCamFull = cameraPosition - ipos;',
+          'vec3 toCam = vec3(toCamFull.x, 0.0, toCamFull.z);',
           'float hLen = length(toCam);',
           'vec3 rightV = hLen > 0.001 ? vec3(toCam.z / hLen, 0.0, -toCam.x / hLen) : vec3(1.0, 0.0, 0.0);',
           flicker
             ? 'float flick = 1.0 + 0.07 * sin(uTime * 11.0 + ipos.x * 1.7 + ipos.z * 2.3) + 0.04 * sin(uTime * 23.0 + ipos.z);'
             : 'float flick = 1.0;',
-          'float sway = sin(uTime * 0.9 + ipos.x * 0.35 + ipos.z * 0.27) * 0.05 * (position.y * iscale.y);',
-          'vec3 wp3 = ipos + rightV * (position.x * iscale.x * flick + sway) + vec3(0.0, position.y * iscale.y * flick, 0.0);',
+          // Đợt 33 fireflat — nằm phẳng khi camera dốc (copy treemap
+          // đợt 32): sinElev = sin góc nâng camera; flatF 0→1 khi
+          // sinElev 0.85→0.95. Trục dọc quad xoay từ Y sang -fwdV để
+          // pháp tuyến khi phẳng là +Y (nhìn từ trên xuống vẫn thấy
+          // mặt trước — lửa dùng FrontSide mặc định, khói DoubleSide).
+          // Chiều dài khi phẳng co về chiều rộng sprite (iscale.x):
+          // lửa 3,6m → 1,64m, khói 7m → 3m, thành blob gần tròn.
+          // Nâng quad khi phẳng về y=0,15 (trừ ipos.y của từng mesh:
+          // lửa gốc 0,2 nâng −0,05; khói gốc 2,5 hạ −2,35) chống
+          // z-fight với đất/bóng blob; khói vẽ trước (renderOrder 9)
+          // nên blob xám 3m làm nền cho blob lửa cam 1,64m ở trên.
+          // Sway tắt dần theo (1 - flatF); flicker giữ nguyên nên
+          // blob phẳng vẫn nhấp nháy (lửa) theo thời gian.
+          'float sinElev = clamp(toCamFull.y / max(length(toCamFull), 0.001), 0.0, 1.0);',
+          'float flatF = smoothstep(0.85, 0.95, sinElev);',
+          'vec3 fwdV = hLen > 0.001 ? vec3(toCam.x / hLen, 0.0, toCam.z / hLen) : vec3(0.0, 0.0, 1.0);',
+          'vec3 vertV = mix(vec3(0.0, 1.0, 0.0), -fwdV, flatF);',
+          'float sway = sin(uTime * 0.9 + ipos.x * 0.35 + ipos.z * 0.27) * 0.05 * (position.y * iscale.y) * (1.0 - flatF);',
+          'vec3 wp3 = ipos + rightV * (position.x * iscale.x * flick + sway) + vertV * (position.y * mix(iscale.y, iscale.x, flatF) * flick) + vec3(0.0, flatF * (0.15 - ipos.y), 0.0);',
           'vec4 mvPosition = viewMatrix * vec4(wp3, 1.0);',
           'gl_Position = projectionMatrix * mvPosition;',
         ].join('\n'),

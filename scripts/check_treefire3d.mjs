@@ -124,7 +124,22 @@ assert(autotestSrc.includes('advanceClockNatural(180)'),
   'autotestTreefire must advance 3h game to prove the tree burns out');
 assert(expectedSrc.includes("'treefire'"), "EXPECTED_AUTOTESTS must list 'treefire'");
 
-// ---------- 6) Đăng ký check vào check_all ----------
+// ---------- 6) Đợt 33 fireflat — nằm phẳng khi camera dốc ----------
+// Copy cơ chế treemap đợt 32 (dstree3d.ts): shader phải tính sinElev
+// từ hướng đầy đủ tới camera và blend trục dọc quad từ Y sang -fwdV
+// khi sinElev 0.85→0.95 (góc chơi thường phi 0.64 / sinElev ~0,80
+// không đổi; chỉ góc dốc phi ≲ 0,55 mới phẳng dần). Chiều dài khi
+// phẳng co về chiều rộng sprite (lửa 1,64m, khói 3m) thành blob gần
+// tròn; nâng về y=0,15 chống z-fight; sway tắt dần theo (1 - flatF);
+// flicker + depthTest/renderOrder giữ nguyên (lửa vẫn sáng đêm).
+assert(fireSrc.includes('float sinElev') && fireSrc.includes('smoothstep(0.85, 0.95, sinElev)'), 'fire shader must flatten toward the ground when the camera looks steeply down (smoothstep(0.85, 0.95, sinElev), same as treemap)');
+assert(fireSrc.includes('vec3 vertV = mix(vec3(0.0, 1.0, 0.0), -fwdV, flatF)'), 'fire vertical axis must blend from Y to -fwdV so the flat quad faces up (FrontSide visible from above)');
+assert(fireSrc.includes('mix(iscale.y, iscale.x, flatF)'), 'flat fire/smoke length must shrink from sprite height to sprite width (round top-down blob, no long streak)');
+assert(fireSrc.includes('flatF * (0.15 - ipos.y)'), 'flat fire/smoke must lift to y=0.15 (no z-fight with the ground/blob shadow)');
+assert(fireSrc.includes('(1.0 - flatF)'), 'fire sway must fade out as the quad flattens');
+assert(fireSrc.includes("'dstree-fire-flame-v2'") && fireSrc.includes("'dstree-fire-smoke-v2'"), 'fire program cache keys must be bumped to v2 (shader changed)');
+
+// ---------- 7) Đăng ký check vào check_all ----------
 assert(checkAll.includes('check_treefire3d.mjs'), 'check_all.mjs must register check_treefire3d.mjs');
 
 console.log(`treefire checks: ${checks} passed, ${failures} failed`);
