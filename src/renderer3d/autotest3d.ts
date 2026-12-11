@@ -220,6 +220,7 @@ export const AUTOTEST_NAMES = [
   'propband',
   'smallfixes',
   'streetpolish',
+  'trashloot',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -10911,6 +10912,88 @@ export class Autotest3D {
     return fail(`thử ${tried} xe đỗ mà không mở được modal cốp nào ([E] thua entry khác hoặc ngoài tầm)`);
   }
 
+  /** Đợt 25 — thùng rác đường phố loot được (trashloot): thùng rác
+   *  có entry [E] riêng (priority 72, sau cốp 71), mở modal loot
+   *  với lootKind 'trash' qua openContainerLoot (key zone:trash:
+   *  <index>, refill 7 ngày như tủ/cốp), bảng rác không súng/
+   *  katana/phụ tùng. Chạy ở Hoàng Cầu (quận spawn). Thử tối đa 8
+   *  thùng (thùng kề xe đỗ thì cốp 71 thắng [E], thùng kề cửa thì
+   *  cửa 50 thắng — qua thùng sau, như trunkloot thử tối đa 8 xe). */
+  async autotestTrashloot(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const map = this.sim.currentMap;
+    if (!map) return atFail('chưa load map quận nào');
+    if (!h.cityResult) return atFail('không có cityResult (chưa buildCity3D)');
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const bins = h.cityResult.shopFrontProps.bins;
+    if (!bins || bins.length < 30) return atFail(`chỉ có ${bins?.length ?? 0} thùng rác trong plan props mặt phố (< 30)`);
+    if (h.cityResult.shopFront.bins !== bins.length) return atFail(`build chỉ expose ${h.cityResult.shopFront.bins} thùng (plan ${bins.length})`);
+    const dcBefore = h.cityResult.stats.drawCallsEst;
+    const keyRe = new RegExp(`^${h.state.zoneSlug}:trash:\\d+$`);
+    let tried = 0;
+    for (const bin of bins.slice(0, 8)) {
+      tried++;
+      // Đứng lệch dọc tường 1,5m khỏi tâm thùng (trong tầm 2,5m,
+      // không đứng lên thùng — thùng sát vỉa hè, gần mép đường).
+      const spot = h.debug.debugFindWalkable(map, bin.x + bin.ux * 1.5, bin.z + bin.uz * 1.5)
+        ?? { x: bin.x + bin.ux * 1.5, z: bin.z + bin.uz * 1.5 };
+      this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+      h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      await this.autotestFrames(3);
+      if (Math.hypot(this.sim.player.x - bin.x, this.sim.player.z - bin.z) > 2.4) continue;
+      h.debug.debugClearZombies();
+      // Showcase kiểm mắt (trước): giữ prompt [E] 10s để chụp ảnh —
+      // chỉ khi prompt đang hiện đúng "[E] Lục thùng rác". 10s (không
+      // phải 3s) vì CDP capture dưới SwiftShader lag ~1s, 3s dễ bắt
+      // trúng modal vừa mở sau đó.
+      const promptEl = document.getElementById('interact-prompt');
+      if (promptEl && promptEl.style.display !== 'none' && (promptEl.textContent || '').includes('thùng rác')) {
+        promptEl.dataset.showcase = 'trashloot-prompt';
+        await this.autotestSleep(10000);
+        delete promptEl.dataset.showcase;
+      }
+      h.tryInteractE();
+      await this.autotestFrames(2);
+      if (h.modalLoot.style.display !== 'flex') { h.closeAllModals(); continue; }
+      const target = h.activeLootTarget;
+      // Thùng kề xe đỗ/cửa thì cốp/cửa thắng [E] — modal mở nhưng
+      // không phải thùng rác thì qua thùng sau, không fail.
+      if (!target || target.lootKind !== 'trash') { h.closeAllModals(); continue; }
+      if (!keyRe.test(target.key)) {
+        return fail(`modal loot mở nhưng key thùng sai (key ${target.key})`);
+      }
+      const stacksBefore = [...(h.containerLootCache.get(target.key) ?? [])];
+      if (stacksBefore.length === 0) return fail(`mở thùng rác ${tried} mà cache loot trống (key ${target.key})`);
+      // Bảng rác không bao giờ có súng/katana/phụ tùng xe.
+      const bad = stacksBefore.find((s) => ['pistol', 'shotgun', 'ammo9', 'shells', 'katana', 'car_tire', 'car_battery', 'spark_plug', 'brake_pads', 'headlight_bulb'].includes(s.id));
+      if (bad) return fail(`thùng rác roll ra đồ cấm ${bad.id} (bảng rác không có súng/katana/phụ tùng)`);
+      // Showcase kiểm mắt: giữ modal thùng rác mở 60s để chụp ảnh.
+      document.getElementById('modal-loot')!.dataset.showcase = 'trashloot';
+      await this.autotestSleep(60000);
+      delete document.getElementById('modal-loot')!.dataset.showcase;
+      // Lấy 1 món bằng đúng nút "Lấy" trong modal (đường chạy thật —
+      // modal loot dùng data-take; data-take2 là modal inventory).
+      const btn = document.querySelector('#modal-loot button[data-take]') as HTMLButtonElement | null;
+      if (!btn) return fail('modal thùng rác mở nhưng không có nút Lấy');
+      const dayBefore = h.state.day;
+      btn.click();
+      await this.autotestFrames(2);
+      const stacksAfter = h.containerLootCache.get(target.key) ?? [];
+      if (stacksAfter.length !== stacksBefore.length - 1) {
+        return fail(`bấm Lấy mà cache thùng không vơi (${stacksBefore.length} -> ${stacksAfter.length} món)`);
+      }
+      if (h.lootedContainers.get(target.key) !== dayBefore) {
+        return fail(`lấy đồ mà thùng không được đánh dấu đã lục (ngày ${dayBefore})`);
+      }
+      if (h.cityResult.stats.drawCallsEst !== dcBefore) {
+        return fail(`mở thùng làm drawCallsEst đổi ${dcBefore} -> ${h.cityResult.stats.drawCallsEst} (phải +0)`);
+      }
+      h.closeAllModals();
+      return atOk(`lục thùng rác: key ${target.key}, ${stacksBefore.length} món (${stacksBefore.map((s) => `${s.id}×${s.qty}`).join(', ')}), lấy 1 món + đánh dấu đã lục ngày ${dayBefore}, drawCalls ${dcBefore}`);
+    }
+    return fail(`thử ${tried} thùng rác mà không mở được modal thùng nào ([E] thua entry khác hoặc ngoài tầm)`);
+  }
+
   /** Đợt 23 — loot đồ nhỏ trong nhà (interiorloot): đồ nhỏ loot được
    *  (books/plant/mug) lấy thẳng vào túi bằng [E] (không modal),
    *  đồ biến khỏi kệ ngay (rebuild mesh nhà đó), vào lại nhà đồ vẫn
@@ -13469,6 +13552,7 @@ export class Autotest3D {
     nightrain: () => this.autotestNightrain(),
     tutcombat: () => this.autotestTutcombat(),
     trunkloot: () => this.autotestTrunkloot(),
+    trashloot: () => this.autotestTrashloot(),
     wildcull: () => this.autotestWildcull(),
     lampcone: () => this.autotestLampcone(),
     farmyield: () => this.autotestFarmyield(),

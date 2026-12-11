@@ -38,6 +38,7 @@ import {
 import {
   buildShopSignTextMesh,
   planShopFrontProps,
+  type ShopFrontProps,
 } from './shopsigns3d';
 import {
   hexToRgb01,
@@ -90,6 +91,12 @@ export interface City3DBuildResult {
   /** Đợt 21 shopsigns — biển chữ + props mặt phố của quận đang build.
    *  Đợt 24 streetpolish: bands = số dải tầng trệt (1 / biển). */
   shopFront: { signs: number; textQuads: number; motorbikes: number; stalls: number; pots: number; bins: number; bands: number };
+  /** Đợt 25 trashloot — plan props mặt phố đầy đủ (vị trí từng xe
+   *  máy / sạp / chậu / thùng) để entry [E] tìm thùng rác gần nhất
+   *  theo khoảng cách (findNearestTrashBin ở main3d), như
+   *  street.parkedCars cho cốp xe. Chỉ expose plan đã tính (không
+   *  thêm mesh — bins đã vẽ trong b2-streetprops, +0 draw call). */
+  shopFrontProps: ShopFrontProps;
   /** Đợt 21 nightrain — tối màu đường/nền/bó vỉa theo độ ướt
    *  (0 = khô, 1 = ướt sũng): nhân màu material, không thêm mesh.
    *  Gọi cùng setPuddleWetness từ main3d (chung 1 độ ướt). */
@@ -3459,6 +3466,7 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
       bins: shopFront.bins.length,
       bands: details.signs.length,
     },
+    shopFrontProps: shopFront,
     street,
     trees,
     windows: details.windows,

@@ -24,6 +24,7 @@ import {
 import { canChangeFloor, nearStairwell } from '../floors';
 import { containerLootStatus, openContainerLoot, registerContainerInteracts, registerLootSave, stampContainerLooted, type ContainerInteractHost, type LootSaveHost } from './loot3d';
 import { registerTrunkInteracts, TRUNKLOOT_REACH_M, trunkKeyForCar, trunkRngForKey, type TrunkInteractHost } from './trunkloot3d';
+import { registerTrashInteracts, TRASHLOOT_REACH_M, trashKeyForBin, trashRngForKey, type TrashInteractHost } from './trashloot3d';
 import { INTERIOR_PROP_LOOT_REACH_M, interiorPropKey, isLootablePropKind, propItemId, propRngForKey, registerInteriorPropInteracts, type InteriorPropInteractHost, type NearestInteriorProp } from './interiorloot3d';
 import {
   canDigAt3D, CROPS3D, growthStage3D, isMature3D, registerFarmInteracts,
@@ -10211,6 +10212,25 @@ const propHost: InteriorPropInteractHost = {
   },
 };
 
+/** Đợt 25 — thùng rác đường phố: thùng gần nhất trong 2,5m theo
+ *  plan props mặt phố của quận đang load (cityResult.shopFrontProps
+ *  — thùng nằm trong batched mesh b2-streetprops nên tìm theo plan
+ *  quận, không click mesh, như xe đỗ). Trả null khi chưa load quận
+ *  (không có bins). */
+function findNearestTrashBin(): { index: number; x: number; z: number; d: number } | null {
+  const bins = cityResult?.shopFrontProps.bins;
+  if (!bins) return null;
+  let best: { index: number; x: number; z: number; d: number } | null = null;
+  for (let i = 0; i < bins.length; i++) {
+    const b = bins[i];
+    const d = Math.hypot(b.x - player.x, b.z - player.z);
+    if (d < TRASHLOOT_REACH_M && (!best || d < best.d)) {
+      best = { index: i, x: b.x, z: b.z, d };
+    }
+  }
+  return best;
+}
+
 /** Đợt 22: host cốp xe cho entry 'trunkloot' (trunkloot3d.ts) — bind
  *  1 lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). Key cốp
  *  đi chung sổ loot của tủ (lootedContainers/containerLoot, save
@@ -10222,6 +10242,18 @@ const trunkHost: TrunkInteractHost = {
   trunkLeftovers: (key) => containerLootCache.get(key)?.length ?? 0,
   trunkLootState: (key, day) => containerLootStatus(lootedContainers.get(key) ?? null, day),
   openTrunk: (key, label) => openLootModal(key, label, 'trunk', undefined, undefined, undefined, trunkRngForKey(key, state.day)),
+};
+
+/** Đợt 25: host thùng rác cho entry 'trashloot' (trashloot3d.ts) —
+ *  bind 1 lần ở đây, gắn vào InteractCtx qua buildInteractCtx().
+ *  Key thùng đi chung sổ loot của tủ (như cốp) nên refill 7 ngày +
+ *  lưu save hoạt động y hệt tủ mà không cần thêm field save nào. */
+const trashHost: TrashInteractHost = {
+  nearestTrashBin: () => findNearestTrashBin(),
+  trashKey: (index) => trashKeyForBin(state.zoneSlug, index),
+  trashLeftovers: (key) => containerLootCache.get(key)?.length ?? 0,
+  trashLootState: (key, day) => containerLootStatus(lootedContainers.get(key) ?? null, day),
+  openTrash: (key, label) => openLootModal(key, label, 'trash', undefined, undefined, undefined, trashRngForKey(key, state.day)),
 };
 
 /** Đợt 16 — moodstats: TV gần nhất trong nhà đang đứng (trong 2,8m
@@ -10883,6 +10915,7 @@ function buildInteractCtx(): InteractCtx {
     trap: trapHost,
     container: containerHost,
     trunk: trunkHost,
+    trash: trashHost,
     prop: propHost,
     house: houseHost,
     stairs: stairHost,
@@ -11326,6 +11359,11 @@ function registerAllInteracts(): void {
   // họ xe, priority 71 sau vehicle 70, trước trap 80). Entry sống
   // trong trunkloot3d.ts (registerTrunkInteracts).
   registerTrunkInteracts();
+  // 7c) Đợt 25 — thùng rác đường phố loot được (modal TB-1): NGAY
+  // SAU cốp xe đỗ (cùng họ đồ ngoài phố, priority 72 sau trunkloot
+  // 71, trước trap 80). Entry sống trong trashloot3d.ts
+  // (registerTrashInteracts).
+  registerTrashInteracts();
   // 8) Traps (loop4-forage): entry sống trong forage3d.ts (S5) —
   // [E] near a trap collects / baits / picks it up; holding a
   // crafted trap places it here. After the vehicle on purpose.

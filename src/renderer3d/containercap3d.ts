@@ -18,7 +18,9 @@
 //   shelf 30 / trunk 30 (open shelf / chest, same as a car trunk) ·
 //   counter 25 (narrow kitchen counter) · desk 20 (small desk, books
 //   + paper are light) · corpse 20 (what a zombie carried: a small
-//   bag + clothes, not a warehouse).
+//   bag + clothes, not a warehouse) · trash 10 (street bin — small,
+//   mostly light junk; rolled loot over cap stays readable, only
+//   STORING more is blocked).
 // Unknown kinds fall back to 30 (a car trunk) so a new kind is never
 // unlimited by accident.
 //
@@ -35,6 +37,7 @@ export const CONTAINER_CAPACITY_KG: Record<string, number> = {
   counter: 25,
   desk: 20,
   corpse: 20,
+  trash: 10,
 };
 
 /** Fallback cap for a kind with no table entry (never unlimited). */

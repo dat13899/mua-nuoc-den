@@ -201,6 +201,7 @@ check('wire: registerAllInteracts registers entries from feature modules only (0
   main3d.includes('registerCatInteracts();') &&
   main3d.includes('registerVehicleInteracts();') &&
   main3d.includes('registerTrunkInteracts();') &&
+  main3d.includes('registerTrashInteracts();') &&
   main3d.includes('registerInteriorPropInteracts();') &&
   main3d.includes('registerTraderInteracts();') &&
   main3d.includes('registerQuestInteracts();') &&
@@ -230,6 +231,8 @@ check('wire: registerAllInteracts registers entries from feature modules only (0
   readFileSync('src/renderer3d/vehicles3d.ts', 'utf8').includes("id: 'vehicle', priority: 70") &&
   readFileSync('src/renderer3d/trunkloot3d.ts', 'utf8').includes("id: 'trunkloot', priority: TRUNKLOOT_PRIORITY") &&
   readFileSync('src/renderer3d/trunkloot3d.ts', 'utf8').includes('export const TRUNKLOOT_PRIORITY = 71') &&
+  readFileSync('src/renderer3d/trashloot3d.ts', 'utf8').includes("id: 'trashloot', priority: TRASHLOOT_PRIORITY") &&
+  readFileSync('src/renderer3d/trashloot3d.ts', 'utf8').includes('export const TRASHLOOT_PRIORITY = 72') &&
   readFileSync('src/renderer3d/trader3d.ts', 'utf8').includes("id: 'trader', priority: 0") &&
   readFileSync('src/renderer3d/radioquest3d.ts', 'utf8').includes("id: 'radioquest', priority: 5") &&
   readFileSync('src/renderer3d/escape3d.ts', 'utf8').includes("id: 'escape', priority: 6") &&

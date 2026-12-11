@@ -232,6 +232,41 @@ export function rollContainerLoot(
   const SEED_IDS = ['seed_cabbage', 'seed_carrot', 'seed_potato', 'seed_tomato', 'seed_herbs'] as const;
   if (hit(0.12)) push(SEED_IDS[Math.floor(rnd() * SEED_IDS.length)], 1);
   if (hit(0.1)) push('worm', 1 + (hit(0.5) ? 1 : 0));
+  // Đợt 25 — thùng rác đường phố ('trash'): lục thùng rác kiểu
+  // Zomboid — đồ bỏ đi, KHÔNG súng/katana/phụ tùng xe (súng chỉ ở
+  // tủ nhà/xác zombie; phụ tùng chỉ ở cốp/gara). Tối thiểu luôn >= 1
+  // món rác (vải vụn/báo/đồ hộp), còn lại roll bảng rác. Early
+  // return nên không dính bảng chung (súng/katana), không dính đồ
+  // Tết (không phải tủ nhà dân), không dính POI boost (openTrash
+  // truyền poiKind ''). Hạt giống/giun đã roll ở khối chung trên
+  // (mọi kind) nên bảng dưới không roll lại.
+  if (lootKind === 'trash') {
+    const r = rnd();
+    if (r < 0.4) push('cloth', 1);
+    else if (r < 0.7) push('newspaper', 1);
+    else push('canned_food', 1);
+    if (hit(0.4)) push('cloth', 1);
+    if (hit(0.28)) push('newspaper', 1);
+    if (hit(0.15)) push('magazine', 1);
+    if (hit(0.25)) push('canned_food', 1);
+    if (hit(0.2)) push('water_bottle', 1);
+    if (hit(0.2)) push('nails', 2);
+    if (hit(0.15)) push('tape', 1);
+    if (hit(0.1)) push('thread', 1);
+    if (hit(0.1)) push('plank', 1);
+    if (hit(0.1)) push('beer', 1);
+    if (hit(0.1)) push('cigarettes', 1 + (rnd() < 0.3 ? 1 : 0));
+    if (hit(0.07)) push('rope', 1);
+    if (hit(0.08)) push('lighter', 1);
+    if (hit(0.07)) push('screwdriver', 1);
+    if (hit(0.04)) push('hammer', 1);
+    if (hit(0.05)) push('coffee', 1);
+    if (hit(0.04)) push('salt', 1);
+    if (hit(0.07)) push('bandage', 1);
+    if (hit(0.03)) push('painkillers', 1);
+    if (hit(0.03)) push('vitamins', 1);
+    return out;
+  }
   // Common rolls (every kind). Food/drink are slightly more common
   // than before (canned 55% -> 60%, water 50% -> 55%) so a
   // non-kitchen container still usually holds something to eat or
