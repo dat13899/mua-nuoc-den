@@ -1,7 +1,9 @@
 // PROTOTYPE — nhà 2D kiểu Don't Starve (?dshouse=1), HƯỚNG MỚI (user
 // chốt 2026-12-11, thay hướng facade cũ): tường là BỀ MẶT + chi tiết
 // là sprite RIÊNG — KHÔNG dán cả ảnh 1 ngôi nhà khác lên tường.
-//  - Tường: texture vữa vàng bong tróc (dswall-vang-tile.png) lát lên
+//  - Tường: texture vữa vàng bong tróc NỔI KHỐI, SEAMLESS
+//    (dswall-tile-xfade-relief.png, blend chéo ảnh gốc + ảnh roll nửa ô,
+//    512px) lát lên
 //    CÁC MẶT hộp nhà thật (cityMesh.ts: wallBuilder riêng, material
 //    Lambert ăn sáng, UV phẳng có sẵn của GeomBuilder ~0,35/m, nhân
 //    với vertexColors nên mỗi nhà giữ tông tường + AO chân tường).
@@ -64,7 +66,7 @@ export const DSHOUSE_DOOR_DECAL_OFF = 0.16;
  *  window (check node). */
 export function loadDshouseWallTexture(): THREE.Texture | null {
   if (typeof window === 'undefined') return null;
-  const tex = new THREE.TextureLoader().load('/textures/dswall-vang-tile.png');
+  const tex = new THREE.TextureLoader().load('/textures/dswall-tile-xfade-relief.png');
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
