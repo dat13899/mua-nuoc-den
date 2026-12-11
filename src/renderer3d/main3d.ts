@@ -2545,12 +2545,19 @@ const playerBaseMats = {
 const playerBackWeapon = new THREE.Group();
 let lastBackWeaponId: string | null | undefined = undefined;
 {
-  const skin = new THREE.MeshLambertMaterial({ color: 0xf2cfa8 });
-  const shirt = new THREE.MeshLambertMaterial({ color: 0x2f68a8 });
-  const pants = new THREE.MeshLambertMaterial({ color: 0x3a3f4a });
-  const hairMat = new THREE.MeshLambertMaterial({ color: 0x1e1a16 });
+  // Đợt 26 playernight — người chơi thấy được ban đêm: nâng emissive
+  // lên 0x1a241c (cùng giá trị nightzombie đợt 25 đã chứng minh không
+  // wash ban ngày) trên mọi material rig. ĐẦU NÂNG ĐƯỢC LUÔN (khác
+  // zombie): blob shadow người chơi là đĩa texture riêng
+  // (makePlayerGroundMarkerTexture), KHÔNG dùng chung material đầu
+  // nên không sợ đĩa bóng phát sáng. applyAppearance chỉ đổi .color
+  // nên emissive sống qua đổi ngoại hình.
+  const skin = new THREE.MeshLambertMaterial({ color: 0xf2cfa8, emissive: 0x1a241c });
+  const shirt = new THREE.MeshLambertMaterial({ color: 0x2f68a8, emissive: 0x1a241c });
+  const pants = new THREE.MeshLambertMaterial({ color: 0x3a3f4a, emissive: 0x1a241c });
+  const hairMat = new THREE.MeshLambertMaterial({ color: 0x1e1a16, emissive: 0x1a241c });
   Object.assign(playerBaseMats, { skin, shirt, pants, hair: hairMat });
-  const packMat = new THREE.MeshLambertMaterial({ color: 0x5c4632 });
+  const packMat = new THREE.MeshLambertMaterial({ color: 0x5c4632, emissive: 0x1a241c });
   const hips = new THREE.Group();
   hips.position.y = 0.92;
   const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.6, 0.36), shirt);
@@ -2562,8 +2569,8 @@ let lastBackWeaponId: string | null | undefined = undefined;
   const tag = (m: THREE.Mesh, part: string): THREE.Mesh => { m.userData.playerrig = part; return m; };
   // Ba lô có chi tiết (đợt playerrig): 2 quai vai trước ngực + nắp
   // trên + túi ngoài sau lưng — vẫn hộp, nhưng có điểm bám cho mắt.
-  const strapMat = new THREE.MeshLambertMaterial({ color: 0x3d2c17 });
-  const flapMat = new THREE.MeshLambertMaterial({ color: 0x4a3520 });
+  const strapMat = new THREE.MeshLambertMaterial({ color: 0x3d2c17, emissive: 0x1a241c });
+  const flapMat = new THREE.MeshLambertMaterial({ color: 0x4a3520, emissive: 0x1a241c });
   const strapL = tag(new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.44, 0.03), strapMat), 'strap');
   strapL.position.set(-0.18, 0.4, 0.195); strapL.castShadow = true;
   const strapR = tag(new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.44, 0.03), strapMat), 'strap');
@@ -2635,7 +2642,7 @@ let lastBackWeaponId: string | null | undefined = undefined;
   // nằm trong vùng tối nên vẫn lẫn với quần. Giày to hơn (0,28 ×
   // 0,38, mũi thò 0,10 trước chân) + nâu sáng hơn 0xa67c52 thì
   // mũi giày nâu đọc rõ ngay ở zoom chơi, vẫn là giày da thường.
-  const shoeMat = new THREE.MeshLambertMaterial({ color: 0xa67c52 });
+  const shoeMat = new THREE.MeshLambertMaterial({ color: 0xa67c52, emissive: 0x1a241c });
   const shoeL = tag(new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.1, 0.38), shoeMat), 'shoe');
   shoeL.position.set(0, -0.86, 0.03); shoeL.castShadow = true;
   const shoeR = tag(new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.1, 0.38), shoeMat), 'shoe');
@@ -2677,10 +2684,13 @@ scene.add(playerGroup);
 function buildWeaponMeshes(id: string, target: THREE.Group): void {
   const def = ITEMS[id];
   if (!def || def.kind !== 'weapon') return;
-  const steel = new THREE.MeshLambertMaterial({ color: 0xb9c0c8 });
-  const darkSteel = new THREE.MeshLambertMaterial({ color: 0x6e7680 });
-  const wood = new THREE.MeshLambertMaterial({ color: 0x7a5230 });
-  const gunmetal = new THREE.MeshLambertMaterial({ color: 0x2c2f33 });
+  // Đợt 26 playernight: vũ khí cầm tay/đeo lưng cũng phải đọc được
+  // ban đêm (cùng emissive 0x1a241c như rig); thép sáng sẵn vẫn giữ
+  // nguyên màu, chỉ cộng emissive nhẹ.
+  const steel = new THREE.MeshLambertMaterial({ color: 0xb9c0c8, emissive: 0x1a241c });
+  const darkSteel = new THREE.MeshLambertMaterial({ color: 0x6e7680, emissive: 0x1a241c });
+  const wood = new THREE.MeshLambertMaterial({ color: 0x7a5230, emissive: 0x1a241c });
+  const gunmetal = new THREE.MeshLambertMaterial({ color: 0x2c2f33, emissive: 0x1a241c });
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rz = 0): void => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z); m.rotation.z = rz; m.castShadow = true;
@@ -2784,7 +2794,10 @@ function refreshPlayerClothing(): void {
   };
   for (const g of [playerRig.hips, playerRig.armL, playerRig.armR, playerRig.legL, playerRig.legR]) clearFrom(g);
   const add = (parent: THREE.Group, geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number): void => {
-    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color }));
+    // Đợt 26 playernight: đồ mặc tạo material mới mỗi lần nên phải
+    // set emissive ngay trong add() — không thì phần cơ thể mặc đồ
+    // (thân/tay/chân — gần hết người) vẫn tối ban đêm.
+    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, emissive: 0x1a241c }));
     m.position.set(x, y, z); m.castShadow = true; m.userData[tag] = true;
     parent.add(m);
   };
