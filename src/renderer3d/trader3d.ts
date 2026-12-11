@@ -272,7 +272,7 @@ const BARTER_KNOWN_MISC = new Set([
   'deer_hide', 'sheet_rope', 'cabbage', 'carrot', 'potato', 'tomato',
   'plank', 'car_battery', 'brake_pads', 'cloth', 'molotov', 'screwdriver',
   'saw', 'nails', 'rope', 'thread', 'lighter', 'rice', 'bread', 'beer',
-  'raincoat', 'newspaper', 'alarm_clock',
+  'raincoat', 'newspaper', 'alarm_clock', 'bulb',
 ]);
 
 /** Giá barter của 1 món theo thang 2D GĐ32 — fallback của
