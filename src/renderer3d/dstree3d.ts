@@ -8,6 +8,9 @@
 // Nếu user chốt hướng này, art cuối phải vẽ lại bằng tay/Aseprite trước
 // khi merge (xem quy tắc art đứng).
 //
+// Đợt 2: 5 mẫu — lá rộng v2 (đậm hơn, thay v1 nhạt), phượng, cau, thông,
+// đa. Tỉ lệ rộng/cao đo từ PNG đã trim (xem process-dstree2.py).
+//
 // Node-safe: file này được import bởi cityMesh.ts mà các check node
 // (check_3d_city*.mjs) bundle + chạy bằng node — nên KHÔNG chạm window/
 // document/TextureLoader ở top-level; texture chỉ load trong
@@ -27,9 +30,28 @@ export const DSTREE_ENABLED: boolean =
  */
 export const DSTREE_TREE_HEIGHT = 5.4;
 
-/** Tỉ lệ rộng/cao đo từ PNG đã crop (512×897 lá rộng, 512×1616 thông). */
-const BROAD_ASPECT = 512 / 897;
-const EVER_ASPECT = 512 / 1616;
+/** Đợt 2: nới rộng tất cả ~1,15× so với đợt 1 (sprite đợt 1 hẹp hơn tán
+ *  3D: rộng 3,08m so với 4,2m). Width thực = h × aspect × WIDEN. */
+const DSTREE_WIDEN = 1.15;
+
+interface DstreeVariant {
+  key: string;
+  file: string;
+  /** Tỉ lệ rộng/cao đo từ PNG đã trim (512px rộng). */
+  aspect: number;
+  /** Nhân chiều cao cơ bản: đa to hơn, cau cao hơn. */
+  heightMul: number;
+  /** Tỉ lệ phân bổ; tổng = 1. Đa là cây lớn hiếm nên chỉ 10%. */
+  share: number;
+}
+
+const VARIANTS: DstreeVariant[] = [
+  { key: 'broad', file: 'dstree-broadleaf.png', aspect: 512 / 898, heightMul: 1.0, share: 0.4 },
+  { key: 'phuong', file: 'dstree-phuong.png', aspect: 512 / 882, heightMul: 1.0, share: 0.2 },
+  { key: 'cau', file: 'dstree-cau.png', aspect: 512 / 1118, heightMul: 1.15, share: 0.15 },
+  { key: 'ever', file: 'dstree-evergreen.png', aspect: 512 / 1616, heightMul: 1.0, share: 0.15 },
+  { key: 'da', file: 'dstree-da.png', aspect: 512 / 575, heightMul: 1.25, share: 0.1 },
+];
 
 export interface DstreeSpot {
   x: number;
@@ -37,23 +59,31 @@ export interface DstreeSpot {
   scale: number;
 }
 
-/** Hash vị trí ổn định: ~70% lá rộng, ~30% thông. */
+/** Hash vị trí ổn định, chia cây theo share của từng mẫu. */
 function spotHash(x: number, z: number): number {
   const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
   return s - Math.floor(s);
 }
 
-let texBroad: THREE.Texture | null = null;
-let texEver: THREE.Texture | null = null;
+function variantFor(x: number, z: number): DstreeVariant {
+  const h = spotHash(x, z);
+  let acc = 0;
+  for (const v of VARIANTS) {
+    acc += v.share;
+    if (h < acc) return v;
+  }
+  return VARIANTS[VARIANTS.length - 1];
+}
+
+const texByKey = new Map<string, THREE.Texture>();
 
 function loadDstreeTextures(): void {
-  if (!texBroad) {
-    texBroad = new THREE.TextureLoader().load('/textures/dstree-broadleaf.png');
-    texBroad.colorSpace = THREE.SRGBColorSpace;
-  }
-  if (!texEver) {
-    texEver = new THREE.TextureLoader().load('/textures/dstree-evergreen.png');
-    texEver.colorSpace = THREE.SRGBColorSpace;
+  for (const v of VARIANTS) {
+    if (!texByKey.has(v.key)) {
+      const tex = new THREE.TextureLoader().load(`/textures/${v.file}`);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      texByKey.set(v.key, tex);
+    }
   }
 }
 
@@ -113,7 +143,7 @@ function makeBillboardMaterial(map: THREE.Texture): THREE.MeshBasicMaterial {
 
 function makeOneMesh(
   spots: DstreeSpot[],
-  aspect: number,
+  variant: DstreeVariant,
   map: THREE.Texture,
   geo: THREE.PlaneGeometry,
 ): THREE.InstancedMesh | null {
@@ -122,9 +152,9 @@ function makeOneMesh(
   mesh.frustumCulled = false;
   const dummy = new THREE.Object3D();
   spots.forEach((t, i) => {
-    const h = DSTREE_TREE_HEIGHT * t.scale;
+    const h = DSTREE_TREE_HEIGHT * variant.heightMul * t.scale;
     dummy.position.set(t.x, 0, t.z);
-    dummy.scale.set(h * aspect, h, 1);
+    dummy.scale.set(h * variant.aspect * DSTREE_WIDEN, h, 1);
     dummy.updateMatrix();
     mesh.setMatrixAt(i, dummy.matrix);
   });
@@ -133,23 +163,28 @@ function makeOneMesh(
 }
 
 /**
- * Tạo 2 InstancedMesh billboard (lá rộng + thông) cho toàn bộ cây của
- * quận. Trả null khi cờ tắt (caller giữ cây 3D). Group trả về được add
- * vào group thành phố nên vòng đời/dispose theo quận như mesh cây 3D.
+ * Tạo 1 InstancedMesh billboard cho mỗi mẫu (5 mẫu đợt 2) cho toàn bộ
+ * cây của quận. Trả null khi cờ tắt (caller giữ cây 3D). Group trả về
+ * được add vào group thành phố nên vòng đời/dispose theo quận như mesh
+ * cây 3D.
  */
 export function createDstreeBillboards(trees: ReadonlyArray<DstreeSpot>): THREE.Group | null {
   if (!DSTREE_ENABLED || trees.length === 0) return null;
   loadDstreeTextures();
-  const broad: DstreeSpot[] = [];
-  const ever: DstreeSpot[] = [];
-  for (const t of trees) (spotHash(t.x, t.z) < 0.7 ? broad : ever).push(t);
+  const buckets = new Map<string, DstreeSpot[]>();
+  for (const t of trees) {
+    const v = variantFor(t.x, t.z);
+    const list = buckets.get(v.key);
+    if (list) list.push(t);
+    else buckets.set(v.key, [t]);
+  }
   const geo = new THREE.PlaneGeometry(1, 1);
   geo.translate(0, 0.5, 0); // y ∈ [0,1]: gốc quad tại mặt đất
   const group = new THREE.Group();
   group.name = 'dstree-billboards';
-  const broadMesh = makeOneMesh(broad, BROAD_ASPECT, texBroad!, geo);
-  const everMesh = makeOneMesh(ever, EVER_ASPECT, texEver!, geo);
-  if (broadMesh) group.add(broadMesh);
-  if (everMesh) group.add(everMesh);
+  for (const v of VARIANTS) {
+    const mesh = makeOneMesh(buckets.get(v.key) ?? [], v, texByKey.get(v.key)!, geo);
+    if (mesh) group.add(mesh);
+  }
   return group;
 }
