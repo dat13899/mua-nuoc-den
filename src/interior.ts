@@ -44,7 +44,8 @@ export interface DoorInfo {
   edge: [number, number, number, number];
   /** midpoint of the edge */
   mid: { x: number; y: number };
-  /** outward unit normal (points away from the building centroid) */
+  /** outward unit normal (signed-area winding — correct for concave
+   *  houses; see computeDoor) */
   nx: number;
   ny: number;
   /** unit vector along the edge */
@@ -70,21 +71,21 @@ export function computeDoor(b: MapBuilding, nearestRoadDist: (x: number, y: numb
   const elen = Math.hypot(x2 - x1, y2 - y1) || 1;
   const ux = (x2 - x1) / elen;
   const uy = (y2 - y1) / elen;
-  // outward normal: perpendicular to the edge, pointing away from centroid
-  let cx = 0;
-  let cy = 0;
-  for (const [x, y] of b.poly) {
-    cx += x;
-    cy += y;
+  // Outward normal from the signed-area winding — the SAME convention
+  // as the wall builder in cityMesh.ts (outward is (wSign*uy, -wSign*ux)).
+  // The polygon centroid is NOT a safe interior reference: for concave
+  // L-shaped houses it can sit outside the house and flip the normal
+  // inward — which put the door passage, sign and ground-floor band
+  // inside the house (đợt 27 computedoor: 59 doors pointed inward).
+  let signedArea = 0;
+  for (let i = 0; i < b.poly.length; i++) {
+    const [px1, py1] = b.poly[i];
+    const [px2, py2] = b.poly[(i + 1) % b.poly.length];
+    signedArea += px1 * py2 - px2 * py1;
   }
-  cx /= b.poly.length;
-  cy /= b.poly.length;
-  let nx = -uy;
-  let ny = ux;
-  if ((mid.x - cx) * nx + (mid.y - cy) * ny < 0) {
-    nx = -nx;
-    ny = -ny;
-  }
+  const wSign = signedArea >= 0 ? 1 : -1;
+  const nx = wSign * uy;
+  const ny = -wSign * ux;
   return { edge: [x1, y1, x2, y2], mid, nx, ny, ux, uy };
 }
 
