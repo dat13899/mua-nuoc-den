@@ -27,7 +27,8 @@ try {
 const m = await import(pathToFileURL(out).href);
 const {
   STREETSIGN_MAX_PER_ZONE, STREETSIGN_MIN_SPACING_M,
-  STREETSIGN_CELL_M, signCellKey,
+  STREETSIGN_ATLAS_FACE_W, STREETSIGN_ATLAS_FACE_H, STREETSIGN_ATLAS_COLS,
+  streetSignAtlasLayout,
   planStreetSigns, buildStreetSigns, splitStreetName,
   drawStreetSignFace, drawPoleBands,
   distToSegment, pointInPoly, insideAnyWater,
@@ -38,8 +39,18 @@ if (typeof planStreetSigns !== 'function' || typeof buildStreetSigns !== 'functi
 }
 assert(STREETSIGN_MAX_PER_ZONE === 96, `cap is 96/zone (got ${STREETSIGN_MAX_PER_ZONE})`);
 assert(STREETSIGN_MIN_SPACING_M === 40, `min spacing is 40m (got ${STREETSIGN_MIN_SPACING_M})`);
-assert(STREETSIGN_CELL_M === 250, `plate cell is 250m (got ${STREETSIGN_CELL_M})`);
-assert(signCellKey(0, 0) === '0,0' && signCellKey(249.9, 499.9) === '0,1' && signCellKey(250, 250) === '1,1', 'signCellKey floor 250m');
+// Đợt 34 signalatlas: 1 atlas/quận, mỗi tên 1 ô 512×128, 8 cột.
+assert(STREETSIGN_ATLAS_FACE_W === 512 && STREETSIGN_ATLAS_FACE_H === 128, `atlas face is 512x128 (got ${STREETSIGN_ATLAS_FACE_W}x${STREETSIGN_ATLAS_FACE_H})`);
+assert(STREETSIGN_ATLAS_COLS === 8, `atlas has 8 cols (got ${STREETSIGN_ATLAS_COLS})`);
+{
+  const lay = streetSignAtlasLayout(['Phố A', 'Đường B', 'Phố C']);
+  assert(lay.cols === 8 && lay.rows === 1 && lay.rects.size === 3, 'atlas layout 3 tên -> 8x1, 3 rect');
+  const rA = lay.rects.get('Phố A');
+  // Tên sort alphabetically: 'Phố A' < 'Phố C' < 'Đường B' (UTF-16:
+  // 'P' < 'Đ') nên 'Phố A' ở ô (0,0), 'Đường B' ở ô (2,0).
+  assert(!!rA && rA.u0 < rA.u1 && rA.v0 < rA.v1, 'atlas rect Phố A trong [0,1]');
+  assert(lay.rects.get('Đường B').u0 > lay.rects.get('Phố C').u0, 'atlas xếp theo tên đã sort');
+}
 
 // ---------- splitStreetName ----------
 assert(JSON.stringify(splitStreetName('Phố Nguyễn Đình Thi')) === JSON.stringify({ prefix: 'PHỐ', rest: 'NGUYỄN ĐÌNH THI' }), 'split "Phố Nguyễn Đình Thi"');
@@ -192,33 +203,27 @@ for (const zone of ZONES) {
     }
   }
 
-  // Build: 1 texture / tên đường khác nhau, 1 cột / biển, 2 mặt / biển.
+  // Build: 1 atlas/quận (mỗi tên 1 ô), 1 cột / biển, 2 mặt / biển.
   // Đợt 29 signbatch: plate batch theo tên — 1 InstancedMesh/tên
   // (không còn Mesh rời), plateCount đếm instance, group chỉ còn
   // 1 cột + N plate InstancedMesh (xem check_signbatch3d.mjs để
   // verify matrix từng instance).
   // Đợt 32 signsplit: mỗi (tên, ô 250m) là 1 InstancedMesh riêng
   // (boundingSphere chỉ phủ 1 ô → frustum culling lại có tác dụng).
+  // Đợt 34 signalatlas THAY THẾ signsplit: 1 atlas + 1 InstancedMesh
+  // cho mọi plate (chi tiết + verify UV/matrix xem check_signbatch3d.mjs).
   const built = buildStreetSigns(map);
   assert(built.signs.length === signs.length, `${zone}: build returns the same ${signs.length} signs as the plan`);
   assert(built.poleCount === signs.length, `${zone}: 1 shared pole mesh per sign (${built.poleCount})`);
   assert(built.plateCount === signs.length * 4, `${zone}: 2 plates x 2 faces per sign (${built.plateCount} instances)`);
-  // Số mesh plate kỳ vọng = số cặp (tên, ô 250m) khác nhau trong plan.
-  const cellKeys = new Set();
-  for (const s of signs) {
-    for (const p of s.plates) {
-      const nx = Math.sin(p.yaw), nz = Math.cos(p.yaw);
-      for (const side of [1, -1]) {
-        cellKeys.add(`${p.name}\n${signCellKey(s.x + nx * 0.012 * side, s.z + nz * 0.012 * side)}`);
-      }
-    }
-  }
-  assert(built.plateMeshCount === cellKeys.size, `${zone}: plateMeshCount == số cặp (tên, ô 250m) (${built.plateMeshCount} vs ${cellKeys.size})`);
-  assert(built.group.children.length === cellKeys.size + 1, `${zone}: group has poles + 1 InstancedMesh per (name, 250m cell) (${built.group.children.length} children, ${cellKeys.size} meshes)`);
+  assert(built.plateMeshCount === 1, `${zone}: plateMeshCount == 1 (1 atlas InstancedMesh) (${built.plateMeshCount})`);
+  assert(built.group.children.length === 2, `${zone}: group has poles + 1 atlas plate InstancedMesh (${built.group.children.length} children)`);
   assert(built.textureNames.length === distinctNames.size,
-    `${zone}: 1 texture per distinct name (${built.textureNames.length} textures for ${distinctNames.size} names)`);
-  assert(new Set(built.textureNames).size === built.textureNames.length, `${zone}: no duplicate sign textures`);
-  for (const n of built.textureNames) assert(distinctNames.has(n), `${zone}: texture "${n}" belongs to a planned sign`);
+    `${zone}: textureNames == ${distinctNames.size} distinct names in the atlas (${built.textureNames.length})`);
+  assert(new Set(built.textureNames).size === built.textureNames.length, `${zone}: no duplicate sign names in atlas`);
+  for (const n of built.textureNames) assert(distinctNames.has(n), `${zone}: atlas name "${n}" belongs to a planned sign`);
+  assert(built.atlasCols === 8 && built.atlasRows === Math.ceil(distinctNames.size / 8),
+    `${zone}: atlas ${built.atlasCols}x${built.atlasRows} for ${distinctNames.size} names`);
   // Group chứa đúng các biển đã plan (vị trí cột khớp).
   const poleMesh = built.group.children[0];
   assert(poleMesh && poleMesh.isInstancedMesh && poleMesh.count === signs.length, `${zone}: poles are one InstancedMesh`);

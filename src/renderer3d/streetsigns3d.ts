@@ -27,10 +27,24 @@
 //   2 > service 1; ngõ/ngách tính nửa trọng số, cầu/vòng xoay/bến
 //   không tính), cộng bề rộng đường; các cột cách nhau ≥ 40m để
 //   biển rải đều khắp quận thay vì dồn 1 chỗ.
-// - Text render bằng canvas texture: 1 texture cho mỗi TÊN ĐƯỜNG
-//   khác nhau (dùng chung cho mọi biển cùng tên), cột dùng chung 1
-//   InstancedMesh + 1 texture sọc đỏ-trắng. Biển dùng chung 1
-//   PlaneGeometry(1,1) rồi scale theo độ dài tên.
+// - ATLAS (đợt 34 signalatlas, THAY THẾ signsplit đợt 32): mọi mặt
+//   biển của 1 quận gộp vào 1 canvas atlas duy nhất (mỗi tên 1 ô
+//   512×128, 8 cột) + 1 InstancedMesh cho mọi mặt biển, UV từng
+//   instance trỏ vào ô của tên mình (attribute aAtlasUV + patch
+//   shader qua onBeforeCompile). Kết quả: group biển chỉ còn 3
+//   renderable/quận (1 cột + 1 plate + 1 shop-sign-text do cityMesh
+//   add sau), 1 texture atlas/quận thay vì 83–127 texture rời.
+//   Đánh đổi: 1 InstancedMesh phủ cả quận nên boundingSphere phủ
+//   cả quận → plate luôn vẽ (1 call) dù ngoài frustum, nhưng 384
+//   instance × 2 tri là không đáng kể so với 111–163 mesh trước đây.
+//   Biển shop-sign-text KHÔNG nằm trong atlas này: nó đã có atlas
+//   riêng (shopsigns3d.ts, 1 texture 1024×1024 cho 8 loại cửa hàng)
+//   và vẫn là 1 mesh riêng trong cùng group biển.
+// - Text render bằng canvas texture: mọi tên đường khác nhau của
+//   1 quận gộp vào 1 atlas duy nhất (đợt 34 signalatlas — trước đây
+//   1 texture / tên), cột dùng chung 1 InstancedMesh + 1 texture
+//   sọc đỏ-trắng. Biển dùng chung 1 PlaneGeometry(1,1) rồi scale
+//   theo độ dài tên.
 
 import * as THREE from 'three';
 import type { GameMap, MapRoad } from '../mapData';
@@ -38,19 +52,89 @@ import { distToSegment, pointInPoly, polyBBox } from '../iso';
 import { insideAnyWater } from '../zombies';
 
 /** Tối đa cột biển tên đường mỗi quận (cap chống nặng máy — đợt 29
- *  signbatch nâng 48 -> 96 sau khi batch plate theo tên; đợt 32
- *  signsplit chia plate theo ô 250m nên renderable worst-case/quận
- *  là 113-165, vẫn dưới mức cũ 193 dù cột tăng gấp đôi). */
+ *  signbatch nâng 48 -> 96 sau khi batch plate theo tên; đợt 34
+ *  signalatlas gộp mọi plate vào 1 atlas + 1 InstancedMesh nên
+ *  group biển chỉ còn 3 renderable/quận). */
 export const STREETSIGN_MAX_PER_ZONE = 96;
-/** Cạnh ô không gian chia mesh plate (đợt 32 signsplit): 1
- *  InstancedMesh chỉ chứa các mặt biển cùng tên trong cùng 1 ô
- *  250m — boundingSphere mỗi mesh chỉ phủ 1 ô nên frustum culling
- *  có tác dụng trở lại (kiểu lưới cell của createBuildingIndex
- *  trong spatial3d.ts, chỉ khác cỡ ô). */
-export const STREETSIGN_CELL_M = 250;
-/** Khóa ô chứa điểm (x, z) trên lưới STREETSIGN_CELL_M. */
-export function signCellKey(x: number, z: number): string {
-  return `${Math.floor(x / STREETSIGN_CELL_M)},${Math.floor(z / STREETSIGN_CELL_M)}`;
+/** Kích thước 1 mặt biển trong atlas (px) — bằng nửa texture rời
+ *  cũ (1024×256) nhưng vẫn gấp ~2,5× bề rộng biển trên màn hình ở
+ *  pose chơi thường (dist 16) nên chữ không mờ hơn trước. */
+export const STREETSIGN_ATLAS_FACE_W = 512;
+export const STREETSIGN_ATLAS_FACE_H = 128;
+/** Số cột lưới atlas (8 cột × ceil(n/8) hàng; 127 tên tối đa đo
+ *  thật → 16 hàng → canvas 4096×2048, vừa giới hạn texture 8192). */
+export const STREETSIGN_ATLAS_COLS = 8;
+/** Lề tránh bleed giữa các ô atlas khi mipmap (px trong mặt biển). */
+export const STREETSIGN_ATLAS_INSET_PX = 2;
+
+/** 1 ô mặt biển trong atlas, theo UV (v0 < v1; CanvasTexture
+ *  flipY=true nên hàng 0 của canvas là v lớn). */
+export interface StreetSignAtlasRect { u0: number; v0: number; u1: number; v1: number }
+
+/** Bố cục atlas cho 1 danh sách tên (đã sort): tên sort theo
+ *  alphabet (deterministic), xếp theo hàng, 8 cột/hàng. Trả số
+ *  cột/hàng + rect từng tên. Pure — check chạy được ở node. */
+export function streetSignAtlasLayout(names: readonly string[]): {
+  cols: number; rows: number; rects: Map<string, StreetSignAtlasRect>;
+} {
+  const sorted = [...new Set(names)].sort();
+  const cols = STREETSIGN_ATLAS_COLS;
+  const rows = Math.max(1, Math.ceil(sorted.length / cols));
+  const W = cols * STREETSIGN_ATLAS_FACE_W;
+  const H = rows * STREETSIGN_ATLAS_FACE_H;
+  const inset = STREETSIGN_ATLAS_INSET_PX;
+  const rects = new Map<string, StreetSignAtlasRect>();
+  sorted.forEach((name, i) => {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    rects.set(name, {
+      u0: (col * STREETSIGN_ATLAS_FACE_W + inset) / W,
+      u1: ((col + 1) * STREETSIGN_ATLAS_FACE_W - inset) / W,
+      // Hàng 0 là đầu canvas (y nhỏ) -> v lớn (flipY).
+      v1: 1 - (row * STREETSIGN_ATLAS_FACE_H + inset) / H,
+      v0: 1 - ((row + 1) * STREETSIGN_ATLAS_FACE_H - inset) / H,
+    });
+  });
+  return { cols, rows, rects };
+}
+
+/** Rect atlas của 1 tên trong 1 danh sách tên (null nếu tên không
+ *  có trong danh sách). */
+export function streetSignAtlasRect(
+  name: string,
+  names: readonly string[],
+): StreetSignAtlasRect | null {
+  return streetSignAtlasLayout(names).rects.get(name) ?? null;
+}
+
+/** Vẽ 1 atlas canvas chứa mọi tên biển (mỗi tên 1 ô) + trả texture.
+ *  Trả texture null khi không có document (node check) — bố cục
+ *  rect vẫn tính được, material lúc đó để màu trơn như cũ. */
+export function buildStreetSignAtlas(names: readonly string[]): {
+  texture: THREE.CanvasTexture | null;
+  cols: number; rows: number;
+  rects: Map<string, StreetSignAtlasRect>;
+} {
+  const { cols, rows, rects } = streetSignAtlasLayout(names);
+  if (typeof document === 'undefined') return { texture: null, cols, rows, rects };
+  const canvas = document.createElement('canvas');
+  canvas.width = cols * STREETSIGN_ATLAS_FACE_W;
+  canvas.height = rows * STREETSIGN_ATLAS_FACE_H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return { texture: null, cols, rows, rects };
+  const sorted = [...rects.keys()].sort();
+  sorted.forEach((name, i) => {
+    const col = i % STREETSIGN_ATLAS_COLS;
+    const row = Math.floor(i / STREETSIGN_ATLAS_COLS);
+    ctx.save();
+    ctx.translate(col * STREETSIGN_ATLAS_FACE_W, row * STREETSIGN_ATLAS_FACE_H);
+    drawStreetSignFace(ctx, name, STREETSIGN_ATLAS_FACE_W, STREETSIGN_ATLAS_FACE_H);
+    ctx.restore();
+  });
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return { texture: tex, cols, rows, rects };
 }
 /** Khoảng cách tối thiểu giữa 2 cột biển (rải đều khắp quận). */
 export const STREETSIGN_MIN_SPACING_M = 40;
@@ -98,14 +182,18 @@ export interface StreetSign {
 export interface StreetSignBuildResult {
   group: THREE.Group;
   signs: StreetSign[];
-  /** tên đường khác nhau có texture (1 texture / tên — dùng chung) */
+  /** tên đường khác nhau trong atlas (1 ô atlas / tên) */
   textureNames: string[];
   poleCount: number;
   plateCount: number;
-  /** Số InstancedMesh plate sau khi chia theo (tên, ô 250m)
-   *  (đợt 32 signsplit) — group.children.length === 1 + plateMeshCount. */
+  /** Số InstancedMesh plate (đợt 34 signalatlas: luôn 1 — 1 mesh
+   *  cho mọi mặt biển; group.children.length === 2 + 1 shop-sign-text
+   *  do cityMesh add sau, tức 3 renderable/quận). */
   plateMeshCount: number;
-  /** Giải phóng các CanvasTexture (gọi khi loadZone dỡ group cũ). */
+  /** Số cột/hàng của atlas (1 texture atlas duy nhất/quận). */
+  atlasCols: number;
+  atlasRows: number;
+  /** Giải phóng atlas + texture cột (gọi khi loadZone dỡ group cũ). */
   dispose: () => void;
 }
 
@@ -372,20 +460,6 @@ export function drawPoleBands(ctx: CanvasRenderingContext2D, W: number, H: numbe
   }
 }
 
-function makeSignTexture(name: string): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  drawStreetSignFace(ctx, name, canvas.width, canvas.height);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
-}
-
 function makePoleTexture(): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
@@ -405,7 +479,6 @@ export function buildStreetSigns(map: GameMap): StreetSignBuildResult {
   const group = new THREE.Group();
   group.name = 'street-signs'; // autotest signbatch tìm group theo tên
   const textures: THREE.CanvasTexture[] = [];
-  const textureNames: string[] = [];
 
   // Cột: 1 InstancedMesh + 1 texture sọc đỏ-trắng dùng chung.
   if (signs.length > 0) {
@@ -428,71 +501,72 @@ export function buildStreetSigns(map: GameMap): StreetSignBuildResult {
     group.add(poles);
   }
 
-  // Biển: 1 texture / tên đường khác nhau (cache theo tên), 1
-  // PlaneGeometry(1,1) dùng chung rồi scale; mỗi biển 2 mặt (trước/sau
-  // đều đọc được, không bị lật chữ như DoubleSide).
-  // Batch theo tên (đợt 29 signbatch): 1 InstancedMesh/tên thay vì
-  // 4 Mesh rời/cột — 192 call plate/quận -> 52-63 call (1 cột + 1
-  // shop-sign-text nữa là 53-64 renderable/quận). Mỗi mặt biển =
-  // 1 instance (vị trí + yaw + scale y hệt Mesh cũ); three tự tính
-  // boundingSphere của InstancedMesh theo toàn bộ instance nên mesh
-  // không bị cull oan (cột InstancedMesh sẵn có cũng vậy — đã chạy
-  // đúng từ trước, khác họ bug boundingSphere cache đợt 21).
-  // Chia theo ô (đợt 32 signsplit): batch theo tên phủ cả quận nên
-  // boundingSphere mỗi mesh phủ cả quận → không bao giờ bị frustum-
-  // cull, lúc nào cũng vẽ (audit đợt 31 §1: GH tăng call ở spawn
-  // sau batch chính vì vậy). Nên mỗi (tên, ô 250m) là 1 InstancedMesh
-  // riêng — boundingSphere chỉ phủ 1 ô, mesh ngoài frustum được cull
-  // như Mesh rời ngày xưa; số instance/texture không đổi, chỉ tăng
-  // số mesh worst-case (111-163/quận, renderable 113-165, vẫn dưới
-  // 193 trước batch). Mặt biển nào cũng nằm gọn trong 1 ô (2 mặt
-  // của 1 biển chỉ lệch nhau 0,024m — trừ khi đúng vạch biên ô thì
-  // 2 mặt rơi 2 mesh khác nhau, vẫn đúng vị trí).
-  const plateGeo = new THREE.PlaneGeometry(1, 1);
-  const matByName = new Map<string, THREE.MeshBasicMaterial>();
-  const getMat = (name: string): THREE.MeshBasicMaterial => {
-    let mat = matByName.get(name);
-    if (mat) return mat;
-    const tex = makeSignTexture(name);
-    if (tex) textures.push(tex);
-    // Ghi tên cả khi chạy node không có document (texture thật chỉ
-    // tạo được ở browser) — textureNames = tên khác nhau có biển.
-    textureNames.push(name);
-    mat = new THREE.MeshBasicMaterial(tex ? { map: tex } : { color: 0x0d4da1 });
-    matByName.set(name, mat);
-    return mat;
-  };
-  interface PlateFace { x: number; y: number; z: number; yaw: number; w: number; h: number }
-  const batches = new Map<string, { mat: THREE.MeshBasicMaterial; faces: PlateFace[] }>();
+  // Biển: ATLAS (đợt 34 signalatlas, thay thế signsplit đợt 32):
+  // mọi tên đường khác nhau của quận vẽ vào 1 canvas duy nhất
+  // (1 ô 512×128 / tên, 8 cột) → 1 CanvasTexture + 1
+  // MeshBasicMaterial cho mọi mặt biển. Mỗi mặt biển = 1 instance
+  // của 1 InstancedMesh duy nhất (PlaneGeometry(1,1) chung, scale
+  // theo độ dài tên như Mesh cũ); UV từng instance trỏ vào ô atlas
+  // của tên mình qua attribute aAtlasUV (vec4 u0,v0,u1,v1) mà shader
+  // remap trong onBeforeCompile (vMapUv = mix(min, max, vMapUv)).
+  // 2 mặt của 1 biển (trước/sau đều đọc được, không lật chữ như
+  // DoubleSide) chỉ lệch nhau 0,024m theo pháp tuyến, yaw lệch π.
+  // Không còn 1 texture / tên (83–127 texture rời/quận) hay 1 mesh /
+  // (tên, ô 250m) (111–163 mesh/quận): group biển còn 1 cột + 1
+  // plate (+ 1 shop-sign-text do cityMesh add sau) = 3 renderable.
+  // Plate luôn vẽ (boundingSphere 1 mesh phủ cả quận) nhưng chỉ là
+  // 1 call cho ≤ 384 instance × 2 tri — rẻ hơn nhiều so với vẽ
+  // từng mesh (tên, ô) khi vào frustum.
+  const textureNames = [...new Set(
+    signs.flatMap((s) => s.plates.map((p) => p.name)),
+  )].sort();
+  const atlas = buildStreetSignAtlas(textureNames);
+  if (atlas.texture) textures.push(atlas.texture);
   let plateCount = 0;
-  for (const s of signs) {
-    for (const p of s.plates) {
-      const nx = Math.sin(p.yaw), nz = Math.cos(p.yaw); // mặt trước
-      for (const side of [1, -1]) {
-        const fx = s.x + nx * 0.012 * side, fz = s.z + nz * 0.012 * side;
-        const key = `${p.name}\n${signCellKey(fx, fz)}`;
-        let b = batches.get(key);
-        if (!b) { b = { mat: getMat(p.name), faces: [] }; batches.set(key, b); }
-        b.faces.push({
-          x: fx, y: p.y, z: fz,
-          yaw: side === 1 ? p.yaw : p.yaw + Math.PI, w: p.w, h: p.h,
-        });
-        plateCount++;
+  let plateMeshCount = 0;
+  if (signs.length > 0) {
+    const plateGeo = new THREE.PlaneGeometry(1, 1);
+    const plateMat = new THREE.MeshBasicMaterial(
+      atlas.texture ? { map: atlas.texture } : { color: 0x0d4da1 },
+    );
+    plateMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = 'attribute vec4 aAtlasUV;\n' + shader.vertexShader.replace(
+        '#include <uv_vertex>',
+        '#include <uv_vertex>\n#ifdef USE_MAP\n\tvMapUv = mix( aAtlasUV.xy, aAtlasUV.zw, vMapUv );\n#endif',
+      );
+    };
+    // Program cache: material này là material duy nhất dùng
+    // aAtlasUV — key riêng để không lẫn với MeshBasicMaterial khác.
+    plateMat.customProgramCacheKey = () => 'street-sign-atlas';
+    const totalFaces = signs.length * 4;
+    const plateMesh = new THREE.InstancedMesh(plateGeo, plateMat, totalFaces);
+    const uvData = new Float32Array(totalFaces * 4);
+    const dummy = new THREE.Object3D();
+    for (const s of signs) {
+      for (const p of s.plates) {
+        const rect = atlas.rects.get(p.name);
+        const nx = Math.sin(p.yaw), nz = Math.cos(p.yaw); // mặt trước
+        for (const side of [1, -1]) {
+          const i = plateCount;
+          dummy.position.set(s.x + nx * 0.012 * side, p.y, s.z + nz * 0.012 * side);
+          dummy.rotation.set(0, side === 1 ? p.yaw : p.yaw + Math.PI, 0);
+          dummy.scale.set(p.w, p.h, 1);
+          dummy.updateMatrix();
+          plateMesh.setMatrixAt(i, dummy.matrix);
+          if (rect) {
+            uvData[i * 4] = rect.u0;
+            uvData[i * 4 + 1] = rect.v0;
+            uvData[i * 4 + 2] = rect.u1;
+            uvData[i * 4 + 3] = rect.v1;
+          }
+          plateCount++;
+        }
       }
     }
-  }
-  const dummy = new THREE.Object3D();
-  for (const { mat, faces } of batches.values()) {
-    const mesh = new THREE.InstancedMesh(plateGeo, mat, faces.length);
-    faces.forEach((f, i) => {
-      dummy.position.set(f.x, f.y, f.z);
-      dummy.rotation.set(0, f.yaw, 0);
-      dummy.scale.set(f.w, f.h, 1);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    group.add(mesh);
+    plateMesh.instanceMatrix.needsUpdate = true;
+    plateGeo.setAttribute('aAtlasUV', new THREE.InstancedBufferAttribute(uvData, 4));
+    group.add(plateMesh);
+    plateMeshCount = 1;
   }
 
   return {
@@ -501,7 +575,9 @@ export function buildStreetSigns(map: GameMap): StreetSignBuildResult {
     textureNames,
     poleCount: signs.length,
     plateCount,
-    plateMeshCount: batches.size,
+    plateMeshCount,
+    atlasCols: atlas.cols,
+    atlasRows: atlas.rows,
     dispose: () => { for (const t of textures) t.dispose(); },
   };
 }
