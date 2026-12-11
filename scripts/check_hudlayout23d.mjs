@@ -47,8 +47,8 @@ check('prompt [E] desktop bottom: 152px (không còn 96px che hotbar)',
   html.includes('bottom: 152px') && !html.includes('bottom: 96px'), '');
 check('prompt [E] mobile portrait bottom: 240px (qua mép trên #hud-bot ~227px)',
   b7.includes('#interact-prompt { bottom: 240px; }'), '');
-check('prompt [E] màn ngắn tách desktop 166px / touch 250px (đợt 26 promptbag: đo thật 844×390 touch #hud-bot mép trên ~218, ngưỡng autotest 215, nên 166px vẫn đè 9px; touch giữ 250px thì đáy prompt y 140, qua đỉnh cụm 1 hàng 162; desktop lùn 1396×450 #hud-bot mép trên y 346 nên 166px khe 62px, còn 250px lơ lửng cách 146px)',
-  b7.includes('#interact-prompt { bottom: 166px; }')
+check('prompt [E] màn ngắn tách desktop 180px / touch 250px (đợt 27 hudwrap: đo thật 844×390 touch #hud-bot mép trên ~218, ngưỡng autotest 215, nên 180px khe 8px với #hud-bot; touch giữ 250px thì đáy prompt y 140, qua đỉnh cụm 1 hàng 162; desktop lùn 1396×450 #hud-bot mép trên y 278 nên 180px khe 8px, còn 250px lơ lửng cách 78px)',
+  b7.includes('#interact-prompt { bottom: 180px; }')
   && b7.includes('@media (max-height: 500px) and (pointer: coarse)')
   && b7.includes('#interact-prompt { bottom: 250px; }'), '');
 

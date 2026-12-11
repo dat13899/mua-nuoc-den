@@ -11821,7 +11821,12 @@ export class Autotest3D {
   }
 
   /** Đợt 26 promptbag (việc 3/4, bugfix/regression narrowhud): prompt
-   *  [E] tách desktop 166px / touch 250px + dòng Túi nowrap.
+   *  [E] tách desktop 180px / touch 250px + dòng Túi nowrap.
+   *  Đợt 27 hudwrap: wrap bot-btns màn ngắn → #hud-bot cao 162px,
+   *  mép trên y 278 ở 1396×450 nên prompt desktop nâng 166→180px
+   *  (đáy y 270, khe 8px); ngưỡng khe desktop 30→6px (hình học cố
+   *  định theo CSS, khe 8px đo thật, không còn dư 30px như thời
+   *  bot 1 hàng).
    *  Đo thật trên master e5dd1a34 (driver promptbag-measure.js):
    *  1396×450 desktop lùn bottom 250px → prompt y 169–200, cách
    *  #hud-bot (mép trên y 346) tới 146px; 844×390 touch bottom 250px
@@ -11874,7 +11879,7 @@ export class Autotest3D {
         }
       }
     }
-    if (plainBottom !== '166px') return fail(`thiếu/chưa đúng rule màn ngắn: #interact-prompt bottom: 166px (đọc được "${plainBottom}")`);
+    if (plainBottom !== '180px') return fail(`thiếu/chưa đúng rule màn ngắn: #interact-prompt bottom: 180px (đọc được "${plainBottom}")`);
     if (coarseBottom !== '250px') return fail(`thiếu/chưa đúng rule touch: #interact-prompt bottom: 250px trong (pointer: coarse) (đọc được "${coarseBottom}")`);
     if (bagWs !== 'nowrap' || bagOv !== 'hidden' || bagTe !== 'ellipsis') return fail(`thiếu/chưa đúng rule dòng Túi: #hud-bag-line nowrap/hidden/ellipsis (đọc được "${bagWs}/${bagOv}/${bagTe}")`);
     // 2) Hình học thật: ép prompt hiện (vị trí thuần CSS) rồi đo.
@@ -11900,8 +11905,8 @@ export class Autotest3D {
         if (acts && pr.bottom > acts.top - 10) return fail(`prompt touch đáy y ${pr.bottom.toFixed(0)} chỉ cách đỉnh cụm ${acts.top.toFixed(0)} ${(acts.top - pr.bottom).toFixed(0)}px (cần ≥ 10px) (${vw}×${vh})`);
         if (acts && overlaps(pr, acts)) return fail(`prompt vẫn đè cụm nút cảm ứng (${vw}×${vh})`);
       } else if (vw > 1020) {
-        if (compBottom !== '166px') return fail(`màn ngắn desktop mà prompt bottom tính được "${compBottom}" (cần 166px) (${vw}×${vh})`);
-        if (bot && bot.top - pr.bottom < 30) return fail(`prompt desktop đáy y ${pr.bottom.toFixed(0)} chỉ cách mép trên #hud-bot ${bot.top.toFixed(0)} ${(bot.top - pr.bottom).toFixed(0)}px (cần ≥ 30px) (${vw}×${vh})`);
+        if (compBottom !== '180px') return fail(`màn ngắn desktop mà prompt bottom tính được "${compBottom}" (cần 180px) (${vw}×${vh})`);
+        if (bot && bot.top - pr.bottom < 6) return fail(`prompt desktop đáy y ${pr.bottom.toFixed(0)} chỉ cách mép trên #hud-bot ${bot.top.toFixed(0)} ${(bot.top - pr.bottom).toFixed(0)}px (cần ≥ 6px) (${vw}×${vh})`);
       }
       if (bot && overlaps(pr, bot)) return fail(`prompt vẫn đè #hud-bot (${vw}×${vh})`);
     }
@@ -11917,7 +11922,7 @@ export class Autotest3D {
     const overflows = bagLine.scrollWidth > bagLine.clientWidth + 1;
     wEl.textContent = prevW;
     if (overflows && lines !== 1) return fail(`dòng Túi gãy ${lines} dòng khi tràn (scrollW ${bagLine.scrollWidth} > clientW ${bagLine.clientWidth}) — cần 1 dòng + ellipsis (${vw}×${vh})`);
-    return atOk(`prompt ${vw}×${vh} ${coarse ? 'touch' : 'desktop'}: bottom ${compBottom}, đáy y ${pr.bottom.toFixed(0)}${bot ? `, khe #hud-bot ${(bot.top - pr.bottom).toFixed(0)}px` : ''}${acts ? `, khe cụm ${(acts.top - pr.bottom).toFixed(0)}px` : ''}; dòng Túi túi 15,0 kg ${lines} dòng${overflows ? ' (tràn, ellipsis)' : ' (vừa khít)'}; rule tách 166px/250px + #hud-bag-line nowrap đủ`);
+    return atOk(`prompt ${vw}×${vh} ${coarse ? 'touch' : 'desktop'}: bottom ${compBottom}, đáy y ${pr.bottom.toFixed(0)}${bot ? `, khe #hud-bot ${(bot.top - pr.bottom).toFixed(0)}px` : ''}${acts ? `, khe cụm ${(acts.top - pr.bottom).toFixed(0)}px` : ''}; dòng Túi túi 15,0 kg ${lines} dòng${overflows ? ' (tràn, ellipsis)' : ' (vừa khít)'}; rule tách 180px/250px + #hud-bag-line nowrap đủ`);
   }
 
   /** Đợt 24 streetpolish (việc 1/4): dải tầng trệt + bỏ nón sáng +

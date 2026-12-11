@@ -228,6 +228,7 @@ const CHECKS = [
   'check_playernight3d.mjs',
   'check_bandall3d.mjs',
   'check_promptbag3d.mjs',
+  'check_hudwrap3d.mjs',
   'check_dishloot3d.mjs',
   'check_computedoor3d.mjs',
 ];
