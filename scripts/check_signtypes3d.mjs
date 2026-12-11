@@ -5,8 +5,9 @@
 //   chùa, "CẮT TÓC" trên cơ quan).
 // - Sau: school/religious/government không có biển
 //   (shopKindForCat trả -1, gate ở planCityDetails); bệnh viện
-//   giữ THUỐC TÂY (70 biển); còn lại giữ hash. bands = signs
-//   nên dải tầng trệt giảm cùng số biển (−180 biển, −~1.440 tris).
+//   giữ THUỐC TÂY (70 biển); còn lại giữ hash. Đợt 26 bandall:
+//   dải tầng trệt giờ là 1/nhà (bands = doors), không còn
+//   bands = signs nên dải không giảm cùng số biển nữa.
 // - Số liệu đo thật từ map (planCityDetails, 2026-12-11):
 //   biển trước/sau: HC 1673→1642, PC 6098→6049, GH 2196→2157,
 //   BM 1458→1397 (bỏ 180: trường 105, tôn giáo 32, cơ quan 43);
@@ -123,9 +124,10 @@ for (const zone of Object.keys(BOUNDS)) {
   }
   assert(signlessSeen === 0, `${zone}: ${signlessSeen} signs on school/religious/government (must be 0)`);
   assert(hospitalSeen === bound.hospital, `${zone}: hospital signs ${hospitalSeen} != expected ${bound.hospital}`);
-  // 2c) Dải tầng trệt 1/biển (giảm cùng số biển) + ngân sách.
-  assert(res.shopFront.bands === res.shopFront.signs,
-    `${zone}: bands (${res.shopFront.bands}) must equal signs (${res.shopFront.signs})`);
+  // 2c) Đợt 26 bandall: dải tầng trệt 1/nhà (1/cửa) — không còn
+  // 1/biển; bands = doors, không giảm cùng số biển nữa + ngân sách.
+  assert(res.shopFront.bands === details.doors.length,
+    `${zone}: bands (${res.shopFront.bands}) must equal houses/doors (${details.doors.length})`);
   assert(res.stats.triangles < bound.tris,
     `${zone}: triangles ${res.stats.triangles} >= ceiling ${bound.tris}`);
   assert(res.stats.drawCallsEst <= bound.drawCalls,

@@ -90,7 +90,8 @@ export interface City3DBuildResult {
   setPuddleWetness: (f: number) => void;
   getPuddleWetness: () => number;
   /** Đợt 21 shopsigns — biển chữ + props mặt phố của quận đang build.
-   *  Đợt 24 streetpolish: bands = số dải tầng trệt (1 / biển). */
+   *  Đợt 24 streetpolish: bands = số dải tầng trệt (1 / biển).
+   *  Đợt 26 bandall: bands = số dải tầng trệt (1 / nhà, 1 / cửa). */
   shopFront: { signs: number; textQuads: number; motorbikes: number; stalls: number; pots: number; bins: number; bands: number };
   /** Đợt 25 trashloot — plan props mặt phố đầy đủ (vị trí từng xe
    *  máy / sạp / chậu / thùng) để entry [E] tìm thùng rác gần nhất
@@ -366,10 +367,26 @@ export interface CitySign {
   edgeLen: number;
 }
 
+/** Đợt 26 bandall — dải tầng trệt: 1 dải / nhà (1 / cửa), không
+ *  chỉ nhà có biển. Dùng đúng hình học cửa (mid/nx/edgeLen) mà
+ *  biển đang dùng; `w` tính y hệt công thức rộng biển để dải
+ *  nhà có biển giữ nguyên hình học cũ. */
+export interface CityBand {
+  bIdx: number;
+  x: number; z: number;
+  nx: number; nz: number;
+  ux: number; uz: number;
+  /** Rộng "biển" tương đương — dải rộng = min(edgeLen, max(w + 1, 3)). */
+  w: number;
+  /** Độ dài cạnh tường mặt tiền (m) — dải không vượt quá tường. */
+  edgeLen: number;
+}
+
 /** Đợt 24 streetpolish — dải tầng trệt: quad tối hơn tường 1 nấc,
- *  0–2,9m trên tường mặt phố của nhà có biển (dưới mái hiên 2,95m
- *  và biển 3,05m), đọc ra "tầng trệt" mà không cần texture mới.
- *  1 quad (2 tris) / biển, gộp vào mesh nhà (+0 draw call).
+ *  0–2,9m trên tường mặt phố của mọi nhà (đợt 26 bandall: trước
+ *  đây chỉ nhà có biển; dưới mái hiên 2,95m và biển 3,05m), đọc
+ *  ra "tầng trệt" mà không cần texture mới.
+ *  1 quad (2 tris) / nhà, gộp vào mesh nhà (+0 draw call).
  *  Tường đã có AO dọc (đáy ×0,88, đỉnh ×1,0) nên dải phải tối
  *  hẳn hơn ×0,78 ban đầu: ×0,78 chỉ tối hơn tường ngay trên nó
  *  (~×0,92 ở y=2,9m) có ~7% trên màn (0,78 linear -> ~0,89
@@ -400,6 +417,9 @@ export interface CityDetails {
   balconies: CityBalcony[];
   awnings: CityAwning[];
   signs: CitySign[];
+  /** Đợt 26 bandall — dải tầng trệt: 1 dải / cửa (mọi nhà),
+   *  cùng thứ tự bIdx với doors. */
+  bands: CityBand[];
   /** bIdx of low flat-roof houses that get a parapet rim. */
   parapets: number[];
   /** bIdx of rectangular low houses that get a gable roof. */
@@ -710,6 +730,7 @@ export function planCityDetails(map: GameMap, power?: CityPowerOpts): CityDetail
   const balconies: CityBalcony[] = [];
   const awnings: CityAwning[] = [];
   const signs: CitySign[] = [];
+  const bands: CityBand[] = [];
   const parapets: number[] = [];
   const slopedRoofs: number[] = [];
   const roofBoxes: CityRoofBox[] = [];
@@ -733,6 +754,16 @@ export function planCityDetails(map: GameMap, power?: CityPowerOpts): CityDetail
       h: CITY_DOOR_H,
       edgeLen: Math.hypot(door.edge[2] - door.edge[0], door.edge[3] - door.edge[1]),
       roadDist: nearestRoadDist(door.mid.x, door.mid.y),
+    });
+    // Đợt 26 bandall — dải tầng trệt cho MỌI nhà (1/cửa): dùng đúng
+    // hình học cửa; w tính y hệt rộng biển nên nhà có biển giữ
+    // nguyên dải cũ (bandW = min(edgeLen, max(w + 1, 3))).
+    bands.push({
+      bIdx,
+      x: door.mid.x, z: door.mid.y,
+      nx: door.nx, nz: door.ny, ux: door.ux, uz: door.uy,
+      w: Math.min(CITY_DOOR_W + 1.2, Math.max(1.0, doors[doors.length - 1].edgeLen * 0.8)),
+      edgeLen: doors[doors.length - 1].edgeLen,
     });
 
     // Window floors: one row per ~3.2m of height, capped at 3 (towers keep
@@ -1015,7 +1046,7 @@ export function planCityDetails(map: GameMap, power?: CityPowerOpts): CityDetail
     }
   }
 
-  return { windows, litWindows, doors, trees, balconies, awnings, signs, parapets, slopedRoofs, roofBoxes };
+  return { windows, litWindows, doors, trees, balconies, awnings, signs, bands, parapets, slopedRoofs, roofBoxes };
 }
 
 // --- B2 streets / lakeside (plan thuần, không THREE) -------------------------
@@ -2582,7 +2613,7 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
   const litRanges = new Map<number, { start: number; count: number }>();
   const seenNames = new Set<string>();
   let winPtr = 0, litPtr = 0, doorPtr = 0;
-  let balPtr = 0, awnPtr = 0, signPtr = 0, boxPtr = 0;
+  let balPtr = 0, awnPtr = 0, signPtr = 0, bandPtr = 0, boxPtr = 0;
   const parapetSet = new Set(details.parapets);
   const slopedSet = new Set(details.slopedRoofs);
 
@@ -2810,16 +2841,21 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
       // Front valance (darker shade of the awning colour).
       pushWallQuad(bldBuilder, aw.x + aw.nx * d, yOut - 0.09, aw.z + aw.nz * d, aw.ux, aw.uz, aw.nx, aw.nz, wSign, aw.w, 0.18, 0, [aw.color[0] * 0.7, aw.color[1] * 0.7, aw.color[2] * 0.7]);
     }
+    while (bandPtr < details.bands.length && details.bands[bandPtr].bIdx < bIdx) bandPtr++;
+    if (bandPtr < details.bands.length && details.bands[bandPtr].bIdx === bIdx) {
+      const bd = details.bands[bandPtr++];
+      // Đợt 26 bandall — dải tầng trệt cho MỌI nhà (trước đây chỉ
+      // nhà có biển): nền tối sau cửa (offset 0.01: trước tường 0,
+      // sau khung cửa/biển 0.02). Rộng = w + 1m (0,5m mỗi bên),
+      // tối thiểu 3m, không vượt cạnh tường mặt tiền;
+      // 1 quad = 2 tris / nhà, vào mesh nhà.
+      const bandW = Math.min(bd.edgeLen, Math.max(bd.w + 1.0, 3.0));
+      const bandCol: [number, number, number] = [wall[0] * CITY_BAND_DIM, wall[1] * CITY_BAND_DIM, wall[2] * CITY_BAND_DIM];
+      pushWallQuad(bldBuilder, bd.x, CITY_BAND_H / 2, bd.z, bd.ux, bd.uz, bd.nx, bd.nz, wSign, bandW, CITY_BAND_H, CITY_BAND_OFF, bandCol);
+    }
     while (signPtr < details.signs.length && details.signs[signPtr].bIdx < bIdx) signPtr++;
     if (signPtr < details.signs.length && details.signs[signPtr].bIdx === bIdx) {
       const sg = details.signs[signPtr++];
-      // Đợt 24 streetpolish — dải tầng trệt: nền tối sau cửa/biển
-      // (offset 0.01: trước tường 0, sau khung cửa/biển 0.02).
-      // Rộng = biển + 1m (0,5m mỗi bên), tối thiểu 3m, không vượt
-      // cạnh tường mặt tiền; 1 quad = 2 tris / biển, vào mesh nhà.
-      const bandW = Math.min(sg.edgeLen, Math.max(sg.w + 1.0, 3.0));
-      const bandCol: [number, number, number] = [wall[0] * CITY_BAND_DIM, wall[1] * CITY_BAND_DIM, wall[2] * CITY_BAND_DIM];
-      pushWallQuad(bldBuilder, sg.x, CITY_BAND_H / 2, sg.z, sg.ux, sg.uz, sg.nx, sg.nz, wSign, bandW, CITY_BAND_H, CITY_BAND_OFF, bandCol);
       pushWallQuad(bldBuilder, sg.x, sg.y, sg.z, sg.ux, sg.uz, sg.nx, sg.nz, wSign, sg.w + 0.14, sg.h + 0.14, 0.02, [0.16, 0.14, 0.12]);
       pushWallQuad(bldBuilder, sg.x, sg.y, sg.z, sg.ux, sg.uz, sg.nx, sg.nz, wSign, sg.w, sg.h, 0.05, sg.color);
     }
@@ -3467,7 +3503,7 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
       stalls: shopFront.stalls.length,
       pots: shopFront.pots.length,
       bins: shopFront.bins.length,
-      bands: details.signs.length,
+      bands: details.bands.length,
     },
     shopFrontProps: shopFront,
     street,
