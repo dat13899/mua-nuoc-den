@@ -1,0 +1,197 @@
+// check_dsgraphics3d.mjs — đợt 30 việc 1/4: gộp hệ đồ họa lai 2D kiểu
+// Don't Starve (cây billboard + tường/decal + nội thất sprite) vào
+// master sau cờ, mặc định TẮT.
+// - ?dstree=1: 5 mẫu cây billboard trụ (lá rộng 40% / phượng 20% /
+//   cau 15% / thông 15% / đa 10%), sway ±0,05 rad, bóng blob, chìm gốc
+//   tắt mặc định (?sink=1 mới bật chìm −0,25m).
+// - ?dshouse=1: texture vữa vàng nổi khối seamless lát mặt hộp nhà thật
+//   (h ≤ 15m) + decal phẳng cửa sổ/cửa/lan can/biển đặt đúng vị trí thật
+//   + nội thất TV/bàn/bếp/kệ thành sprite billboard trụ.
+// - PLACEHOLDER: toàn bộ texture là ảnh AI làm mẫu test tạm — art cuối
+//   vẽ lại bằng tay/Aseprite sau (ghi ở đầu dstree3d.ts / dshouse3d.ts
+//   và README); check này chỉ pin wiring + kích thước, không pin art.
+// Pure-logic self-check (node, no browser): cờ mặc định tắt (bundle
+// node), hàm tạo tồn tại, texture được tham chiếu + file tồn tại,
+// kích thước decal/sprite theo đồ thật, decal đặt đúng vị trí thật.
+// Run: node scripts/check_dsgraphics3d.mjs
+// Fail-on-old (tĩnh, không cần Playwright): FAILS on master 75d38754
+// (không có dstree3d.ts / dshouse3d.ts, không có cờ ?dstree/?dshouse).
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
+import { readFileSync, existsSync } from 'node:fs';
+
+let failures = 0;
+let checks = 0;
+const fail = (msg) => { failures++; console.log(`FAIL: ${msg}`); };
+const ok = () => { checks++; };
+const assert = (cond, msg) => { if (cond) ok(); else fail(msg); };
+const approx = (a, b) => Math.abs(a - b) < 1e-9;
+
+const out = join(tmpdir(), 'check-dsgraphics3d-bundle.mjs');
+try {
+  buildSync({ entryPoints: ['scripts/check-dsgraphics3d-entry.ts'], bundle: true, format: 'esm', outfile: out, logLevel: 'silent' });
+} catch (e) {
+  console.log(`FAIL: esbuild bundle failed (dstree3d/dshouse3d missing?): ${e.message}`);
+  process.exit(1);
+}
+const m = await import(pathToFileURL(out).href);
+const {
+  DSTREE_ENABLED, DSTREE_SINK_ENABLED, DSTREE_TREE_HEIGHT,
+  DSHOUSE_ENABLED, DSHOUSE_MAX_H, DSHOUSE_DECAL_OFF, DSHOUSE_DOOR_DECAL_OFF,
+  DS_DECAL_DEFS, DS_FURN_SPRITES,
+  dsWinDecalSize, dsDoorDecalSize, dsRailingDecalSize, dsSignDecalSize,
+  dsFurnSpriteSize,
+} = m;
+
+const dstreeSrc = readFileSync('src/renderer3d/dstree3d.ts', 'utf8');
+const dshouseSrc = readFileSync('src/renderer3d/dshouse3d.ts', 'utf8');
+const citySrc = readFileSync('src/renderer3d/cityMesh.ts', 'utf8');
+const interiorSrc = readFileSync('src/renderer3d/interior3d.ts', 'utf8');
+const autotestSrc = readFileSync('src/renderer3d/autotest3d.ts', 'utf8');
+const expectedSrc = readFileSync('scripts/check_autotest3d.mjs', 'utf8');
+const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
+
+// ---------- 1) Cờ tồn tại và MẶC ĐỊNH TẮT ----------
+// Trong node (không có window) cả 3 cờ đều false — game không đổi gì
+// khi boot không cờ; cờ chỉ bật khi URL có đúng giá trị '1'.
+assert(DSTREE_ENABLED === false, 'DSTREE_ENABLED must be false in node (default off, no ?dstree=1)');
+assert(DSHOUSE_ENABLED === false, 'DSHOUSE_ENABLED must be false in node (default off, no ?dshouse=1)');
+assert(DSTREE_SINK_ENABLED === false, 'DSTREE_SINK_ENABLED must be false in node (default no sink, no ?sink=1)');
+assert(dstreeSrc.includes("get('dstree') === '1'"), "dstree flag must read exactly get('dstree') === '1'");
+assert(dshouseSrc.includes("get('dshouse') === '1'"), "dshouse flag must read exactly get('dshouse') === '1'");
+assert(dstreeSrc.includes("get('sink') === '1'"), "sink flag must read exactly get('sink') === '1'");
+// Placeholder phải ghi rõ ở đầu file + README (art AI chỉ là mẫu test).
+assert(dstreeSrc.startsWith('// PLACEHOLDER'), 'dstree3d.ts must start with the PLACEHOLDER note (AI art is a temp sample)');
+assert(dshouseSrc.startsWith('// PLACEHOLDER'), 'dshouse3d.ts must start with the PLACEHOLDER note (AI art is a temp sample)');
+assert(readFileSync('README.md', 'utf8').includes('PLACEHOLDER'), 'README must record the AI-art placeholder note');
+
+// ---------- 2) Hàm tạo billboard / tường / decal tồn tại ----------
+// (chỉ pin sự tồn tại của chính tính năng này, không pin đuôi mảng)
+assert(dstreeSrc.includes('export function createDstreeBillboards'), 'createDstreeBillboards must exist in dstree3d.ts');
+assert(dshouseSrc.includes('export function loadDshouseWallTexture'), 'loadDshouseWallTexture must exist in dshouse3d.ts');
+assert(dshouseSrc.includes('export function createDshouseDecals'), 'createDshouseDecals must exist in dshouse3d.ts');
+assert(dshouseSrc.includes('export function createDsFurnSprite'), 'createDsFurnSprite must exist in dshouse3d.ts');
+assert(DSTREE_TREE_HEIGHT === 5.4, 'DSTREE_TREE_HEIGHT must be 5.4 (matches the 3D tree height it replaces)');
+assert(DSHOUSE_MAX_H === 15, 'DSHOUSE_MAX_H must be 15 (only houses h <= 15m use the 2D wall)');
+assert(DSHOUSE_DECAL_OFF === 0.05, 'DSHOUSE_DECAL_OFF must be 0.05 (outside the 3D window glass at 0.045m)');
+assert(DSHOUSE_DOOR_DECAL_OFF === 0.16, 'DSHOUSE_DOOR_DECAL_OFF must be 0.16 (covers the closed door panel at 0.15m)');
+// Billboard trụ xoay quanh Y (onBeforeCompile thay project_vertex) +
+// bóng blob dưới gốc + alphaTest (không transparent, tránh lỗi sort).
+assert(dstreeSrc.includes('onBeforeCompile'), 'billboard must use onBeforeCompile for the Y-axis billboard vertex shader');
+assert(dstreeSrc.includes('alphaTest: 0.5'), 'billboard material must use alphaTest 0.5 (no transparent sorting issues)');
+assert(dstreeSrc.includes("group.name = 'dstree-billboards'"), "billboard group must be named 'dstree-billboards' (autotest hook)");
+assert(dshouseSrc.includes('userData.dsSprite = true'), 'furniture sprite must be marked userData.dsSprite (autotest hook)');
+
+// ---------- 3) Wiring: cityMesh / interior3d chỉ dùng DS khi cờ bật ----------
+assert(citySrc.includes("from './dstree3d'") && citySrc.includes('DSTREE_ENABLED'), 'cityMesh must import DSTREE_ENABLED from dstree3d');
+assert(citySrc.includes("from './dshouse3d'") && citySrc.includes('DSHOUSE_ENABLED'), 'cityMesh must import DSHOUSE_ENABLED from dshouse3d');
+assert(citySrc.includes('createDstreeBillboards(treeSpots)'), 'cityMesh must build billboards from the real tree spots when ?dstree=1');
+assert(citySrc.includes('createDshouseDecals(decalSpots, decalIndex)'), 'cityMesh must build decals from the real decal spots when ?dshouse=1');
+assert(citySrc.includes('loadDshouseWallTexture()'), 'cityMesh must load the 2D wall texture for the wall mesh');
+assert(citySrc.includes('const wall2dOn = DSHOUSE_ENABLED && h <= DSHOUSE_MAX_H'), '2D wall must be gated on DSHOUSE_ENABLED and house height (wall2dOn)');
+assert(citySrc.includes('} else if (treeSpots.length > 0) {'), 'cityMesh must keep the 3D tree branch when ?dstree is off');
+assert(citySrc.includes('CylinderGeometry(0.22, 0.34, 2.6, 5)'), '3D tree trunk geometry must still exist (default-off path)');
+assert(interiorSrc.includes('DSHOUSE_ENABLED') && interiorSrc.includes('createDsFurnSprite'), 'interior3d must gate furniture sprites on DSHOUSE_ENABLED and call createDsFurnSprite');
+assert(interiorSrc.includes('DS_FURN_SPRITE_KINDS.has(f.kind)'), 'interior3d must only sprite furniture kinds that have a sprite (others stay 3D)');
+
+// ---------- 4) Texture được tham chiếu + file tồn tại ----------
+// Mỗi file texture mà code tham chiếu phải có thật trong public/textures.
+// 3 file crop sẵn nhưng CHƯA map (bonsai/pans/sofa) thì ghi rõ ở dưới,
+// không pin là "phải được tham chiếu" — chúng là placeholder chờ kind.
+const texFiles = (src) => [
+  // file: 'dstree-broadleaf.png' trong VARIANTS / DS_DECAL_DEFS /
+  // DS_FURN_SPRITES + literal '/textures/dswall-....png' (wall tile).
+  ...[...src.matchAll(/file: '([a-z0-9\-]+\.png)'/g)].map((x) => x[1]),
+  ...[...src.matchAll(/['"`]\/?textures\/([a-z0-9\-]+\.png)['"`]/g)].map((x) => x[1]),
+];
+const referenced = new Set([
+  ...texFiles(dstreeSrc),
+  ...texFiles(dshouseSrc),
+]);
+assert(referenced.size === 14, `dstree/dshouse code must reference exactly 14 texture files (5 tree + 4 decal + 4 furn + 1 wall tile, got ${referenced.size}: ${[...referenced].sort().join(', ')})`);
+for (const f of [...referenced].sort()) {
+  assert(existsSync(`public/textures/${f}`), `referenced texture public/textures/${f} must exist on disk`);
+  assert(dstreeSrc.includes(f) || dshouseSrc.includes(f), `texture ${f} must be referenced from dstree3d.ts or dshouse3d.ts`);
+}
+// 5 mẫu cây đúng tỉ lệ phân bổ trong task (lá rộng 40 / phượng 20 /
+// cau 15 / thông 15 / đa 10) — đọc từ source, không pin thứ tự mảng.
+for (const [file, share] of [
+  ['dstree-broadleaf.png', 0.4], ['dstree-phuong.png', 0.2], ['dstree-cau.png', 0.15],
+  ['dstree-evergreen.png', 0.15], ['dstree-da.png', 0.1],
+]) {
+  assert(dstreeSrc.includes(`file: '${file}'`), `tree variant ${file} must be defined in dstree3d.ts`);
+  assert(dstreeSrc.includes(`share: ${share}`), `tree variant ${file} must have share ${share}`);
+}
+// Decal 4 loại + nội thất 4 loại (khớp DS_DECAL_DEFS / DS_FURN_SPRITES).
+assert(JSON.stringify(Object.keys(DS_DECAL_DEFS).sort()) === JSON.stringify(['door', 'railing', 'sign', 'win']),
+  'DS_DECAL_DEFS must define exactly win/door/railing/sign');
+assert(JSON.stringify(Object.keys(DS_FURN_SPRITES).sort()) === JSON.stringify(['shelf', 'stove', 'table', 'tv']),
+  'DS_FURN_SPRITES must define exactly tv/table/stove/shelf');
+for (const kind of Object.keys(DS_DECAL_DEFS)) {
+  assert(existsSync(`public/textures/${DS_DECAL_DEFS[kind].file}`), `decal texture ${DS_DECAL_DEFS[kind].file} must exist on disk`);
+}
+for (const kind of Object.keys(DS_FURN_SPRITES)) {
+  assert(existsSync(`public/textures/${DS_FURN_SPRITES[kind].file}`), `furniture texture ${DS_FURN_SPRITES[kind].file} must exist on disk`);
+}
+assert(existsSync('public/textures/dswall-tile-xfade-relief.png'), 'wall tile dswall-tile-xfade-relief.png must exist on disk');
+// Crop sẵn nhưng chưa map — ghi rõ trạng thái, không fail nếu sau này
+// có kind mới map thêm (chỉ pin là hiện tại KHÔNG được tham chiếu).
+for (const f of ['dsfurn-bonsai.png', 'dsfurn-pans.png', 'dsfurn-sofa.png']) {
+  assert(existsSync(`public/textures/${f}`), `cropped-but-unmapped texture public/textures/${f} must still exist on disk`);
+  assert(!dshouseSrc.includes(f) && !interiorSrc.includes(f), `texture ${f} must currently be unreferenced (cropped, no game kind mapped yet)`);
+}
+
+// ---------- 5) Kích thước decal / sprite theo đồ thật ----------
+{
+  const w = dsWinDecalSize(1.25);
+  assert(w.h === 1.25 && approx(w.w, 1.25 * 499 / 512), 'window decal must be 1.25m tall (real window height) and width = height x aspect');
+  const d = dsDoorDecalSize(2.0);
+  assert(d.h === 2.0 && approx(d.w, 2.0 * 433 / 512), 'door decal must keep the real door height and width = height x aspect');
+  const r = dsRailingDecalSize(2.0);
+  assert(approx(r.w, 2.0) && r.h === 0.9, 'railing decal must span the real balcony width and be 0.9m tall (old 3D railing height)');
+  const s = dsSignDecalSize(1.0, 0.5);
+  assert(approx(s.w, 1.0) && approx(s.h, 1.0 / (422 / 153)), 'sign decal must fit inside the old sign frame keeping the image aspect (width-bound here)');
+  const tv = dsFurnSpriteSize('tv', { w: 1.2, h: 0.5 }, 0.86);
+  assert(tv.h === 0.86 && approx(tv.w, 0.86 * 384 / 512), 'TV sprite must be as tall as the real TV (0.86m)');
+  const sh = dsFurnSpriteSize('shelf', { w: 0.5, h: 1.5 }, 1.8);
+  assert(sh.w === 1.5 && approx(sh.h, 1.5 / (512 / 285)), 'shelf sprite must scale by the LONG side of the real shelf');
+  const unk = dsFurnSpriteSize('bed', { w: 1.0, h: 2.0 }, 0.6);
+  assert(unk.w === 1.0 && unk.h === 0.6, 'furniture without a sprite must fall back to its real size (stays 3D)');
+}
+
+// ---------- 6) Decal đặt đúng vị trí thật ----------
+// Mỗi decal lấy đúng tọa độ/hướng/kích thước của chi tiết 3D cũ mà nó
+// thay thế (details.windows / doors / balconies / signs của plan thật).
+assert(citySrc.includes("kind: 'win', x: win.x, y: win.y, z: win.z"), 'window decal must use the real window position (win.x/y/z)');
+assert(citySrc.includes('dsWinDecalSize(win.h)'), 'window decal size must derive from the real window height (win.h)');
+assert(citySrc.includes("kind: 'door', x: dq.x, y: dq.y, z: dq.z"), 'door decal must use the real door position (dq.x/y/z)');
+assert(citySrc.includes('dsDoorDecalSize(dq.h)'), 'door decal size must derive from the real door height (dq.h)');
+assert(citySrc.includes('dsRailingDecalSize(bc.w)'), 'railing decal size must derive from the real balcony width (bc.w)');
+assert(citySrc.includes('x: bc.x + bc.nx * bc.depth, y: bc.y + 0.45'), 'railing decal must sit on the outer edge of the real balcony slab');
+assert(citySrc.includes("kind: 'sign', x: sg.x, y: sg.y, z: sg.z"), 'sign decal must use the real sign position (sg.x/y/z)');
+assert(citySrc.includes('dsSignDecalSize(sg.w, sg.h)'), 'sign decal size must derive from the real sign size (sg.w/sg.h)');
+// Decal hướng theo pháp tuyến ngoài tường thật (nx/nz) + hướng dọc tường
+// thật (ux/uz) — không đặt theo hướng cố định.
+assert(citySrc.includes('ux: win.ux, uz: win.uz, nx: win.nx, nz: win.nz'), 'window decal must use the real wall normal + along-wall direction');
+assert(citySrc.includes('ux: dq.ux, uz: dq.uz, nx: dq.nx, nz: dq.nz'), 'door decal must use the real wall normal + along-wall direction');
+
+// ---------- 7) Autotest dsgraphics đăng ký đủ ----------
+// (chỉ pin sự tồn tại của chính tính năng này, không pin đuôi danh sách)
+assert(autotestSrc.includes("'dsgraphics'"), "AUTOTEST_NAMES must list 'dsgraphics'");
+assert(autotestSrc.includes('dsgraphics: () => this.autotestDsgraphics()'),
+  "dispatch map must route 'dsgraphics' to autotestDsgraphics");
+assert(autotestSrc.includes('async autotestDsgraphics()'),
+  'autotestDsgraphics method must exist');
+assert(autotestSrc.includes("dstree-billboards"),
+  'autotestDsgraphics must look for the dstree-billboards group in the scene');
+assert(autotestSrc.includes('dsSprite'),
+  'autotestDsgraphics must look for furniture sprites (userData.dsSprite) inside a house');
+assert(expectedSrc.includes("'dsgraphics'"), "EXPECTED_AUTOTESTS must list 'dsgraphics'");
+
+// ---------- 8) Đăng ký check vào check_all ----------
+assert(checkAll.includes('check_dsgraphics3d.mjs'), 'check_all.mjs must register check_dsgraphics3d.mjs');
+
+console.log(`dsgraphics checks: ${checks} passed, ${failures} failed`);
+process.exit(failures ? 1 : 0);

@@ -1,3 +1,4 @@
+// PLACEHOLDER (đợt 30): toàn bộ texture tường/decal/nội thất dưới đây là ẢNH AI làm mẫu test tạm — art cuối vẽ lại bằng tay/Aseprite sau, KHÔNG dán art AI vào game làm bản cuối.
 // PROTOTYPE — nhà 2D kiểu Don't Starve (?dshouse=1), HƯỚNG MỚI (user
 // chốt 2026-12-11, thay hướng facade cũ): tường là BỀ MẶT + chi tiết
 // là sprite RIÊNG — KHÔNG dán cả ảnh 1 ngôi nhà khác lên tường.

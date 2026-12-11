@@ -1,3 +1,4 @@
+// PLACEHOLDER (đợt 30): toàn bộ texture cây dưới đây là ẢNH AI làm mẫu test tạm — art cuối vẽ lại bằng tay/Aseprite sau, KHÔNG dán art AI vào game làm bản cuối.
 // PROTOTYPE — cây 2D billboard kiểu Don't Starve (?dstree=1).
 // Thành phố vẫn 3D; chỉ cây được thay bằng sprite 2D luôn xoay quanh
 // trục Y để hướng về camera (billboard TRỤ, đúng kiểu Don't Starve).

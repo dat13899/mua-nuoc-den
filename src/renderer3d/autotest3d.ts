@@ -36,6 +36,8 @@ import { closestBoundaryPoint, houseHasAlarm, ringingAlarmForHouse } from './pil
 import type { SupplyDropCrate } from './supplydrop3d';
 import type { City3DBuildResult } from './cityMesh';
 import { buildingColors3D, CITY_BAND_H, CITY_BAND_OFF, CURB_H, hash01, LAMP_GLOW_VERTS, LIT_COLORS_3D, LIT_WINDOW_VERTS, PHOENIX_RED, planCityDetails, planStreetDetails, ROAD_DROP } from './cityMesh';
+import { DSTREE_ENABLED } from './dstree3d';
+import { DSHOUSE_ENABLED, DS_FURN_SPRITE_KINDS } from './dshouse3d';
 import { PARKED_CAR_OFFSET } from './streetprops3d';
 import { SHOP_TYPES, SHOP_SIGNLESS_CATS, planShopFrontProps, shopKindForCat } from './shopsigns3d';
 import { planStreetSigns } from './streetsigns3d';
@@ -233,6 +235,7 @@ export const AUTOTEST_NAMES = [
   'animalsil',
   'signbatch',
   'foragepitch',
+  'dsgraphics',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -1100,6 +1103,81 @@ export class Autotest3D {
     }
     if (!found) return atFail('hái 6 lần ban ngày trên sân bóng mà không được món nào (tỉ lệ ~54%/lần)');
     return atOk('hái được đồ trên sân bóng (pitch) Phố Cổ ban ngày');
+  }
+
+  async autotestDsgraphics(): Promise<AutotestOutcome> {
+    // Đợt 30: hệ đồ họa lai 2D kiểu Don't Starve — cờ đọc lúc boot nên
+    // test này rẽ nhánh theo cờ có mặt trong URL: boot có cờ thì assert
+    // đồ 2D xuất hiện, boot không cờ thì assert game mặc định không đổi
+    // (không có mesh DS nào trong scene). Chạy 2 lần: 1 lần
+    // ?dstree=1&dshouse=1, 1 lần không cờ.
+    const countDs = (): { billboards: number; wall: number; decals: number; furn: number } => {
+      let billboards = 0, wall = 0, decals = 0, furn = 0;
+      this.h.scene.traverse((o) => {
+        if (o.name === 'dstree-billboards') {
+          o.traverse((c) => {
+            const im = c as THREE.InstancedMesh;
+            if ((im as unknown as { isInstancedMesh?: boolean }).isInstancedMesh) billboards += im.count;
+          });
+        }
+        const mesh = o as THREE.Mesh;
+        const mat = (mesh as unknown as { material?: { map?: { image?: { src?: string } } } }).material;
+        const src = mat?.map?.image?.src;
+        if (typeof src === 'string') {
+          if (src.includes('dswall-tile')) wall++;
+          else if (src.includes('dswall-')) {
+            const im = mesh as unknown as { isInstancedMesh?: boolean; count?: number };
+            decals += im.isInstancedMesh ? (im.count ?? 0) : 1;
+          }
+        }
+        if ((mesh as unknown as { userData?: { dsSprite?: boolean } }).userData?.dsSprite) furn++;
+      });
+      return { billboards, wall, decals, furn };
+    };
+    if (!DSTREE_ENABLED && !DSHOUSE_ENABLED) {
+      // Nhánh mặc định: cờ tắt, scene không được có mesh DS nào.
+      const c = countDs();
+      if (c.billboards > 0) return atFail(`không cờ mà vẫn có ${c.billboards} billboard cây trong scene`);
+      if (c.wall > 0 || c.decals > 0) return atFail(`không cờ mà vẫn có tường/decal 2D trong scene (tường ${c.wall}, decal ${c.decals})`);
+      if (c.furn > 0) return atFail(`không cờ mà vẫn có ${c.furn} sprite nội thất trong scene`);
+      return atOk('không cờ: game mặc định không đổi (không có billboard cây / tường / decal / sprite nội thất 2D)');
+    }
+    // Nhánh có cờ: từng hệ bật phải xuất hiện trong scene thật.
+    const c = countDs();
+    if (DSTREE_ENABLED && c.billboards === 0) {
+      return atFail('bật ?dstree=1 mà không thấy billboard cây nào (group dstree-billboards rỗng/vắng)');
+    }
+    if (DSHOUSE_ENABLED && c.wall === 0) {
+      return atFail('bật ?dshouse=1 mà không thấy mesh tường 2D nào (map dswall-tile vắng)');
+    }
+    if (DSHOUSE_ENABLED && c.decals === 0) {
+      return atFail('bật ?dshouse=1 mà không thấy decal tường nào (cửa sổ/cửa/lan can/biển vắng)');
+    }
+    if (DSHOUSE_ENABLED) {
+      // Sprite nội thất: vào nhà có đồ đã có sprite (tv/table/stove/
+      // shelf) rồi đếm mesh userData.dsSprite trong group nội thất.
+      const map = this.sim.currentMap;
+      if (!map) return atFail('không có map đang load');
+      let target: number | null = null;
+      for (let i = 0; i < map.buildings.length; i++) {
+        const furn = this.sim.interiorMgr.getInterior(map, i, 0).furniture;
+        if (furn.some((f) => DS_FURN_SPRITE_KINDS.has(f.kind))) { target = i; break; }
+      }
+      if (target === null) return atFail('không tìm được nhà nào có đồ nội thất đã có sprite (tv/table/stove/shelf) ở Hoàng Cầu');
+      const door = this.sim.interiorMgr.getDoor(map, target);
+      await this.autotestTeleport(this.h.state.zoneSlug, door.mid.x - door.nx * 2, door.mid.y - door.ny * 2, 'nhà đồ họa lai');
+      this.h.debug.debugEnterNearestHouse();
+      await this.autotestFrames(3);
+      const act = this.sim.interiorMgr.getActive();
+      if (!act || act.bIdx !== target) return atFail(`vào nhà mà interior là ${act?.bIdx} thay vì ${target}`);
+      let sprites = 0;
+      act.group.traverse((o) => {
+        if ((o as unknown as { userData?: { dsSprite?: boolean } }).userData?.dsSprite) sprites++;
+      });
+      if (sprites === 0) return atFail('bật ?dshouse=1 mà vào nhà không thấy sprite nội thất nào (userData.dsSprite vắng)');
+      return atOk(`?dstree=1&?dshouse=1: ${c.billboards} billboard cây + tường 2D + ${c.decals} decal + ${sprites} sprite nội thất trong nhà`);
+    }
+    return atOk(`?dstree=1: ${c.billboards} billboard cây trong scene`);
   }
 
   async autotestBicycle(): Promise<AutotestOutcome> {
@@ -14541,6 +14619,7 @@ export class Autotest3D {
     'e-priority': () => this.autotestEPriority(),
     forage: () => this.autotestForage(),
     foragepitch: () => this.autotestForagePitch(),
+    dsgraphics: () => this.autotestDsgraphics(),
     bicycle: () => this.autotestBicycle(),
     barter: () => this.autotestBarter(),
     lootrespawn: () => this.autotestLootRespawn(),
