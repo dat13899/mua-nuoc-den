@@ -111,7 +111,12 @@ for (const zone of ZONES) {
 
   // Windows: coverage + density.
   const perB = new Map();
-  for (const w of plan.windows) perB.set(w.bIdx, (perB.get(w.bIdx) ?? 0) + 1);
+  const winList = new Map();
+  for (const w of plan.windows) {
+    perB.set(w.bIdx, (perB.get(w.bIdx) ?? 0) + 1);
+    if (!winList.has(w.bIdx)) winList.set(w.bIdx, []);
+    winList.get(w.bIdx).push(w);
+  }
   const counts = [...perB.values()].sort((a, b) => a - b);
   const median = counts.length ? counts[Math.floor(counts.length / 2)] : 0;
   assert(perB.size / buildings.length >= 0.85, `${zone}: only ${perB.size}/${buildings.length} buildings have windows`);
@@ -156,6 +161,55 @@ for (const zone of ZONES) {
   // Street-facing share + brute-force verification of a sample.
   const street = plan.windows.filter((w) => w.streetFacing);
   assert(street.length / Math.max(1, plan.windows.length) >= 0.4, `${zone}: street-facing window share ${(street.length / Math.max(1, plan.windows.length)).toFixed(2)} < 0.40`);
+  // Đợt 33 backwin: nhà lấy đủ 16 cửa mà toàn mặt phố thì phải thật
+  // sự không có ứng viên cạnh sau — quota phố 13 + dự trữ 3 cho sau
+  // + spillover bảo đảm nhà bão hòa có ứng viên sau luôn được ≥1 cửa
+  // sau. Ứng viên sau = cạnh dài ≥ 6,1m (floor((len-0,6)/5,5) ≥ 1),
+  // không hướng phố theo cùng test brute-force như trên (điểm gần
+  // nhất trên đường < 20m + dot > 0,25); tầng trệt luôn đủ cao
+  // (yc 1,9 + 0,6 ≤ h - 0,3 với h ≥ 3,0) nên không cần kiểm tầng.
+  const allStreet16 = [...winList.entries()].filter(([, ws]) => ws.length === 16 && ws.every((w) => w.streetFacing)).map(([i]) => i);
+  for (const i of allStreet16) {
+    const ring = map.buildings[i].poly;
+    const wSign = signedArea(ring) >= 0 ? 1 : -1;
+    let hasOtherCand = false;
+    for (const e of edgesOf(ring)) {
+      if (e.len < 2.2 || Math.floor((e.len - 0.6) / 5.5) < 1) continue;
+      const ux = (e.x2 - e.x1) / e.len, uz = (e.z2 - e.z1) / e.len;
+      const nx = wSign * uz, nz = -wSign * ux;
+      const nr = nearestRoad(segs, e.mx, e.mz);
+      const sf = nr.d < 20 && ((nr.x - e.mx) * nx + (nr.z - e.mz) * nz) / (nr.d || 1) > 0.25;
+      if (!sf) { hasOtherCand = true; break; }
+    }
+    assert(!hasOtherCand, `${zone}: building ${i} took 16 street-facing windows but has a back-edge window candidate`);
+  }
+  // Đợt 33 backwin (cạnh cửa): nhà cao (h>=9,6m) có cửa trên cạnh cửa
+  // thì phải có ≥1 cửa tầng >=1 trên cạnh đó — cạnh cửa xếp đầu trong
+  // lớp phố (đủ ngân sách cho mọi tầng) nên mặt tiền chính không bao
+  // giờ chỉ còn tầng trệt. Cạnh cửa = cạnh chứa door.mid (trung điểm
+  // cạnh); cửa trên cạnh = cửa sổ cách cạnh < 0,15m và cùng pháp tuyến
+  // (pháp tuyến loại cửa của cạnh kề ở góc nhà).
+  for (const i of validIdx) {
+    const b = map.buildings[i];
+    const h = Math.max(3.0, Math.min(55.0, b.h));
+    if (h < 9.6) continue;
+    const d = plan.doors.find((dd) => dd.bIdx === i);
+    if (!d) continue;
+    const ring = b.poly;
+    const wSign = signedArea(ring) >= 0 ? 1 : -1;
+    let doorEdge = null; let bestD = Infinity;
+    for (const e of edgesOf(ring)) {
+      const dd = distToSegment(d.x, d.z, e.x1, e.z1, e.x2, e.z2);
+      if (dd < bestD) { bestD = dd; doorEdge = e; }
+    }
+    if (!doorEdge || bestD > 0.01) continue;
+    const ux = (doorEdge.x2 - doorEdge.x1) / doorEdge.len, uz = (doorEdge.z2 - doorEdge.z1) / doorEdge.len;
+    const nx = wSign * uz, nz = -wSign * ux;
+    const onEdge = (winList.get(i) ?? []).filter((w) => distToSegment(w.x, w.z, doorEdge.x1, doorEdge.z1, doorEdge.x2, doorEdge.z2) < 0.15 && Math.abs(w.nx - nx) < 0.01 && Math.abs(w.nz - nz) < 0.01);
+    if (onEdge.length > 0) {
+      assert(onEdge.some((w) => w.floor >= 1), `${zone}: building ${i} has windows on its door edge but none above ground floor`);
+    }
+  }
   for (const w of sample(street, 100, 11)) {
     // The street-facing label is per wall edge: test the edge midpoint
     // (the window itself can sit metres along the wall from it).
