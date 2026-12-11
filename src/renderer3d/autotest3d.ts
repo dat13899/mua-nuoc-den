@@ -3,7 +3,7 @@ import type { GameMap } from '../mapData';
 import { pointInPoly } from '../iso';
 import { distToDoorOpening, interiorSeedForFloor, isFurnitureBlocked } from '../interior';
 import { planInteriorProps } from './interiorprops3d';
-import { interiorPropKey, isLootablePropKind, propItemId, propRngForKey } from './interiorloot3d';
+import { interiorPropKey, isLootablePropKind, propItemId, propRngForKey, type NearestInteriorProp } from './interiorloot3d';
 import { insideAnyWater } from '../zombies';
 import type { Sim } from './sim3d';
 import { debugFlags, type Debug3D } from './debug3d';
@@ -401,6 +401,11 @@ export interface AutotestHost {
    *  đang chạy (để autotest `moodstats` kiểm [E] xem TV thật). */
   nearestTv(): { dist: number; label: string; powered: boolean; x: number; z: number } | null;
   watchingTv(): TvSession | null;
+  /** Đợt 27 — tvtest (test hook): đồ nhỏ loot được gần nhất trong tầm
+   *  (để autotest `moodstats`/`modalfilter` assert tiền điều kiện
+   *  không có đồ cướp [E] trước khi bấm E xem TV; host đã có sẵn
+   *  ở main3d, chỉ khai báo thêm vào interface). */
+  nearestProp(): NearestInteriorProp | null;
   /** Đợt 16 — tích lũy XP di chuyển theo phiên (test hook, xem
    *  main3d.ts): autotest `skillsplit` đọc acc để kiểm nối dây
    *  animate → tickMoveXp chỉ với vài frame, không cần chờ đủ
@@ -3525,17 +3530,25 @@ export class Autotest3D {
     clearNear(25);
     if (s1 < s0 + 10) return fail(`bị 5 zombie vây 12 phút game mà stress ${s0.toFixed(1)} → ${s1.toFixed(1)} (mong đợi tăng >= 10)`);
     // 8) [E] xem TV thật: teleport tới TV ở Hoàng Cầu (-439.96,
-    // -428.34, bIdx 686 — TV sâu trong nhà, xa tường 13,98m nên entry
-    // cửa sổ (windowReach 2,5m) không thắng [E], tủ gần nhất 7,53m,
-    // cửa 20,91m), TV có điện (ngày 1), bấm E thật -> đang xem; xem
+    // -428.34, bIdx 686 — TV sâu trong nhà, xa tường 14,08m nên entry
+    // cửa sổ (windowReach 2,5m) không thắng [E], tủ gần nhất 8,31m,
+    // cửa 22,56m), TV có điện (ngày 1), bấm E thật -> đang xem; xem
     // hết 30 phút thì phiên tắt + chán giảm + XP chương trình (nếu có).
+    // Đợt 27 — tvtest: điểm cũ (-440, -428) bị đồ kê TV chặn nên
+    // debugTeleport đẩy người chơi sang (-438, -428), ở đó chồng sách
+    // trên bàn f3 cách 1,66m < 2,5m nên entry interiorprop (priority
+    // 47) cướp [E] trước TV (94) — test đỏ từ đợt 23 mà tưởng TV
+    // hỏng. Điểm mới (-442, -428) đứng được ngay, cách TV 2,07m,
+    // cách sách gần nhất 4,07m (đo bằng module pure + map thật).
     setMood(0, 50, 0);
-    await h.debug.debugTeleport('hoang-cau', -440, -428, 'TV');
+    await h.debug.debugTeleport('hoang-cau', -442, -428, 'TV');
     await this.autotestFrames(5);
     const tv = h.nearestTv();
     if (!tv) return fail('teleport tới TV mà không tìm thấy TV gần nhất (interior chưa active?)');
     if (!tv.powered) return fail('TV ngày 1 mà báo mất điện');
     if (tv.dist >= 2.8) return fail(`TV xa ${tv.dist.toFixed(1)}m (mong đợi < 2,8m để bấm [E])`);
+    const prop = h.nearestProp();
+    if (prop) return fail(`điểm TV có đồ nhỏ trong tầm [E] (${prop.kind}, cách ${prop.d.toFixed(2)}m) — [E] sẽ lấy đồ trước TV, đổi điểm teleport`);
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' }));
     await this.autotestFrames(3);
     const w = h.watchingTv();
@@ -7048,12 +7061,18 @@ export class Autotest3D {
     h.closeAllModals();
     await this.autotestFrames(2);
     // --- 5) TV: prompt hiện số phút còn lại + toast dặn đúng luật. ---
-    await h.debug.debugTeleport('hoang-cau', -440, -428, 'TV');
+    // Đợt 27 — tvtest: điểm cũ (-440, -428) bị đồ kê TV chặn nên
+    // người chơi bị đẩy sang (-438, -428), ở đó chồng sách cách
+    // 1,66m nên entry interiorprop (47) cướp [E] trước TV (94).
+    // Điểm mới (-442, -428) cách TV 2,07m, cách sách gần nhất 4,07m.
+    await h.debug.debugTeleport('hoang-cau', -442, -428, 'TV');
     await this.autotestFrames(5);
     const tv = h.nearestTv();
     if (!tv) return fail('teleport tới TV mà không tìm thấy TV gần nhất (interior chưa active?)');
     if (!tv.powered) return fail('TV ngày 1 mà báo mất điện');
     if (tv.dist >= 2.8) return fail(`TV xa ${tv.dist.toFixed(1)}m (mong đợi < 2,8m để bấm [E])`);
+    const prop = h.nearestProp();
+    if (prop) return fail(`điểm TV có đồ nhỏ trong tầm [E] (${prop.kind}, cách ${prop.d.toFixed(2)}m) — [E] sẽ lấy đồ trước TV, đổi điểm teleport`);
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' }));
     await this.autotestFrames(3);
     if (!h.watchingTv()) return fail(`bấm [E] ở TV mà phiên xem không bắt đầu (prompt lúc bấm: ${JSON.stringify(document.getElementById('interact-prompt')?.textContent ?? '')})`);
