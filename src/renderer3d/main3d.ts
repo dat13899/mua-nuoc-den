@@ -271,7 +271,7 @@ import {
   type Forecast3D, type PoliceRadioInteractHost, type PoliceRadioSpot, type RadioHourlyHost, type RadioLogFilter, type RadioSaveHost,
 } from './radio3d';
 import {
-  ammoToLoad, freshGunMag, registerReloadSave, RELOAD_XP, startReload, tickReload, UNJAM_XP,
+  ammoToLoad, freshGunMag, fullGunMag, registerReloadSave, RELOAD_XP, startReload, tickReload, UNJAM_XP,
   type GunMagState, type ReloadState,
 } from './reload3d';
 import {
@@ -3718,7 +3718,9 @@ const inventoryHost: InventoryHost = {
   onAcquire: (id) => {
     noteAcquired3D(cookingSpoil, id, state.day);
     // Đợt 15 — súng vào túi lần đầu thì roll đạn nạp sẵn (50% rỗng,
-    // 50% nạp sẵn 1..magSize — đúng rollLoot 2D / vanilla).
+    // 50% nạp sẵn 1..magSize — đúng rollLoot 2D / vanilla cho súng
+    // LOOT). Đợt 34: súng lục KHỞI ĐẦU là ngoại lệ — startNewCharacterRun
+    // ghi đè bằng fullGunMag (đầy băng) ngay sau grantStarterKit.
     if (ITEMS[id]?.magSize !== undefined && gunMags[id] === undefined) gunMags[id] = freshGunMag(ITEMS[id].magSize!);
   },
   onLastRemoved: (id) => {
@@ -13356,6 +13358,14 @@ async function startNewCharacterRun(): Promise<void> {
   // kit nghề — katana đứng đầu nên tự thành vũ khí đang cầm; kit nghề
   // cộng thêm trên cùng (xem grantStarterKit trong inventory3d.ts).
   grantStarterKit(inv, occ.start);
+  // Đợt 34 — súng lục khởi đầu LUÔN đầy băng (15/15): onAcquire vừa
+  // roll freshGunMag cho pistol như súng loot (50% rỗng — đúng
+  // vanilla cho súng NHẶT được, nhưng bộ chung là đồ cho sẵn: 2D
+  // GĐ82 gốc đã "nạp sẵn 15 viên", và 50% nhân vật mới mở game ra
+  // súng rỗng là trải nghiệm tệ). Ghi đè roll đó bằng băng đầy.
+  // Guard: pistol chỉ có mag khi add vào túi thành công (vừa trần
+  // thì add chặn, không tạo mag cho súng không có trong túi).
+  if (gunMags['pistol']) gunMags['pistol'] = fullGunMag(ITEMS['pistol'].magSize!);
   // loop6-newgame-reset: freshStart=true — loadZone BỎ QUA snapshot
   // rời-quận (xem newgame3d.ts), nếu không máy phát của nhân vật cũ
   // sẽ được snapshot lại vào store vừa dọn rồi đặt lại ra thế giới.

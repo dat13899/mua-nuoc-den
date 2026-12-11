@@ -137,17 +137,36 @@ export class Debug3D {
   }
 
   /** Debug: nearest walkable spot to (x, z) — not in water, not inside a
-   *  building wall. Spiral search out to 60 m; null when nothing is found. */
-  debugFindWalkable(map: GameMap, x: number, z: number): { x: number; z: number } | null {
-    if (!this.h.isPlayerBlocked(map, x, z)) return { x, z };
+   *  building wall, and (by default) not INSIDE a building either:
+   *  isPlayerBlocked chỉ chặn tường/nước — đứng giữa nhà vẫn "đi được"
+   *  nên teleport cũ có thể đáp vào trong nhà, dù docstring
+   *  debugTeleport đã hứa "never inside a house". `allowInside` chỉ
+   *  dành cho autotest CẦN điểm trong nhà (tủ/cầu thang/nội thất/
+   *  báo động — xem check_debug_mode) và spawn zombie cạnh người
+   *  chơi đang trong nhà. Spiral search out to 60 m; null when
+   *  nothing is found. */
+  debugFindWalkable(map: GameMap, x: number, z: number, allowInside = false): { x: number; z: number } | null {
+    const ok = (px: number, pz: number): boolean =>
+      !this.h.isPlayerBlocked(map, px, pz) && (allowInside || !this.insideAnyBuilding(map, px, pz));
+    if (ok(x, z)) return { x, z };
     for (let r = 2; r <= 60; r += 2) {
       for (let a = 0; a < 12; a++) {
         const nx = x + Math.cos((a * Math.PI) / 6) * r;
         const nz = z + Math.sin((a * Math.PI) / 6) * r;
-        if (!this.h.isPlayerBlocked(map, nx, nz)) return { x: nx, z: nz };
+        if (ok(nx, nz)) return { x: nx, z: nz };
       }
     }
     return null;
+  }
+
+  /** Điểm có nằm trong nhà nào không — nearbyBuildingIds + pointInPoly
+   *  (cùng cách hitBuildingFast trong main3d; r=1 đủ vì nhà chứa điểm
+   *  thì bbox của nó phủ ô chứa điểm). */
+  private insideAnyBuilding(map: GameMap, x: number, z: number): boolean {
+    for (const bIdx of this.h.nearbyBuildingIds(x, z, 1)) {
+      if (pointInPoly(x, z, map.buildings[bIdx].poly)) return true;
+    }
+    return false;
   }
 
   /** Debug: teleport to (x, z) in zone `slug`. Loads the zone first when it
@@ -261,8 +280,11 @@ export class Debug3D {
     if (this.h.gamePhase !== 'playing' || !this.h.currentMap) { this.h.showToast('⚠️ Debug: bắt đầu chơi rồi mới spawn zombie!'); return; }
     if (this.h.zombies.length >= this.h.maxZombies) { this.h.showToast(`⚠️ Debug: đã đủ ${this.h.maxZombies} zombie rồi!`); return; }
     const a = Math.random() * Math.PI * 2;
-    const spot = this.debugFindWalkable(this.h.currentMap, this.h.player.x + Math.cos(a) * 5, this.h.player.z + Math.sin(a) * 5)
-      ?? this.debugFindWalkable(this.h.currentMap, this.h.player.x, this.h.player.z);
+    // Đợt 34: giữ allowInside=true — zombie spawn cạnh người chơi,
+    // người chơi đang trong nhà thì zombie cũng phải spawn được trong
+    // nhà (hành vi cũ); debugFindWalkable mặc định đã chặn trong nhà.
+    const spot = this.debugFindWalkable(this.h.currentMap, this.h.player.x + Math.cos(a) * 5, this.h.player.z + Math.sin(a) * 5, true)
+      ?? this.debugFindWalkable(this.h.currentMap, this.h.player.x, this.h.player.z, true);
     if (!spot) { this.h.showToast('⚠️ Debug: không tìm được chỗ spawn zombie gần đây!'); return; }
     this.h.zombies.push({ x: spot.x, z: spot.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: Math.random() * Math.PI * 2 });
     this.h.zombieIndex.insert(this.h.zombies.length - 1, spot.x, spot.z); // S3

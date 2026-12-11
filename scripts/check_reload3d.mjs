@@ -37,6 +37,7 @@ const readme = readFileSync('README.md', 'utf8');
 check('reload3d: no three import', !/from\s+['"]three['"]/.test(src) && !src.includes("require('three')"), 'imports three');
 check('reload3d: no document/window usage', !/\bdocument\./.test(src) && !/\bwindow\./.test(src), 'touches DOM');
 check('reload3d: exports pure fns + save', src.includes('export function freshGunMag')
+  && src.includes('export function fullGunMag')
   && src.includes('export function reloadTimeFor') && src.includes('export function jamChancePerShot')
   && src.includes('export function ammoToLoad') && src.includes('export function startReload')
   && src.includes('export function tickReload') && src.includes('export function sanitizeGunMags')
@@ -56,7 +57,7 @@ let m;
   }
   m = await import(pathToFileURL(out).href + `?v=${Date.now()}`);
 }
-check('reload3d: bundle exports', typeof m.freshGunMag === 'function' && typeof m.registerReloadSave === 'function', '');
+check('reload3d: bundle exports', typeof m.freshGunMag === 'function' && typeof m.fullGunMag === 'function' && typeof m.registerReloadSave === 'function', '');
 
 // --- 1. freshGunMag: roll 50% rỗng / 50% nạp sẵn 1..magSize ---------------
 {
@@ -70,6 +71,24 @@ check('reload3d: bundle exports', typeof m.freshGunMag === 'function' && typeof 
   check('freshGunMag: rng < 0.5 + 0.999 -> nạp sẵn đủ 15 viên', full.ammo === 15, JSON.stringify(full));
   const sg = m.freshGunMag(6, seq([0.2, 0.5]));
   check('freshGunMag: shotgun 6 viên, roll giữa -> 4 viên', sg.ammo === 4, JSON.stringify(sg));
+}
+
+// --- 1b. fullGunMag (đợt 34): súng khởi đầu LUÔN đầy băng ------------------
+// Súng LOOT roll random qua freshGunMag (đúng vanilla — súng nhặt được
+// có thể rỗng). Nhưng súng khởi đầu là đồ CHO SẴN, không phải loot:
+// 2D GĐ82 gốc đã là "nạp sẵn 15 viên + 15 viên rời", nên nhân vật mới
+// luôn có băng đầy 15/15 (xem check_starter3d §4).
+{
+  if (typeof m.fullGunMag !== 'function') {
+    check('fullGunMag: lục khởi đầu đầy 15/15, condition 100, không kẹt', false, 'fullGunMag not exported');
+    check('fullGunMag: cỡ băng khác cũng đầy (săn 6/6)', false, 'fullGunMag not exported');
+  } else {
+    const p = m.fullGunMag(15);
+    check('fullGunMag: lục khởi đầu đầy 15/15, condition 100, không kẹt',
+      p.ammo === 15 && p.jammed === false && p.condition === 100, JSON.stringify(p));
+    const sg = m.fullGunMag(6);
+    check('fullGunMag: cỡ băng khác cũng đầy (săn 6/6)', sg.ammo === 6, JSON.stringify(sg));
+  }
 }
 
 // --- 2. reloadTimeFor: −5%/cấp Nạp đạn, sàn 50% ---------------------------
