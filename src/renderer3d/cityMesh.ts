@@ -774,12 +774,18 @@ export function planCityDetails(map: GameMap, power?: CityPowerOpts): CityDetail
       edgeLen: doors[doors.length - 1].edgeLen,
     });
 
-    // Window floors: one row per ~3.2m of height, capped at 3 (towers keep
+    // Window floors: one row per ~3.2m of height, capped at 4 (towers keep
     // windows only on their lower floors — upper floors fade in fog).
     // Per-building cap (16) keeps the triangle budget sane on big
-    // apartments: street-facing rows first, then lower floors.
-    const floors = Math.max(1, Math.min(3, Math.round(h / 3.2)));
-    const bWins: CityWindow[] = [];
+    // apartments. Đợt 32 winquota — quota chia theo (cạnh, tầng):
+    // nhóm ứng viên theo (cạnh e, tầng f), xếp nhóm mặt phố trước,
+    // tầng thấp trước, cạnh dài trước, rồi lấy vòng tròn 1 cửa/
+    // nhóm/vòng cho tới hết quota (xem dưới). Trước đây sort mặt phố
+    // + tầng thấp rồi slice(0,16) khiến cạnh dài nuốt hết quota: nhà
+    // 12,8m có 16 cửa toàn tầng trệt, 3 tầng trên trống tường.
+    const floors = Math.max(1, Math.min(4, Math.round(h / 3.2)));
+    // Nhóm ứng viên theo (cạnh, tầng) — key `${e}:${f}`.
+    const winGroups = new Map<string, { edge: number; streetFacing: boolean; floor: number; len: number; mx: number; mz: number; ux: number; uz: number; wins: CityWindow[]; taken: number }>();
     // Outward normal convention — SAME as the wall builder in buildCity3D:
     // signed area gives the winding, and outward is (wSign*uz, -wSign*ux).
     // (The polygon centroid is NOT a safe interior reference: for concave
@@ -825,7 +831,13 @@ export function planCityDetails(map: GameMap, power?: CityPowerOpts): CityDetail
           const litFrac = f === 0 ? CITY_LIT_FRAC_GROUND : CITY_LIT_FRAC_UPPER;
           const lit = hash01(bIdx * 7 + e * 13 + f * 29 + k * 3 + 1) < litFrac
             && (!power?.powerOut || power.poweredBuildings?.has(bIdx) === true);
-          bWins.push({
+          const gk = `${e}:${f}`;
+          let g = winGroups.get(gk);
+          if (!g) {
+            g = { edge: e, streetFacing, floor: f, len, mx, mz, ux, uz, wins: [], taken: 0 };
+            winGroups.set(gk, g);
+          }
+          g.wins.push({
             bIdx,
             x: mx + ux * s, y: yc, z: mz + uz * s,
             nx, nz, ux, uz,
@@ -835,11 +847,54 @@ export function planCityDetails(map: GameMap, power?: CityPowerOpts): CityDetail
         }
       }
     }
-    bWins.sort((a, b) => (a.streetFacing === b.streetFacing ? a.floor - b.floor : a.streetFacing ? -1 : 1));
-    for (const win of bWins.slice(0, 16)) {
-      windows.push(win);
-      if (win.lit) litWindows.push(win);
+    // Phân bổ quota 16 cửa/nhà theo (cạnh, tầng) — round-robin, mặt
+    // phố trước, cạnh còn lại lấp phần thừa. Trong mỗi lớp lấy vòng
+    // tròn 1 cửa/nhóm/vòng, nhóm xếp theo cạnh (cạnh dài trước) rồi
+    // tầng trong cạnh. Mặt phố đi trước nên tỉ lệ cửa mặt phố giữ
+    // nguyên như master (check_3d_city_assert cần >= 0,40 — Phố Cổ
+    // trên master chỉ 45,5%; chia ngân sách cố định 10/6 hay 12/4
+    // đều kéo Phố Cổ xuống dưới ngưỡng), đồng thời cửa trải đều
+    // tầng/cạnh thay vì dồn tầng trệt như trước (sort mặt phố +
+    // tầng thấp rồi slice(0,16) khiến nhà 12,8m có 16 cửa toàn tầng
+    // trệt, 3 tầng trên trống tường). Tổng cửa/nhà vẫn <= 16 nên
+    // tris/draw call không tăng.
+    const groups = [...winGroups.values()];
+    // Xếp nhóm theo cạnh trước (mặt phố, cạnh dài trước), rồi tầng
+    // trong mỗi cạnh: cạnh mặt tiền dài nhất có cửa đủ các tầng
+    // (mặt tiền đọc như 1 facade hoàn chỉnh) thay vì tầng trệt của
+    // nhiều cạnh nuốt hết quota. Nhóm trong cùng cạnh xếp tầng thấp
+    // trước; round-robin dưới lấy 1 cửa/nhóm/vòng.
+    const edgeInfo = new Map<number, { streetFacing: boolean; len: number }>();
+    for (const g of groups) if (!edgeInfo.has(g.edge)) edgeInfo.set(g.edge, { streetFacing: g.streetFacing, len: g.len });
+    const edgePos = new Map([...edgeInfo.entries()]
+      .sort((a, b) => (a[1].streetFacing === b[1].streetFacing ? b[1].len - a[1].len : a[1].streetFacing ? -1 : 1))
+      .map(([e], i) => [e, i]));
+    groups.sort((a, b) => (edgePos.get(a.edge)! - edgePos.get(b.edge)!) || (a.floor - b.floor));
+    for (const g of groups) {
+      g.wins.sort((a, b) => Math.abs((a.x - g.mx) * g.ux + (a.z - g.mz) * g.uz) - Math.abs((b.x - g.mx) * g.ux + (b.z - g.mz) * g.uz));
     }
+    const takeFrom = (gs: typeof groups, budget: number): number => {
+      let n = 0;
+      while (n < budget) {
+        let took = false;
+        for (const g of gs) {
+          if (n >= budget) break;
+          const win = g.wins[g.taken];
+          if (!win) continue;
+          g.taken++;
+          windows.push(win);
+          if (win.lit) litWindows.push(win);
+          n++;
+          took = true;
+        }
+        if (!took) break;
+      }
+      return n;
+    };
+    const streetGroups = groups.filter((g) => g.streetFacing);
+    const otherGroups = groups.filter((g) => !g.streetFacing);
+    let picked = takeFrom(streetGroups, 16);
+    picked += takeFrom(otherGroups, 16 - picked);
 
     // --- B1: ban công / mái hiên / biển hiệu / parapet / mái dốc / khối mái ---
     // Balcony: first street edge >= 3.5m, floor 1 (needs h >= ~5.8m so
