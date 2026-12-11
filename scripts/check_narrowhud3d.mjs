@@ -94,7 +94,7 @@ check('màn ngắn rộng ≥800px: block hudbotfix còn nguyên (transform none
   mediaBlocks('(max-height: 500px) and (min-width: 800px)').includes('#hud-bot { transform: none; left: calc(50% - 170px); }')
   && mediaBlocks('(max-height: 500px) and (min-width: 800px)').includes('.hint-compact { position: fixed; top: 12px;'), '');
 check('màn ngắn: #hud-tr vẫn 220px trong block gốc (block hẹp chỉ ghi đè ở 641–799px)',
-  mediaBlocks('(max-height: 500px)').includes('#hud-tr { width: 220px; max-height: calc(100vh - 20px); overflow-y: auto; gap: 5px; }'), '');
+  mediaBlocks('(max-height: 500px)').includes('#hud-tr { width: 220px; max-height: calc(100vh - 20px); max-height: calc(100dvh - 20px); overflow-y: auto; gap: 5px; }'), '');
 check('màn ngắn: #hud-bot vẫn chặn max-width 340px trong block gốc',
   mediaBlocks('(max-height: 500px)').includes('#hud-bot { max-width: 340px; }'), '');
 check('≤640px: .hint-compact vẫn nằm trong #hud-bot (không áp rule ẩn — portrait không có chỗ ở đỉnh)',
