@@ -858,16 +858,64 @@ export function planCityDetails(map: GameMap, power?: CityPowerOpts): CityDetail
     // tầng thấp rồi slice(0,16) khiến nhà 12,8m có 16 cửa toàn tầng
     // trệt, 3 tầng trên trống tường). Tổng cửa/nhà vẫn <= 16 nên
     // tris/draw call không tăng.
+    // Đợt 33 backwin — dự trữ 3 cửa cho cạnh sau + ưu tiên cạnh cửa:
+    // mặt phố lấy tối đa 13 trước, cạnh sau lấy 3, phần thừa tràn lại
+    // cho bên còn ứng viên (spillover 2 chiều, xem dưới). Trước đây
+    // phố lấy trọn 16 nên ~2.400 nhà bão hòa quota phố (≥16 ứng viên
+    // phố) mà 0 cửa cạnh sau dù có ứng viên sau; với 13/3 + spillover,
+    // mọi nhà bão hòa có ứng viên sau đều có ≥1 cửa sau (đo thật:
+    // 2.406 -> 0), tỉ lệ phố Phố Cổ 45,6% -> ~42,5% (pin >= 0,40 vẫn
+    // pass, đã mô phỏng offline 4 mức 16/14/13/12 trước khi code:
+    // 12/4 chỉ còn ~41,3%, sát pin quá nên không lấy). Cạnh sau lấy
+    // theo cùng thứ tự cạnh-dài-rồi-tầng nên 3 cửa xếp chồng 3 tầng
+    // trên cạnh sau dài nhất — tầng trên cạnh sau cũng có cửa.
+    // SỬA (đợt 33, sau khi kiểm mắt): luật 13/3 cứng làm 33 nhà mất
+    // hết cửa tầng trên ở CẠNH CỬA — nhà có >13 nhóm phố (4+ cạnh
+    // phố, vd bIdx 62 HC: 28 nhóm phố) thì round-robin 13 suất dừng
+    // trước khi tới nhóm của cạnh ngắn nhất, mà cạnh cửa thường là
+    // cạnh ngắn (mặt tiền nhà ống). Vì vậy: (1) cạnh cửa xếp ĐẦU
+    // trong lớp phố — mặt tiền chính luôn đủ cửa mọi tầng; (2) ngân
+    // sách phố = min(16, max(13, số nhóm phố)): nhà nhiều nhóm phố
+    // giữ nguyên bao phủ như đợt 32 (1 cửa/nhóm, tối đa 16), chỉ nhà
+    // ít nhóm mới nhường 3 suất cho cạnh sau — tổng quota tối đa 19
+    // (16 phố + 3 sau) và CHỈ với nhà S>13 có ứng viên sau (đo thật:
+    // 372 nhà trên cả 4 quận, mỗi nhà +1..3 cửa, tổng cửa toàn map
+    // +~0,6%, tris trong trần check). Tầng trên mặt phố được bảo
+    // đảm như đợt 32: round-robin lấy 1 cửa/nhóm/vòng, nhóm (cạnh
+    // đầu, tầng 1) luôn nằm trong 13 lượt đầu của lớp phố (đo thật: 0
+    // nhà h>=9,6m thiếu cửa tầng >=2, cả floor>=1 lẫn floor>=2, trên
+    // cả 4 quận — số 0/1/3/0 trong commit đợt 32 không tái hiện được
+    // trên master hiện tại).
     const groups = [...winGroups.values()];
     // Xếp nhóm theo cạnh trước (mặt phố, cạnh dài trước), rồi tầng
     // trong mỗi cạnh: cạnh mặt tiền dài nhất có cửa đủ các tầng
     // (mặt tiền đọc như 1 facade hoàn chỉnh) thay vì tầng trệt của
     // nhiều cạnh nuốt hết quota. Nhóm trong cùng cạnh xếp tầng thấp
     // trước; round-robin dưới lấy 1 cửa/nhóm/vòng.
+    // Đợt 33 backwin: cạnh cửa (chứa door.mid — chính là trung điểm
+    // cạnh cửa) xếp đầu trong lớp của nó để mặt tiền chính luôn đủ
+    // cửa mọi tầng; không sợ trùng cạnh khác (mid cách các cạnh còn
+    // lại ít nhất nửa dài cạnh cửa, ngưỡng 0,05m chỉ phòng float).
+    let doorEdgeIdx = -1;
+    {
+      let bestD = Infinity;
+      for (let e = 0; e < ring.length; e++) {
+        const [x1, z1] = ring[e];
+        const [x2, z2] = ring[(e + 1) % ring.length];
+        const d = distToSegment(door.mid.x, door.mid.y, x1, z1, x2, z2);
+        if (d < bestD) { bestD = d; doorEdgeIdx = e; }
+      }
+      if (bestD > 0.05) doorEdgeIdx = -1;
+    }
     const edgeInfo = new Map<number, { streetFacing: boolean; len: number }>();
     for (const g of groups) if (!edgeInfo.has(g.edge)) edgeInfo.set(g.edge, { streetFacing: g.streetFacing, len: g.len });
     const edgePos = new Map([...edgeInfo.entries()]
-      .sort((a, b) => (a[1].streetFacing === b[1].streetFacing ? b[1].len - a[1].len : a[1].streetFacing ? -1 : 1))
+      .sort((a, b) => {
+        if (a[1].streetFacing !== b[1].streetFacing) return a[1].streetFacing ? -1 : 1;
+        const aDoor = a[0] === doorEdgeIdx, bDoor = b[0] === doorEdgeIdx;
+        if (aDoor !== bDoor) return aDoor ? -1 : 1;
+        return b[1].len - a[1].len;
+      })
       .map(([e], i) => [e, i]));
     groups.sort((a, b) => (edgePos.get(a.edge)! - edgePos.get(b.edge)!) || (a.floor - b.floor));
     for (const g of groups) {
@@ -893,8 +941,22 @@ export function planCityDetails(map: GameMap, power?: CityPowerOpts): CityDetail
     };
     const streetGroups = groups.filter((g) => g.streetFacing);
     const otherGroups = groups.filter((g) => !g.streetFacing);
-    let picked = takeFrom(streetGroups, 16);
-    picked += takeFrom(otherGroups, 16 - picked);
+    // Đợt 33 backwin: phố 13 + sau 3, spillover 2 chiều — nhà ít ứng
+    // viên phố (phố lấy < 13) thì sau lấy phần còn lại tới 16 như cũ;
+    // nhà ít ứng viên sau (sau lấy < 3) thì phố lấy lại phần thừa
+    // (tối đa 16 cửa phố). Nhà nhiều nhóm phố (S > 13) giữ ngân sách
+    // phố tới 16 để bao phủ đủ nhóm như đợt 32 — tổng tối đa 19
+    // (16 phố + 3 sau), chỉ với nhà S>13 có ứng viên sau.
+    const streetBudget = Math.min(16, Math.max(13, streetGroups.length));
+    const totalCap = streetBudget + 3;
+    let streetTaken = takeFrom(streetGroups, streetBudget);
+    let picked = streetTaken + takeFrom(otherGroups, totalCap - streetTaken);
+    if (picked < totalCap && streetTaken < 16) {
+      const more = takeFrom(streetGroups, Math.min(totalCap - picked, 16 - streetTaken));
+      streetTaken += more;
+      picked += more;
+    }
+    if (picked < totalCap) picked += takeFrom(otherGroups, totalCap - picked);
 
     // --- B1: ban công / mái hiên / biển hiệu / parapet / mái dốc / khối mái ---
     // Balcony: first street edge >= 3.5m, floor 1 (needs h >= ~5.8m so
