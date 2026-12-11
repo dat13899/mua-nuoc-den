@@ -2242,6 +2242,22 @@ export class Autotest3D {
     if (debugPanel) debugPanel.style.display = debugPanelPrevDisplay;
     if (!toggleClickable) { closeMap(); return atFail('nút thu gọn legend bị phần tử khác che (không bấm được)'); }
     if (!zoomClickable) { closeMap(); return atFail('nút zoom + bị phần tử khác che (không bấm được)'); }
+    // Đợt 28 — maplegend: màn hẹp ngắn (vw ≤ 900, vh ≤ 500), legend
+    // dời sang trái + cụm cảm ứng ẩn ở map mode nên legend không
+    // được đè #hud-tr (5 thanh trạng thái) và không được đè joystick.
+    if (innerWidth <= 900 && innerHeight <= 500) {
+      const hudTr = document.getElementById('hud-tr');
+      if (hudTr) {
+        const lr = legend.getBoundingClientRect();
+        const tr = hudTr.getBoundingClientRect();
+        const ox = Math.max(0, Math.min(lr.right, tr.right) - Math.max(lr.left, tr.left));
+        const oy = Math.max(0, Math.min(lr.bottom, tr.bottom) - Math.max(lr.top, tr.top));
+        if (ox * oy > 0) { closeMap(); return atFail(`legend màn hẹp đè #hud-tr ${Math.round(ox)}×${Math.round(oy)}px ở ${innerWidth}×${innerHeight}`); }
+      }
+      const mt = document.getElementById('mobile-touch');
+      if (mt && getComputedStyle(mt).display !== 'none') { closeMap(); return atFail(`map mode mà cụm cảm ứng vẫn hiện (display ${getComputedStyle(mt).display})`); }
+      if (legend.getBoundingClientRect().left > innerWidth / 2) { closeMap(); return atFail('legend màn hẹp vẫn ở cột phải (mong đợi dời sang trái)'); }
+    }
     closeMap();
     await this.autotestFrames(2);
     if (disp(legend) !== 'none' || disp(zoom) !== 'none') return atFail('đóng map mà legend/nút zoom vẫn hiện');

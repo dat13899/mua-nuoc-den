@@ -836,10 +836,18 @@
        nút zoom + đều không bấm được (elementFromPoint trúng
        #val-food / .tr-meta). Sửa: max(90px, ...) để thân luôn
        hiện ~4 dòng + cuộn được, và z-index 21 cho legend + zoom
-       (trên HUD 20, dưới prompt [E] 25) để bấm được. Vị trí
-       KHÔNG đổi — legend màn lùn sẽ phủ lên 1 phần #hud-tr ở
-       map mode (không còn chỗ trống bên phải khi #hud-tr cao
-       ~344px); dời vị trí là việc riêng khác. */
+       (trên HUD 20, dưới prompt [E] 25) để bấm được.
+       Đợt 28 maplegend — màn hẹp ngắn (≤900px × ≤500px): legend dời
+       sang trái (left: 12px) thay vì phải như trước, vì cụm cảm ứng
+       đã ẩn ở map mode (main3d syncTouchClusterForMap) + tut/escape
+       panel đều ẩn ở ≤900px nên cột trái trống; đo thật 844×390:
+       legend cũ x 644–832 đè trọn #hud-tr (23.876px², đúng vùng
+       5 thanh trạng thái), sang trái x 12–200 thì hết đè (khe
+       52px với #hud-bot x 252). Chỉ màn hẹp ngắn mới dời: portrait
+       (390×844) legend phải không đè #hud-tr (khe 15px) nên giữ
+       nguyên; màn rộng >900px giữ phải vì cột trái còn tut/escape
+       panel (chỉ đè ~85px tr-meta ở 1396×450, bấm nút thu gọn được
+       nếu cần). */
     #map-legend {
       position: fixed; right: 12px; bottom: 108px; z-index: 21; width: 208px;
       background: rgba(10, 10, 10, 0.62); border: 1px solid rgba(255, 255, 255, 0.14);
@@ -855,7 +863,7 @@
       background: rgba(255, 255, 255, 0.1); color: #fff; border: 1px solid rgba(255, 255, 255, 0.2);
       border-radius: 4px; width: 22px; height: 22px; cursor: pointer; font-size: 14px; line-height: 1;
     }
-    #map-legend-body { padding: 6px 8px; max-height: max(90px, calc(100vh - 550px)); overflow-y: auto; }
+    #map-legend-body { padding: 6px 8px; max-height: max(90px, calc(100vh - 550px)); max-height: max(90px, calc(100dvh - 550px)); overflow-y: auto; }
     .map-legend-row { display: flex; align-items: center; gap: 8px; padding: 2.5px 0; line-height: 1.3; }
     .map-legend-sym {
       flex: 0 0 16px; width: 16px; height: 16px; display: inline-flex;
@@ -882,8 +890,17 @@
     #map-zoom button:hover { background: rgba(60, 50, 20, 0.8); border-color: #e6c87a; }
     @media (max-width: 900px) {
       #map-legend { bottom: 150px; width: 188px; font-size: 11px; }
-      #map-legend-body { max-height: max(90px, calc(100vh - 590px)); }
+      #map-legend-body { max-height: max(90px, calc(100vh - 590px)); max-height: max(90px, calc(100dvh - 590px)); }
       #map-zoom button { width: 40px; height: 40px; font-size: 22px; }
+    }
+    /* Đợt 28 maplegend — chỉ màn hẹp NGẮN (≤900px × ≤500px) mới dời
+       legend sang trái: ở 844×390 cột trái trống (cụm cảm ứng ẩn ở
+       map mode + tut/escape ẩn ở ≤900px) nên sang trái hết đè #hud-tr.
+       Portrait (390×844) KHÔNG dời: legend phải ở đó không đè #hud-tr
+       (khe 15px), sang trái lại đè #hud-bot (x 34–356, y 582–834).
+       Màn rộng >900px cũng giữ phải (cột trái còn tut/escape panel). */
+    @media (max-width: 900px) and (max-height: 500px) {
+      #map-legend { left: 12px; right: auto; }
     }
 
     /* Đợt 20 — safezone: cụm cảm ứng chừa safe-area (tai thỏ/home

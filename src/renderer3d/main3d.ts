@@ -5699,6 +5699,18 @@ function applySkyLighting(mode: 'day' | 'sunset' | 'night'): void {
   renderer.shadowMap.needsUpdate = true;
 }
 
+// Đợt 28 — maplegend: ẩn cụm cảm ứng khi map mode mở (joystick/nút
+// cảm ứng vô dụng ở map mode — pan bằng kéo, [E]/đánh không áp
+// dụng), để legend dời sang trái ở màn hẹp không đè joystick.
+// Đồng bộ với mapOverlayShown (cùng cờ với legend/zoom): legend
+// hiện ⟺ cụm cảm ứng ẩn; đóng map/chết/mở modal thì cụm hiện lại
+// theo thiết bị (flex trên touch, none trên desktop).
+function syncTouchClusterForMap(): void {
+  const mt = document.getElementById('mobile-touch');
+  if (!mt) return;
+  mt.style.display = mapOverlayShown ? 'none' : (isTouchDevice ? 'flex' : 'none');
+}
+
 function toggleMapOverview(): void {
   camMode = camMode === 'map' ? 'follow' : 'map';
   document.getElementById('btn-map')!.classList.toggle('active', camMode === 'map');
@@ -5728,6 +5740,7 @@ function toggleMapOverview(): void {
   if (mapLegendEl) mapLegendEl.style.display = camMode === 'map' ? 'block' : 'none';
   if (mapZoomEl) mapZoomEl.style.display = camMode === 'map' ? 'flex' : 'none';
   mapOverlayShown = camMode === 'map';
+  syncTouchClusterForMap();
 }
 
 // --- Save / Load ------------------------------------------------------------
@@ -15140,6 +15153,7 @@ function animate(): void {
       if (mapLegendEl) mapLegendEl.style.display = 'block';
       if (mapZoomEl) mapZoomEl.style.display = 'flex';
       mapOverlayShown = true;
+      syncTouchClusterForMap();
     }
   } else if (dotsShown) {
     for (const el of zombieDotEls) el.style.display = 'none';
@@ -15157,6 +15171,7 @@ function animate(): void {
       if (mapLegendEl) mapLegendEl.style.display = 'none';
       if (mapZoomEl) mapZoomEl.style.display = 'none';
       mapOverlayShown = false;
+      syncTouchClusterForMap();
     }
     dotsShown = false;
   }

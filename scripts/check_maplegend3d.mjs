@@ -58,7 +58,17 @@ check('index.html và 3d.html byte-identical', indexHtml === html3d, 'diverge');
 // z-index 20, #hud-tr đứng sau trong DOM) nên nút thu gọn + zoom +
 // không bấm được. Sửa: max(90px, ...) để thân luôn hiện ~4 dòng +
 // cuộn được, z-index 21 cho legend + zoom (trên HUD 20, dưới
-// prompt [E] 25). Vị trí KHÔNG đổi.
+// prompt [E] 25).
+// Đợt 28 maplegend — màn hẹp ngắn (≤900px × ≤500px): legend dời
+// sang trái (left: 12px, right: auto) vì cột trái trống ở map mode:
+// cụm cảm ứng ẩn theo mapOverlayShown + tut/escape panel đều ẩn ở
+// ≤900px; đo thật 844×390: legend cũ đè trọn #hud-tr 23.876px²
+// (5 thanh trạng thái), sang trái thì hết đè (khe 52px với #hud-bot).
+// Chỉ màn hẹp ngắn mới dời: portrait (390×844) legend phải không đè
+// #hud-tr (khe 15px) nên giữ nguyên; màn rộng >900px giữ phải (cột
+// trái còn tut/escape panel).
+// Thân dùng dvh (fallback vh) ở cả 2 rule để mobile URL bar
+// co/giãn không làm panel nhảy chiều cao.
 check('legend: đặt góc phải dưới HUD top-right, thân cuộn, mép trên ~407px (không đè #hud-tr)',
   indexHtml.includes('#map-legend {') && indexHtml.includes('right: 12px; bottom: 108px;')
   && indexHtml.includes('max-height: max(90px, calc(100vh - 550px))')
@@ -66,6 +76,15 @@ check('legend: đặt góc phải dưới HUD top-right, thân cuộn, mép trê
 check('legend: z-index 21 cho legend + zoom (trên HUD 20, dưới prompt [E] 25) — màn lùn bấm được nút thu gọn/zoom',
   sliceBetween(indexHtml, '#map-legend {', '#map-legend-head').includes('z-index: 21')
   && sliceBetween(indexHtml, '#map-zoom {', '#map-zoom button').includes('z-index: 21'), '');
+check('legend: màn hẹp ngắn (≤900px × ≤500px) dời sang trái (left: 12px, right: auto) — cột trái trống ở map mode (cụm cảm ứng ẩn + tut/escape ẩn)',
+  indexHtml.includes('@media (max-width: 900px) and (max-height: 500px)') && indexHtml.includes('#map-legend { left: 12px; right: auto; }'), '');
+check('legend: thân dùng dvh (fallback vh) ở cả 2 rule — mobile URL bar co/giãn không làm panel nhảy chiều cao',
+  indexHtml.includes('max-height: max(90px, calc(100dvh - 550px))') && indexHtml.includes('max-height: max(90px, calc(100dvh - 590px))'), '');
+check('map mode: ẩn cụm cảm ứng khi legend hiện (syncTouchClusterForMap theo mapOverlayShown, hiện lại theo thiết bị khi đóng map)',
+  main3d.includes('function syncTouchClusterForMap()') && main3d.includes("getElementById('mobile-touch')")
+  && main3d.includes("mt.style.display = mapOverlayShown ? 'none' : (isTouchDevice ? 'flex' : 'none')"), '');
+check('map mode: toggleMapOverview + render loop gọi syncTouchClusterForMap ở cả 3 chỗ mapOverlayShown đổi',
+  (main3d.match(/syncTouchClusterForMap\(\);/g) || []).length === 3, '');
 
 // --- 2. Legend liệt kê đủ 23 loại dấu đang vẽ trên map -----------------
 const legendHtml = sliceBetween(indexHtml, '<div id="map-legend"', '<div id="map-zoom"');
@@ -120,6 +139,9 @@ check('autotest: maplegend kiểm hình học màn lùn (head trong viewport, ma
   autoSrc.includes("getElementById('map-legend-head')") && autoSrc.includes('elementFromPoint')
   && autoSrc.includes('parseFloat(getComputedStyle(legendBody).maxHeight)')
   && autoSrc.includes("debugPanel.style.display = 'none'"), '');
+check('autotest: maplegend kiểm màn hẹp (≤900×500) legend không đè #hud-tr + cụm cảm ứng ẩn + legend sang trái',
+  autoSrc.includes('legend màn hẹp đè #hud-tr') && autoSrc.includes('map mode mà cụm cảm ứng vẫn hiện')
+  && autoSrc.includes('legend màn hẹp vẫn ở cột phải'), '');
 check('wiring: check_autotest3d liệt kê maplegend (maplegend là test thứ 43)',
   checkAutotest.includes("'maplegend'"), '');check('wiring: check_all đăng ký check_maplegend3d sau check_mapcenter3d',  checkAll.indexOf('check_maplegend3d.mjs') > checkAll.indexOf('check_mapcenter3d.mjs')  && checkAll.includes("'check_maplegend3d.mjs'"), '');
 
