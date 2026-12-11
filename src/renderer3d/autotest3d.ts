@@ -224,6 +224,7 @@ export const AUTOTEST_NAMES = [
   'signtypes',
   'narrowhud',
   'nightzombie',
+  'playernight',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -11773,6 +11774,148 @@ export class Autotest3D {
     }
   }
 
+  /** Đợt 26 playernight (việc 1/4): người chơi thấy được ban đêm.
+   *  Trước: rig người chơi toàn Lambert không emissive — ban đêm
+   *  người chơi chìm hẳn vào nền tối (caveat nightzombie đợt 25).
+   *  Sau: emissive 0x1a241c trên mọi material rig + đồ mặc + vũ
+   *  khí (đầu nâng được luôn vì blob là đĩa texture riêng).
+   *  Test đo PIXEL RENDER THẬT như nightzombie: camera nhìn thẳng
+   *  người chơi ở ~12m, đặt đêm, render đồng bộ 1 frame bằng
+   *  camera riêng rồi readPixels — thân người chơi phải sáng hơn
+   *  đất tối xung quanh 1 ngưỡng; đầu cũng có emissive nên KHÔNG
+   *  dùng đầu làm "chứng âm" (khác nightzombie) mà kiểm đầu đọc
+   *  được bằng ngưỡng tuyệt đối riêng. Đặt lại ngày, thân/đầu
+   *  không được wash trắng. */
+  async autotestPlayerNight(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const map = this.sim.currentMap;
+    if (!map) return fail('không có map đang load');
+    await this.autotestFreshStart();
+    await this.autotestFrames(2);
+    const px = this.sim.player.x, pz = this.sim.player.z;
+    const theta0 = h.cam.theta, dist0 = h.cam.dist, phi0 = h.cam.phi;
+    const tx0 = h.cam.targetX, tz0 = h.cam.targetZ;
+    // Camera nhìn thẳng người chơi ở ~12m, hơi chếch trên (phi 0,9).
+    h.cam.targetX = px; h.cam.targetZ = pz;
+    h.cam.dist = 12; h.cam.phi = 0.9; h.cam.theta = theta0;
+    const size = new THREE.Vector2();
+    h.renderer.getDrawingBufferSize(size);
+    const W = Math.floor(size.x), H = Math.floor(size.y);
+    const v = new THREE.Vector3();
+    const cam = new THREE.PerspectiveCamera(46, W / H, 3.0, 1600);
+    const frameCam = () => {
+      const d = h.cam.dist, ph = h.cam.phi, th = h.cam.theta;
+      cam.position.set(
+        h.cam.targetX + d * Math.sin(ph) * Math.sin(th),
+        Math.max(5, d * Math.cos(ph)),
+        h.cam.targetZ + d * Math.sin(ph) * Math.cos(th),
+      );
+      cam.lookAt(h.cam.targetX, 1.15, h.cam.targetZ);
+      cam.updateMatrixWorld(true);
+      cam.updateProjectionMatrix();
+    };
+    const readFrame = (): Uint8Array | null => {
+      frameCam();
+      h.renderer.render(h.scene, cam);
+      const gl = h.renderer.getContext();
+      const buf = new Uint8Array(4 * W * H);
+      gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+      return buf;
+    };
+    const toPx = (x: number, y: number, z: number): { x: number; y: number } | null => {
+      v.set(x, y, z).project(cam);
+      if (v.z > 1 || v.z < -1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return null;
+      return { x: Math.round((v.x * 0.5 + 0.5) * W), y: Math.round((1 - (v.y * 0.5 + 0.5)) * H) };
+    };
+    const lumaAt = (buf: Uint8Array, x: number, y: number): number => {
+      const row = H - 1 - y;
+      const i = (row * W + x) * 4;
+      return 0.2126 * buf[i] + 0.7152 * buf[i + 1] + 0.0722 * buf[i + 2];
+    };
+    const patchMedian = (buf: Uint8Array, c: { x: number; y: number }): number => {
+      const vals: number[] = [];
+      for (let dy = -6; dy <= 6; dy += 2) {
+        for (let dx = -6; dx <= 6; dx += 2) {
+          const x = c.x + dx, y = c.y + dy;
+          if (x < 0 || x >= W || y < 0 || y >= H) continue;
+          vals.push(lumaAt(buf, x, y));
+        }
+      }
+      if (vals.length === 0) return -1;
+      vals.sort((a, b) => a - b);
+      return vals[Math.floor(vals.length / 2)];
+    };
+    const patchMaxChannel = (buf: Uint8Array, c: { x: number; y: number }): number => {
+      let mx = 0;
+      for (let dy = -6; dy <= 6; dy += 2) {
+        for (let dx = -6; dx <= 6; dx += 2) {
+          const x = c.x + dx, y = c.y + dy;
+          if (x < 0 || x >= W || y < 0 || y >= H) continue;
+          const row = H - 1 - y;
+          const i = (row * W + x) * 4;
+          mx = Math.max(mx, buf[i], buf[i + 1], buf[i + 2]);
+        }
+      }
+      return mx;
+    };
+    try {
+      await this.autotestFrames(3);
+      // 1) Đêm: thân + đầu người chơi phải sáng hơn đất xung quanh rõ rệt.
+      h.applySkyLighting('night');
+      await this.autotestFrames(3);
+      const nightBuf = readFrame();
+      if (!nightBuf) return fail('không đọc được pixel đêm (readPixels null)');
+      // Thân y≈1,2 (hông 0,92 + thân 0,32), đầu y≈1,8 (hông 0,92 + đầu 0,92).
+      const torsoPx = toPx(px, 1.2, pz);
+      const headPx = toPx(px, 1.8, pz);
+      if (!torsoPx || !headPx) return fail('người chơi (thân/đầu) ngoài khung camera đêm');
+      // Đất xung quanh: 8 điểm cách người chơi 3m mọi hướng. Nền đêm
+      // không đồng đều — 1–2 điểm có thể rơi vào vũng đèn / vạch kẻ
+      // trắng / cửa sổ sáng nên lấy phân vị thấp (P25) làm "nền tối
+      // xung quanh" (cùng lý do như nightzombie).
+      const groundVals: number[] = [];
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        const gp = toPx(px + Math.cos(a) * 3, 0.1, pz + Math.sin(a) * 3);
+        if (!gp) continue;
+        const vv = patchMedian(nightBuf, gp);
+        if (vv >= 0) groundVals.push(vv);
+      }
+      if (groundVals.length < 4) return fail(`chỉ ${groundVals.length}/8 điểm đất lọt khung đêm`);
+      groundVals.sort((a, b) => a - b);
+      const groundDark = groundVals[Math.floor(groundVals.length * 0.25)];
+      const groundMed = groundVals[Math.floor(groundVals.length / 2)];
+      const torsoNight = patchMedian(nightBuf, torsoPx);
+      const headNight = patchMedian(nightBuf, headPx);
+      if (torsoNight < 0 || headNight < 0) return fail('patch đêm trống (điểm chiếu sát mép khung)');
+      const nums = `thân ${torsoNight.toFixed(1)} / đầu ${headNight.toFixed(1)} / đất P25 ${groundDark.toFixed(1)} (trung vị ${groundMed.toFixed(1)}, 8 điểm: ${groundVals.map((vv) => vv.toFixed(0)).join(',')})`;
+      if (torsoNight < 14) return fail(`đêm: thân người chơi tối om (${nums} — cần thân >= 14; master cũ không emissive đo ~3, nhánh mới 0x1a241c đo như zombie 16,8–18,3)`);
+      // Đầu cũng có emissive nên KHÔNG dùng đầu làm "chứng âm" như
+      // nightzombie — kiểm đầu bằng ngưỡng tuyệt đối riêng.
+      if (headNight < 10) return fail(`đêm: đầu người chơi tối om (${nums} — cần đầu >= 10)`);
+      if (torsoNight < groundDark * 1.2) return fail(`đêm: thân người chơi không nổi lên khỏi nền tối (${nums} — cần thân >= 1,2× đất P25)`);
+      // 2) Ngày: thân/đầu không được wash trắng vì emissive cộng thêm.
+      h.applySkyLighting('day');
+      await this.autotestFrames(3);
+      const dayBuf = readFrame();
+      if (!dayBuf) return fail('không đọc được pixel ngày (readPixels null)');
+      const torsoDayPx = toPx(px, 1.2, pz);
+      const headDayPx = toPx(px, 1.8, pz);
+      if (!torsoDayPx || !headDayPx) return fail('người chơi ngoài khung camera ngày');
+      const torsoDay = patchMedian(dayBuf, torsoDayPx);
+      const torsoDayMax = patchMaxChannel(dayBuf, torsoDayPx);
+      const headDayMax = patchMaxChannel(dayBuf, headDayPx);
+      if (torsoDay >= 215 || torsoDayMax >= 245 || headDayMax >= 245) return fail(`ngày: người chơi wash trắng vì emissive (thân luma ${torsoDay.toFixed(1)}, max kênh thân ${torsoDayMax}, đầu ${headDayMax} — cần luma < 215, max < 245)`);
+      return atOk(`đêm: thân ${torsoNight.toFixed(1)} / đầu ${headNight.toFixed(1)}, đất P25 ${groundDark.toFixed(1)}; ngày: thân luma ${torsoDay.toFixed(1)} không wash`);
+    } finally {
+      h.cam.theta = theta0; h.cam.dist = dist0; h.cam.phi = phi0;
+      h.cam.targetX = tx0; h.cam.targetZ = tz0;
+      h.applySkyLighting(h.debug.debugModeForHour(Math.floor(h.state.gameMinutes / 60)));
+      h.closeAllModals();
+    }
+  }
+
   /** Đợt 24 streetpolish (việc 1/4): dải tầng trệt + bỏ nón sáng +
    *  biển theo loại nhà. Test: dải 1/biển trong mesh nhà (đo góc
    *  geometry thật 3 biển gần người chơi); biển hospital -> THUỐC
@@ -13923,6 +14066,7 @@ export class Autotest3D {
     signtypes: () => this.autotestSigntypes(),
     narrowhud: () => this.autotestNarrowhud(),
     nightzombie: () => this.autotestNightzombie(),
+    playernight: () => this.autotestPlayerNight(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
