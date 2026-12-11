@@ -232,6 +232,7 @@ export const AUTOTEST_NAMES = [
   'stallloot',
   'animalsil',
   'signbatch',
+  'foragepitch',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -1075,6 +1076,30 @@ export class Autotest3D {
     this.h.closeAllModals();
     if (!/Bẫy đã đặt/.test(txt)) return atFail('danh sách bẫy trong [C] không hiện bẫy vừa đặt');
     return atOk('hái được đồ ban ngày; bẫy thỏ đặt + mồi giun + hiện trong [C]');
+  }
+
+  async autotestForagePitch(): Promise<AutotestOutcome> {
+    // Sân bóng Phố Cổ (676,30) là pitch — probe thật trên master: sân cỏ
+    // xanh có vạch trắng (vòng tròn giữa sân) nhưng đứng lên chỉ có
+    // prompt đào luống, không hái lượm được (isOnForageGround chỉ
+    // park/grass). Đợt 29 mở 'pitch' cho cả hái lượm + bonus bẫy +
+    // spawn thú (ghi rõ trong comment isOnForageGround).
+    this.h.debug.debugSetTime(10);
+    await this.autotestTeleport('pho-co', 676, 30, 'sân bóng Phố Cổ');
+    // Teleport đáp đúng điểm (walkable search) — sân 58x62m nên điểm
+    // đáp vẫn trong sân; khẳng định đúng điểm đáp là forage ground.
+    if (!this.h.isOnForageGround(this.sim.player.x, this.sim.player.z)) {
+      return atFail(`đứng trên sân bóng (${this.sim.player.x.toFixed(0)}, ${this.sim.player.z.toFixed(0)}) mà isOnForageGround vẫn false`);
+    }
+    const before = this.autotestForageItemCount();
+    let found = false;
+    for (let i = 0; i < 6; i++) {
+      tryForageInteract3D(this.h.buildInteractCtx());
+      await this.autotestFrames(2);
+      if (this.autotestForageItemCount() > before) { found = true; break; }
+    }
+    if (!found) return atFail('hái 6 lần ban ngày trên sân bóng mà không được món nào (tỉ lệ ~54%/lần)');
+    return atOk('hái được đồ trên sân bóng (pitch) Phố Cổ ban ngày');
   }
 
   async autotestBicycle(): Promise<AutotestOutcome> {
@@ -14509,6 +14534,7 @@ export class Autotest3D {
     radio: () => this.autotestRadio(),
     'e-priority': () => this.autotestEPriority(),
     forage: () => this.autotestForage(),
+    foragepitch: () => this.autotestForagePitch(),
     bicycle: () => this.autotestBicycle(),
     barter: () => this.autotestBarter(),
     lootrespawn: () => this.autotestLootRespawn(),

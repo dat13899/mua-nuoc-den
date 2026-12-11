@@ -4874,11 +4874,20 @@ function nearestTrap(maxD: number = TRAPS3D.reach): Trap3D | null {
 
 /** Is (x, z) inside a park/grass landuse polygon? Forage ground
  *  (and the good trap spot): pointInPoly on the map's own landuse,
- *  same convention as insideAnyBuilding (poly y = world z). */
+ *  same convention as insideAnyBuilding (poly y = world z).
+ *  Đợt 29: thêm 'pitch' — sân cỏ (sân bóng) cũng là cỏ. Probe thật
+ *  trên pitch Phố Cổ (676,30): sân cỏ xanh có vạch trắng (vòng tròn
+ *  giữa sân) nhưng đứng lên không có prompt hái lượm — chỉ có prompt
+ *  nông trại. Mở 'pitch' CHUNG cho cả 3 chỗ dùng hàm này: hái lượm
+ *  (forage3d) + bonus bẫy cỏ (trapSiteBonusAt) + animalSpawnOk —
+ *  cả 3 đều hợp lý trên sân cỏ (thú gặm cỏ trên pitch, bẫy đặt trên
+ *  pitch cũng được bonus). Lưu ý: world3d.isGrassPoint3D vẫn chỉ
+ *  park/grass — thú spawn trên pitch được nhưng chưa gặm cỏ tại đó;
+ *  muốn đồng bộ thì việc riêng, không mở lén ở đây. */
 function isOnForageGround(x: number, z: number): boolean {
   if (!currentMap) return false;
   for (const lu of currentMap.landuse ?? []) {
-    if (lu.kind !== 'park' && lu.kind !== 'grass') continue;
+    if (lu.kind !== 'park' && lu.kind !== 'grass' && lu.kind !== 'pitch') continue;
     if (pointInPoly(x, z, lu.poly)) return true;
   }
   return false;
