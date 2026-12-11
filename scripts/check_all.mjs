@@ -228,6 +228,7 @@ const CHECKS = [
   'check_nightzombie3d.mjs',
   'check_playernight3d.mjs',
   'check_bandall3d.mjs',
+  'check_promptbag3d.mjs',
 ];
 
 // Phase checks (GĐ1...) chạy đầu tiên như trước — lấy động theo tên.

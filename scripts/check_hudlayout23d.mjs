@@ -47,8 +47,10 @@ check('prompt [E] desktop bottom: 152px (không còn 96px che hotbar)',
   html.includes('bottom: 152px') && !html.includes('bottom: 96px'), '');
 check('prompt [E] mobile portrait bottom: 240px (qua mép trên #hud-bot ~227px)',
   b7.includes('#interact-prompt { bottom: 240px; }'), '');
-check('prompt [E] màn ngắn bottom: 250px (đo thật 844×390: #hud-bot mép trên ~218, ngưỡng autotest 215, nên 166px vẫn đè 9px; 250px thì đáy prompt y 140, qua đỉnh cụm 1 hàng 162 — đợt 23 hudbotfix đưa hint-compact ra khỏi flow để mép trên về ~218 từ 187 hồi quy đợt 22)',
-  b7.includes('#interact-prompt { bottom: 250px; }'), '');
+check('prompt [E] màn ngắn tách desktop 166px / touch 250px (đợt 26 promptbag: đo thật 844×390 touch #hud-bot mép trên ~218, ngưỡng autotest 215, nên 166px vẫn đè 9px; touch giữ 250px thì đáy prompt y 140, qua đỉnh cụm 1 hàng 162; desktop lùn 1396×450 #hud-bot mép trên y 346 nên 166px khe 62px, còn 250px lơ lửng cách 146px)',
+  b7.includes('#interact-prompt { bottom: 166px; }')
+  && b7.includes('@media (max-height: 500px) and (pointer: coarse)')
+  && b7.includes('#interact-prompt { bottom: 250px; }'), '');
 
 // --- 3. #hud-tr không tràn viewport ------------------------------------------
 check('#hud-tr có max-height + cuộn trong (lưới an toàn mọi màn)',
