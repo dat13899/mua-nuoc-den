@@ -3,7 +3,7 @@
 // non-zero if any phase fails. Run: node scripts/check_all.mjs
 //
 // Tốc độ (feat-checkspeed): chạy SONG SONG bằng worker pool thay vì nối
-// đuôi từng script bằng spawnSync — 190 script, baseline nối đuôi ~365s
+// đuôi từng script bằng spawnSync — 191 script, baseline nối đuôi ~365s
 // (~6 phút), pool 2 worker còn ~250s (đo 254–261s trên VM này).
 // Thứ tự ĐĂNG KÝ trong CHECKS giữ nguyên như bản nối đuôi (nhiều check
 // khác soi check_all.mjs bằng indexOf để assert thứ tự đăng ký — không
@@ -228,6 +228,7 @@ const CHECKS = [
   'check_playernight3d.mjs',
   'check_bandall3d.mjs',
   'check_promptbag3d.mjs',
+  'check_hudwrap3d.mjs',
   'check_dishloot3d.mjs',
 ];
 

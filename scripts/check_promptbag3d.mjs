@@ -14,7 +14,10 @@
 // (desktop lùn 1396×450: prompt đáy y 284, khe #hud-bot 62px) +
 // block mới @media (max-height: 500px) and (pointer: coarse) giữ
 // 250px cho touch + #hud-bag-line nowrap/overflow hidden/ellipsis
-// (mẫu dòng Đang cầm). Đo hình học render thật KHÔNG làm được ở
+// (mẫu dòng Đang cầm). Đợt 27 hudwrap: wrap bot-btns màn ngắn →
+// #hud-bot cao 162px, mép trên y 278 ở 1396×450 nên prompt desktop
+// nâng 166px → 180px (đáy y 270, khe #hud-bot 8px); ngưỡng khe
+// desktop trong autotest 30px → 6px. Đo hình học render thật KHÔNG làm được ở
 // node check — phần đó nằm trong autotest promptbag (browser):
 // prompt bottom đúng theo từng loại thiết bị + dòng Túi 1 dòng
 // khi tràn (narrow layer + túi 15,0 kg ở 844×390).
@@ -69,9 +72,9 @@ check('index.html và 3d.html byte-identical', html === html3d, html === html3d 
 // --- 2. Prompt [E] tách desktop / touch --------------------------------------
 const shortPlain = mediaBlocks('(max-height: 500px)');
 const shortCoarse = mediaBlocks('(max-height: 500px) and (pointer: coarse)');
-check('block màn ngắn gốc có #interact-prompt bottom 166px (desktop lùn)',
-  shortPlain.includes('#interact-prompt { bottom: 166px; }'), '');
-check('block màn ngắn gốc KHÔNG còn bottom 250px (250px cũ đẩy prompt desktop lùn lên cao 146px so với #hud-bot)',
+check('block màn ngắn gốc có #interact-prompt bottom 180px (desktop lùn)',
+  shortPlain.includes('#interact-prompt { bottom: 180px; }'), '');
+check('block màn ngắn gốc KHÔNG còn bottom 250px (250px cũ đẩy prompt desktop lùn lên cao oan so với #hud-bot)',
   !shortPlain.includes('#interact-prompt { bottom: 250px; }'), '');
 check('có block @media (max-height: 500px) and (pointer: coarse)',
   shortCoarse.includes('@media (max-height: 500px) and (pointer: coarse)'), '');
@@ -81,8 +84,8 @@ check('block coarse đứng sau block màn ngắn gốc (cùng specificity, rule
   html.indexOf('@media (max-height: 500px) and (pointer: coarse)') > html.indexOf('@media (max-height: 500px) {'), '');
 check('prompt gốc desktop 152px + portrait 240px không đổi',
   html.includes('bottom: 152px') && html.includes('#interact-prompt { bottom: 240px; }'), '');
-check('comment CSS ghi số đo thật trước sửa (desktop lùn khe 146px, touch đáy y 140 qua cụm 162)',
-  html.includes('cách #hud-bot tới 146px') && html.includes('đỉnh cụm (162) 22px'), '');
+check('comment CSS ghi số đo thật sau wrap đợt 27 (desktop lùn khe 8px, touch đáy y 140 qua cụm 162)',
+  html.includes('cách #hud-bot tới 78px') && html.includes('đỉnh cụm (162) 22px'), '');
 
 // --- 3. Dòng Túi nowrap --------------------------------------------------------
 check('HTML: dòng Túi có id hud-bag-line, vẫn chứa #hud-weight + #hud-serum',
@@ -101,8 +104,8 @@ check("AUTOTEST_NAMES có 'promptbag' (membership — không pin thứ tự đu�
 check('dispatch map có promptbag -> autotestPromptbag',
   autoSrc.includes('promptbag: () => this.autotestPromptbag(),'), '');
 const pbFn = autoSrc.slice(autoSrc.indexOf('async autotestPromptbag'));
-check('autotest promptbag assert rule tách desktop 166px / touch 250px',
-  pbFn.includes("bottom: 166px") && pbFn.includes("bottom: 250px"), '');
+check('autotest promptbag assert rule tách desktop 180px / touch 250px',
+  pbFn.includes("bottom: 180px") && pbFn.includes("bottom: 250px"), '');
 check('autotest promptbag assert dòng Túi 1 dòng khi tràn (narrow layer + túi 15,0 kg)',
   pbFn.includes('hud-bag-line') && pbFn.includes('15.0/12.0 kg'), '');
 check('autotest promptbag assert prompt không đè #hud-bot / cụm cảm ứng',
