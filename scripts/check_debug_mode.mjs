@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs';
 
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const dbg = readFileSync('src/renderer3d/debug3d.ts', 'utf8'); // S11: debug helpers sống ở đây (class Debug3D + debugFlags)
+const auto = readFileSync('src/renderer3d/autotest3d.ts', 'utf8'); // Đợt 34: call-site debugFindWalkable(..., true) trong nhà
 const sim3d = readFileSync('src/renderer3d/zombieSim3d.ts', 'utf8'); // S10c: step AI + freeze guard sống ở đây
 const weather3d = readFileSync('src/renderer3d/weather3d.ts', 'utf8');
 const indexHtml = readFileSync('index.html', 'utf8');
@@ -69,10 +70,47 @@ check(
   'debugTeleport does not loadZone / find walkable / place player',
 );
 check(
-  'debug: debugFindWalkable() rejects water and building walls (isPlayerBlocked)',
-  /debugFindWalkable\(map: GameMap, x: number, z: number\)/.test(dbg)
-    && sliceBetween(dbg, 'debugFindWalkable', 'async debugTeleport').includes('isPlayerBlocked'),
-  'debugFindWalkable missing or does not use isPlayerBlocked',
+  'debug: debugFindWalkable() rejects water, building walls (isPlayerBlocked) and points INSIDE a house by default',
+  /debugFindWalkable\(map: GameMap, x: number, z: number, allowInside = false\)/.test(dbg)
+    && sliceBetween(dbg, 'debugFindWalkable', 'async debugTeleport').includes('isPlayerBlocked')
+    && sliceBetween(dbg, 'debugFindWalkable', 'async debugTeleport').includes('insideAnyBuilding'),
+  'debugFindWalkable missing, or does not use isPlayerBlocked / insideAnyBuilding',
+);
+check(
+  // Đợt 34: isPlayerBlocked chỉ chặn tường/nước — đứng giữa nhà vẫn
+  // "đi được" nên teleport cũ có thể đáp vào trong nhà (docstring
+  // debugTeleport đã hứa "never inside a house" nhưng code không giữ).
+  // Helper dùng nearbyBuildingIds + pointInPoly (cùng cách
+  // hitBuildingFast trong main3d; r=1 đủ vì nhà chứa điểm thì bbox
+  // của nó phủ ô chứa điểm).
+  'debug: insideAnyBuilding() uses nearbyBuildingIds + pointInPoly on building polys',
+  dbg.includes('private insideAnyBuilding(map: GameMap, x: number, z: number): boolean')
+    && sliceBetween(dbg, 'private insideAnyBuilding', 'async debugTeleport').includes('this.h.nearbyBuildingIds(x, z, 1)')
+    && sliceBetween(dbg, 'private insideAnyBuilding', 'async debugTeleport').includes('pointInPoly(x, z, map.buildings[bIdx].poly)'),
+  'insideAnyBuilding helper missing or does not test building polys',
+);
+check(
+  // 4 chỗ autotest CẦN điểm trong nhà (đứng cạnh tủ/cầu thang/nội
+  // thất trong nhà, tắt báo động trong nhà) nên phải opt-in
+  // allowInside=true — mặc định false sẽ phá chúng. Cầu thang có 3
+  // chỗ (interior + dây thừng dùng `map`, multifloor dùng
+  // `this.sim.currentMap`).
+  'debug: indoor autotest call sites opt in with allowInside=true (loot container / alarm / stairs x3 / furniture)',
+  auto.includes('debugFindWalkable(this.sim.currentMap, f.x + dx, f.y + dz, true)')
+    && auto.includes('debugFindWalkable(this.sim.currentMap, acx + gx, acz + gz, true)')
+    && count(auto, 'debugFindWalkable(map, stair.x + dx, stair.y + dz, true)') === 2
+    && auto.includes('debugFindWalkable(this.sim.currentMap, stair.x + dx, stair.y + dz, true)')
+    && auto.includes('debugFindWalkable(map, bestF.x + 1.5, bestF.y + 1.5, true)')
+    && auto.includes('debugFindWalkable(map, bestF.x - 1.5, bestF.y - 1.5, true)'),
+  'an indoor debugFindWalkable call site is missing allowInside=true',
+);
+check(
+  // debugSpawnZombieNear: zombie spawn ~5m quanh người chơi — người
+  // chơi đang trong nhà thì zombie cũng phải spawn được trong nhà
+  // (hành vi cũ), nên giữ allowInside=true ở cả 2 lần gọi.
+  'debug: debugSpawnZombieNear keeps allowInside=true (zombie spawns next to an indoor player)',
+  sliceBetween(dbg, 'debugSpawnZombieNear', 'debugClearZombies').includes(', true)'),
+  'debugSpawnZombieNear lost its allowInside=true',
 );
 check(
   'debug: debugTeleportSpawn() reloads a zone at its normal spawn point',

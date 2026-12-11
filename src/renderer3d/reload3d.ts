@@ -59,6 +59,15 @@ export function freshGunMag(magSize: number, rng: () => number = Math.random): G
   };
 }
 
+/** Băng ĐẦY (đợt 34): chỉ dùng cho súng khởi đầu — bộ đồ chung là đồ
+ *  CHO SẴN, không phải súng loot. 2D GĐ82 gốc đã là "nạp sẵn 15 viên
+ *  + 15 viên rời": nhân vật mới luôn có súng dùng được ngay thay vì
+ *  50% mở game ra súng rỗng. Súng loot vẫn roll freshGunMag (đúng
+ *  vanilla — súng nhặt được có thể rỗng). */
+export function fullGunMag(magSize: number): GunMagState {
+  return { ammo: magSize, jammed: false, condition: 100 };
+}
+
 /** Thời gian nạp thực tế: reloadTime × (1 − 5% × (cấp Nạp đạn − 1)),
  *  sàn 50% (cap kỹ năng 10 → tối thiểu ×0,55 nên sàn chỉ là lưới an toàn). */
 export function reloadTimeFor(baseSec: number, reloadingLevel: number): number {

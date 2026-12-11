@@ -738,7 +738,9 @@ export class Autotest3D {
     furns.sort((a, b) => (a.f.kind === 'fridge' ? 0 : 1) - (b.f.kind === 'fridge' ? 0 : 1));
     for (const { f, fIdx } of furns) {
       for (const [dx, dz] of [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5], [2, 0], [-2, 0], [0, 2], [0, -2]] as const) {
-        const spot = this.h.debug.debugFindWalkable(this.sim.currentMap, f.x + dx, f.y + dz);
+        // Đợt 34: điểm đứng cạnh tủ TRONG nhà — opt-in allowInside
+        // (debugFindWalkable mặc định chặn điểm trong nhà).
+        const spot = this.h.debug.debugFindWalkable(this.sim.currentMap, f.x + dx, f.y + dz, true);
         if (!spot) continue;
         // loop11-lootdupe: chỉ nhận điểm đứng NẰM TRONG polygon nhà —
         // điểm ngoài tường (vẫn < 2.8m tới tủ) thì người chơi thật không
@@ -1793,7 +1795,8 @@ export class Autotest3D {
     let silenced = false;
     outer: for (let gx = -6; gx <= 6; gx += 2) {
       for (let gz = -6; gz <= 6; gz += 2) {
-        const s2 = this.h.debug.debugFindWalkable(this.sim.currentMap, acx + gx, acz + gz);
+        // Đợt 34: điểm tắt báo động nằm TRONG nhà — opt-in allowInside.
+        const s2 = this.h.debug.debugFindWalkable(this.sim.currentMap, acx + gx, acz + gz, true);
         if (!s2 || !pointInPoly(s2.x, s2.z, ab.poly)) continue;
         this.sim.player.x = s2.x; this.sim.player.z = s2.z;
         this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
@@ -9836,7 +9839,8 @@ export class Autotest3D {
     await this.autotestFrames(2);
     let stairPrompt = false;
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5], [0, 0]] as const) {
-      const spot = this.h.debug.debugFindWalkable(map, stair.x + dx, stair.y + dz);
+      // Đợt 34: điểm đứng quanh cầu thang TRONG nhà — opt-in allowInside.
+      const spot = this.h.debug.debugFindWalkable(map, stair.x + dx, stair.y + dz, true);
       if (!spot) continue;
       if (this.sim.interiorMgr.findContainingBuilding(map, spot.x, spot.z, this.h.nearbyBuildingIds(spot.x, spot.z, 2)) !== bIdx) continue;
       this.sim.player.x = spot.x; this.sim.player.z = spot.z;
@@ -9900,8 +9904,9 @@ export class Autotest3D {
         const n = byOn.get(f.id) ?? 0;
         if (n > bestN) { bestN = n; bestF = f; }
       }
-      const spot = this.h.debug.debugFindWalkable(map, bestF.x + 1.5, bestF.y + 1.5)
-        ?? this.h.debug.debugFindWalkable(map, bestF.x - 1.5, bestF.y - 1.5)
+      // Đợt 34: nội thất showcase nằm TRONG nhà — opt-in allowInside.
+      const spot = this.h.debug.debugFindWalkable(map, bestF.x + 1.5, bestF.y + 1.5, true)
+        ?? this.h.debug.debugFindWalkable(map, bestF.x - 1.5, bestF.y - 1.5, true)
         ?? { x: bestF.x + 1.5, z: bestF.y + 1.5 };
       this.sim.player.x = spot.x; this.sim.player.z = spot.z;
       this.h.playerGroup.position.set(this.sim.player.x, this.h.floorYNow(), this.sim.player.z);
@@ -13396,7 +13401,8 @@ export class Autotest3D {
     const stair = this.sim.interiorMgr.getStairwell(this.sim.currentMap, bIdx)!;
     let stairPrompt = false;
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5], [0, 0]] as const) {
-      const spot = this.h.debug.debugFindWalkable(this.sim.currentMap, stair.x + dx, stair.y + dz);
+      // Đợt 34: điểm đứng quanh cầu thang TRONG nhà — opt-in allowInside.
+      const spot = this.h.debug.debugFindWalkable(this.sim.currentMap, stair.x + dx, stair.y + dz, true);
       if (!spot) continue;
       if (this.sim.interiorMgr.findContainingBuilding(this.sim.currentMap, spot.x, spot.z, this.h.nearbyBuildingIds(spot.x, spot.z, 2)) !== bIdx) continue;
       this.sim.player.x = spot.x; this.sim.player.z = spot.z;
@@ -13528,7 +13534,8 @@ export class Autotest3D {
     const stair = this.sim.interiorMgr.getStairwell(map, bIdx)!;
     const standAtStairs = async (): Promise<boolean> => {
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5], [0, 0]] as const) {
-        const spot = this.h.debug.debugFindWalkable(map, stair.x + dx, stair.y + dz);
+        // Đợt 34: điểm đứng quanh cầu thang TRONG nhà — opt-in allowInside.
+        const spot = this.h.debug.debugFindWalkable(map, stair.x + dx, stair.y + dz, true);
         if (!spot) continue;
         if (this.sim.interiorMgr.findContainingBuilding(map, spot.x, spot.z, this.h.nearbyBuildingIds(spot.x, spot.z, 2)) !== bIdx) continue;
         this.sim.player.x = spot.x; this.sim.player.z = spot.z;

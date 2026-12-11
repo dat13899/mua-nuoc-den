@@ -15,9 +15,14 @@
 //   katana ×1, pistol ×1, ammo9 ×30, canned_food ×1,
 //   water_bottle ×1, flashlight ×1.
 // Ánh xạ đạn: 2D là "súng nạp sẵn 15 viên + 15 viên rời" (cơ chế
-// băng đạn: pistol.ammo = 15); 3D KHÔNG có cơ chế băng đạn — mỗi
-// phát bắn trừ 1 ammo9 trong túi (main3d.ts:3385) — nên 15 + 15
-// gộp thành 30 viên ammo9 trong túi, cùng tổng 30 phát bắn.
+// băng đạn: pistol.ammo = 15). Đợt 15 thêm cơ chế băng đạn cho 3D
+// (freshGunMag: súng vào túi roll 50% rỗng — đúng luật súng LOOT
+// vanilla) nhưng súng khởi đầu bị roll bừa theo, thành drift: 50%
+// nhân vật mới mở game ra súng rỗng. Đợt 34 chốt: súng khởi đầu LUÔN
+// đầy băng 15/15 (fullGunMag ghi đè sau grantStarterKit — xem §4),
+// súng loot giữ random. Túi vẫn 30 viên ammo9 rời như 3D đã chốt
+// từ loop11 (tổng 45 phát, hơn 2D gốc 30 — giữ nguyên, việc này
+// chỉ sửa phần drift là băng đạn, không nerf túi).
 // Trọng lượng bộ chung (theo ITEMS 3D): katana 1,4 + pistol 1,2 +
 // ammo9 30×0,03 = 0,9 + canned 0,6 + water 0,5 + flashlight 0,4
 // = 5,0 kg. Kit nghề nặng nhất sau fix là thợ cơ khí 4,4 kg
@@ -55,7 +60,7 @@ if (uniMatch) {
 const uni = Object.fromEntries(uniItems);
 check('universal kit has katana x1', uni.katana === 1, String(uni.katana));
 check('universal kit has pistol x1', uni.pistol === 1, String(uni.pistol));
-check('universal kit has ammo9 x30 (15 loaded + 15 loose, 3D has no mag mechanism)', uni.ammo9 === 30, String(uni.ammo9));
+check('universal kit has ammo9 x30 loose in bag (mag full 15 is set separately, see §4)', uni.ammo9 === 30, String(uni.ammo9));
 check('universal kit has canned_food x1', uni.canned_food === 1, String(uni.canned_food));
 check('universal kit has water_bottle x1', uni.water_bottle === 1, String(uni.water_bottle));
 check('universal kit has flashlight x1', uni.flashlight === 1, String(uni.flashlight));
@@ -124,6 +129,13 @@ check('grantStarterKit grants the universal kit BEFORE the occupation kit (katan
     const occLoop = g.indexOf('for (const s of occStart)');
     return uniLoop >= 0 && occLoop > uniLoop;
   })());
+// Đợt 34 — súng lục khởi đầu LUÔN đầy băng 15/15: grantStarterKit add
+// pistol qua onAcquire nên bị freshGunMag roll bừa (50% rỗng) như súng
+// loot — startNewCharacterRun phải ghi đè bằng fullGunMag ngay sau
+// khi cấp kit (súng loot nhặt sau vẫn roll random, đúng vanilla).
+check('startNewCharacterRun: starter pistol mag is full 15/15 after grantStarterKit (not the loot roll)',
+  startBody.includes("gunMags['pistol'] = fullGunMag(ITEMS['pistol'].magSize!)")
+  && startBody.indexOf("gunMags['pistol'] = fullGunMag") > startBody.indexOf('grantStarterKit(inv, occ.start)'));
 
 // --- 5) Màn tạo nhân vật nói rõ bộ chung ----------------------------------
 for (const html of ['index.html', '3d.html']) {
