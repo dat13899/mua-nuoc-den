@@ -161,8 +161,8 @@ check('skills: main3d SKILL_DESCS có reloading',
   main3d.includes("reloading: 'Nạp đạn nhanh hơn: −5% thời gian nạp mỗi cấp.'"), '');
 check('skills: main3d có 5 sách book_reloading_1..5',
   [1, 2, 3, 4, 5].every((t) => main3d.includes(`book_reloading_${t}: { id: 'book_reloading_${t}'`)), '');
-check('skills: README 204 món / 17 kỹ năng',
-  readme.includes('204 món') && readme.includes('17 kỹ năng') && readme.includes('85 sách kỹ năng'), '');
+check('skills: README 207 món / 17 kỹ năng',
+  readme.includes('207 món') && readme.includes('17 kỹ năng') && readme.includes('85 sách kỹ năng'), '');
 
 // --- 9. Wiring: catalog súng có băng đạn ------------------------------------
 check('catalog: ItemDef có magSize/reloadTime/wearPerShot',

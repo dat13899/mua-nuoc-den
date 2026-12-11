@@ -10,8 +10,8 @@
 // Bảng kind→item (chỉ id thật trong catalog, không bịa item): books
 // -> sách kỹ năng (60% sách theo kỹ năng / 40% sách thường, cùng tỉ
 // lệ nhánh sách tủ kệ), plant -> 'seed_herbs', mug -> 'coffee';
-// dishes + lamp CHỈ trang trí (catalog không có bát/đĩa/bóng đèn gia
-// dụng — 'headlight_bulb' là phụ tùng xe, 'flashlight' là đèn pin).
+// dishes -> roll 50/50 'bowl'/'plate', lamp -> 'bulb' (đợt 26 —
+// catalog đã có 3 item mới, 5/5 loại loot được).
 // Fail-on-old: FAILS on master dd653527 (no interiorloot3d.ts).
 // Run: node scripts/check_interiorloot3d.mjs
 import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
@@ -104,18 +104,20 @@ check("books rnd 0.9 -> 'skill_book' (40% sách thường)",
 }
 check("plant -> 'seed_herbs'", m.propItemId('plant', () => 0.5) === 'seed_herbs', String(m.propItemId('plant', () => 0.5)));
 check("mug -> 'coffee'", m.propItemId('mug', () => 0.5) === 'coffee', String(m.propItemId('mug', () => 0.5)));
-check('dishes -> null (catalog không có bát/đĩa — chỉ trang trí, không gán bừa)',
-  m.propItemId('dishes', () => 0.5) === null, String(m.propItemId('dishes', () => 0.5)));
-check("lamp -> null (catalog không có bóng đèn gia dụng — 'headlight_bulb' là phụ tùng xe)",
-  m.propItemId('lamp', () => 0.5) === null, String(m.propItemId('lamp', () => 0.5)));
-check('isLootablePropKind: books/plant/mug loot được, dishes/lamp không',
+check("dishes rnd 0.2 -> 'bowl' (50% bát)",
+  m.propItemId('dishes', () => 0.2) === 'bowl', String(m.propItemId('dishes', () => 0.2)));
+check("dishes rnd 0.8 -> 'plate' (50% đĩa)",
+  m.propItemId('dishes', () => 0.8) === 'plate', String(m.propItemId('dishes', () => 0.8)));
+check("lamp -> 'bulb' (đợt 26 port từ catalog 2D cũ — bóng đèn gia dụng, khác 'headlight_bulb' phụ tùng xe)",
+  m.propItemId('lamp', () => 0.5) === 'bulb', String(m.propItemId('lamp', () => 0.5)));
+check('isLootablePropKind: 5/5 loại loot được (đợt 26 — dishes/lamp vào sau khi catalog có bowl/plate/bulb)',
   m.isLootablePropKind('books') && m.isLootablePropKind('plant') && m.isLootablePropKind('mug')
-  && !m.isLootablePropKind('dishes') && !m.isLootablePropKind('lamp'), '');
+  && m.isLootablePropKind('dishes') && m.isLootablePropKind('lamp'), '');
 check("prompt books: '📖 [E] Lấy sách'", m.propPromptLabel('books') === '📖 [E] Lấy sách', String(m.propPromptLabel('books')));
 check("prompt plant: '🌱 [E] Lấy hạt giống'", m.propPromptLabel('plant') === '🌱 [E] Lấy hạt giống', String(m.propPromptLabel('plant')));
 check("prompt mug: '☕ [E] Lấy cốc cà-phê'", m.propPromptLabel('mug') === '☕ [E] Lấy cốc cà-phê', String(m.propPromptLabel('mug')));
-check('prompt dishes/lamp: null (không hiện [E] cho đồ chỉ trang trí)',
-  m.propPromptLabel('dishes') === null && m.propPromptLabel('lamp') === null, '');
+check("prompt dishes: '🍽️ [E] Lấy bát đĩa'", m.propPromptLabel('dishes') === '🍽️ [E] Lấy bát đĩa', String(m.propPromptLabel('dishes')));
+check("prompt lamp: '💡 [E] Lấy bóng đèn'", m.propPromptLabel('lamp') === '💡 [E] Lấy bóng đèn', String(m.propPromptLabel('lamp')));
 // Monte Carlo: sách 60% theo kỹ năng / 40% sách thường.
 {
   let skill = 0;

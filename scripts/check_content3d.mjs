@@ -75,7 +75,7 @@ const countEntries = (s, indent) => (s.match(new RegExp(`^${indent}\\{ id: '`, '
 
 // --- 1. Catalog sizes -------------------------------------------------------
 const itemsBlock = section(main3d, 'const ITEMS: Record<string, ItemDef> = {', '\n};');
-check('ITEMS has 204 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 rain barrel + 1 alarm clock + 4 seasonal + 8 hidecraft + 7 clothing + 4 Hanoi food + 85 skill books + 1 dirty water + 9 preserve + 6 car parts + 4 chicken + 4 herbal + 2 traps2 + 1 alcohol + 3 panic meds + 2 moodstats press)', countIds(itemsBlock) === 204, String(countIds(itemsBlock)));
+check('ITEMS has 207 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 rain barrel + 1 alarm clock + 4 seasonal + 8 hidecraft + 7 clothing + 4 Hanoi food + 85 skill books + 1 dirty water + 9 preserve + 6 car parts + 4 chicken + 4 herbal + 2 traps2 + 1 alcohol + 3 panic meds + 2 moodstats press + 3 dishloot)', countIds(itemsBlock) === 207, String(countIds(itemsBlock)));
 const occBlock = section(main3d, 'const OCCUPATIONS = [', '\n];');
 check('OCCUPATIONS has 10 entries (5 + 4 + 1)', countEntries(occBlock, '  ') === 10, String(countEntries(occBlock, '  ')));
 const traitBlock = section(main3d, 'const TRAITS = [', '\n];');
@@ -268,8 +268,8 @@ check('loot3d keeps the loop1 seed/worm rolls (farming untouched)',
 // --- 10. README documents the new catalog ----------------------------------
 {
   const readme = readFileSync('README.md', 'utf8');
-  check('README: 204 món / 10 nghề / 15 trait / 38 công thức',
-    readme.includes('204 món') && readme.includes('10 nghề') && readme.includes('15 trait') && readme.includes('38 công thức'));
+  check('README: 207 món / 10 nghề / 15 trait / 38 công thức',
+    readme.includes('207 món') && readme.includes('10 nghề') && readme.includes('15 trait') && readme.includes('38 công thức'));
   check('README lists the new occupations + traits',
     readme.includes('Nông dân') && readme.includes('Đầu bếp') && readme.includes('Y tá')
     && readme.includes('Thợ điện') && readme.includes('Dũng cảm') && readme.includes('Dân dã') && readme.includes('Sợ máu'));

@@ -396,10 +396,10 @@ check('wiring: worldSim3d lão hóa taint cả khi không mưa', simSrc.includes
 check('wiring: interact3d InteractCtx có boilWater host', interactSrc.includes('boilWater?: BoilWaterInteractHost'), '');
 check('wiring: check_all đăng ký check_boilwater3d', checkAll.includes('check_boilwater3d.mjs'), '');
 check('wiring: check_cooking3d pin 11 công thức', checkCooking.includes('11'), '');
-check('wiring: check_content3d pin 204 món', checkContent.includes('204'), '');
+check('wiring: check_content3d pin 207 món', checkContent.includes('207'), '');
 check('wiring: check_autotest3d pin 26 test', checkAutotest.includes('26'), '');
 check('wiring: check_build3d có barrel-fill 84 + scoop-water 99', checkBuild.includes("['barrel-fill', 84]") && checkBuild.includes("['scoop-water', 99]"), '');
 check('wiring: check_prompt3d có barrel-fill 84 + scoop-water 99', checkPrompt.includes("['barrel-fill', 84]") && checkPrompt.includes("['scoop-water', 99]"), '');
-check('wiring: README 204 món + mục đun sôi nước', readme.includes('204 món') && readme.includes('đun sôi nước'), '');
+check('wiring: README 207 món + mục đun sôi nước', readme.includes('207 món') && readme.includes('đun sôi nước'), '');
 console.log(`\nboilwater3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);
