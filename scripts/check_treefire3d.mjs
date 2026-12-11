@@ -1,0 +1,131 @@
+// check_treefire3d.mjs — đợt 31 việc 1/4: cây cháy 2D kiểu Don't
+// Starve (?dstree=1) — lửa cây đang cháy hiện bằng sprite billboard
+// trụ (khớp cây billboard) thay cho cone cam 3D cũ, khói billboard
+// xám vẽ bằng canvas, đèn cam giữ nguyên. Cờ tắt thì game y như cũ.
+// - PLACEHOLDER: texture lửa là ảnh AI làm mẫu test tạm — art cuối
+//   vẽ lại bằng tay/Aseprite sau (ghi ở đầu dstreefire3d.ts);
+//   check này chỉ pin wiring + kích thước, không pin art.
+// Pure-logic self-check (node, no browser): cờ mặc định tắt (bundle
+// node), hàm tạo tồn tại, texture được tham chiếu + file tồn tại,
+// kích thước lửa/khói theo lửa 3D cũ, lửa KHÔNG ăn tint đêm (ban đêm
+// vẫn sáng hết cỡ — lửa là nguồn sáng).
+// Run: node scripts/check_treefire3d.mjs
+// Fail-on-old (tĩnh, không cần Playwright): FAILS on master 33122c6e
+// (không có dstreefire3d.ts, không có hook igniteTreeFire, không có
+// autotest 'treefire').
+import { buildSyncCached as buildSync } from './check-bundle-cache.mjs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
+import { readFileSync, existsSync } from 'node:fs';
+
+let failures = 0;
+let checks = 0;
+const fail = (msg) => { failures++; console.log(`FAIL: ${msg}`); };
+const ok = () => { checks++; };
+const assert = (cond, msg) => { if (cond) ok(); else fail(msg); };
+const approx = (a, b) => Math.abs(a - b) < 1e-9;
+
+const out = join(tmpdir(), 'check-treefire3d-bundle.mjs');
+try {
+  buildSync({ entryPoints: ['scripts/check-treefire3d-entry.ts'], bundle: true, format: 'esm', outfile: out, logLevel: 'silent' });
+} catch (e) {
+  console.log(`FAIL: esbuild bundle failed (dstreefire3d missing?): ${e.message}`);
+  process.exit(1);
+}
+const m = await import(pathToFileURL(out).href);
+const {
+  DSTREE_FIRE_ENABLED, DSTREE_FIRE_FLAME_H, DSTREE_FIRE_FLAME_Y,
+  DSTREE_FIRE_ASPECT, DSTREE_FIRE_FLAME_W, DSTREE_FIRE_SMOKE_H,
+  DSTREE_FIRE_SMOKE_W, DSTREE_FIRE_SMOKE_Y, DSTREE_FIRE_FILE, dsFlameSize,
+} = m;
+
+const fireSrc = readFileSync('src/renderer3d/dstreefire3d.ts', 'utf8');
+const mainSrc = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const autotestSrc = readFileSync('src/renderer3d/autotest3d.ts', 'utf8');
+const expectedSrc = readFileSync('scripts/check_autotest3d.mjs', 'utf8');
+const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
+
+// ---------- 1) Cờ tồn tại và MẶC ĐỊNH TẮT ----------
+// Trong node (không có window) cờ false — game không đổi gì khi boot
+// không cờ; cờ chỉ bật khi URL có đúng giá trị '1' (cùng cờ dstree).
+assert(DSTREE_FIRE_ENABLED === false, 'DSTREE_FIRE_ENABLED must be false in node (default off, no ?dstree=1)');
+assert(fireSrc.includes("get('dstree') === '1'"), "treefire flag must read exactly get('dstree') === '1' (same flag as the tree billboards)");
+assert(fireSrc.startsWith('// PLACEHOLDER'), 'dstreefire3d.ts must start with the PLACEHOLDER note (AI art is a temp sample)');
+
+// ---------- 2) Hàm tạo + kích thước theo lửa 3D cũ ----------
+// (chỉ pin sự tồn tại của chính tính năng này, không pin đuôi mảng)
+assert(fireSrc.includes('export function createDstreeTreeFireGroup'), 'createDstreeTreeFireGroup must exist in dstreefire3d.ts');
+assert(DSTREE_FIRE_FLAME_H === 3.6, 'flame height must be 3.6m (old 3D cone: base y 0.6 + 3.2 tall, top ~3.8m)');
+assert(DSTREE_FIRE_FLAME_Y === 0.2, 'flame base must be y=0.2m (licks up from the ground, top 3.8m like the old cone)');
+assert(approx(DSTREE_FIRE_ASPECT, 512 / 1124), 'flame aspect must be 512/1124 (measured from the trimmed PNG)');
+assert(approx(DSTREE_FIRE_FLAME_W, 3.6 * 512 / 1124), 'flame width must be height x aspect');
+assert(DSTREE_FIRE_SMOKE_H === 7 && DSTREE_FIRE_SMOKE_W === 3 && DSTREE_FIRE_SMOKE_Y === 2.5,
+  'smoke billboard must be 3m wide x 7m tall from y=2.5 (old 3D smoke column: 10m tall centred y=6.5)');
+assert(DSTREE_FIRE_FILE === 'dstree-fire.png', 'flame texture file must be dstree-fire.png');
+assert(existsSync(`public/textures/${DSTREE_FIRE_FILE}`), `referenced texture public/textures/${DSTREE_FIRE_FILE} must exist on disk`);
+assert(fireSrc.includes("`/textures/${DSTREE_FIRE_FILE}`"), 'flame texture must be loaded from /textures/dstree-fire.png');
+{
+  const s = dsFlameSize(3.6);
+  assert(approx(s.w, 3.6 * 512 / 1124) && s.h === 3.6, 'dsFlameSize(3.6) must return width = height x aspect');
+}
+// Billboard trụ + nhấp nháy trong shader (không tốn JS mỗi frame) +
+// alphaTest cho lửa (như cây), transparent mềm cho khói.
+assert(fireSrc.includes('onBeforeCompile'), 'fire billboard must use onBeforeCompile for the Y-axis billboard vertex shader');
+assert(fireSrc.includes('modelMatrix[3][0]'), 'fire billboard must read its position from modelMatrix when not instanced (per-fire Mesh, not InstancedMesh — otherwise the flame renders at world origin)');
+assert(fireSrc.includes('flick'), 'flame shader must flicker (time-based scale pulse, not a static sprite)');
+assert(fireSrc.includes('alphaTest: 0.5'), 'flame material must use alphaTest 0.5 (no transparent sorting issues, like the trees)');
+assert(fireSrc.includes('depthTest: false'), 'flame + smoke must disable depthTest (coplanar with the tree billboard — otherwise the canopy occludes the flame, seen in eye-check round 1)');
+assert(fireSrc.includes('renderOrder = 10'), 'flame mesh must render on top of the tree billboard (renderOrder 10)');
+assert(fireSrc.includes('renderOrder = 9'), 'smoke mesh must render above the tree billboard (renderOrder 9)');
+assert(fireSrc.includes("group.name = 'dstree-treefire'"), "fire group must be named 'dstree-treefire' (autotest hook)");
+assert(fireSrc.includes('userData.dsTreeFire = true'), 'fire group must be marked userData.dsTreeFire (autotest hook)');
+assert(fireSrc.includes('userData.dsFlame = true'), 'flame mesh must be marked userData.dsFlame (autotest hook)');
+assert(fireSrc.includes('userData.dsSmoke = true'), 'smoke mesh must be marked userData.dsSmoke (autotest hook)');
+
+// ---------- 3) Lửa ban đêm vẫn sáng (KHÔNG ăn tint đêm) ----------
+// dsnight3d tint đêm k≈0,335 chỉ dành cho cây/nội thất — lửa là nguồn
+// sáng nên phải sáng hết cỡ cả ngày lẫn đêm, kèm đèn cam cũ.
+assert(!fireSrc.includes('patchDsNightShader'), 'flame must NOT use the dsnight tint (a light source stays full-bright at night)');
+assert(!fireSrc.includes('uNightTint'), 'flame shader must not reference the night tint uniform');
+assert(fireSrc.includes('new THREE.PointLight(0xff7b24, 1.2, 18, 1.5)'), 'fire group must keep the old orange PointLight (0xff7b24, 1.2, 18m)');
+
+// ---------- 4) Wiring: main3d chỉ dùng lửa 2D khi cờ bật ----------
+// (chỉ pin sự tồn tại của chính tính năng này, không pin đuôi mảng)
+assert(mainSrc.includes("from './dstreefire3d'"), 'main3d must import createDstreeTreeFireGroup from dstreefire3d');
+assert(mainSrc.includes('createDstreeTreeFireGroup(f)'), 'addTreeFireVisual must build the 2D fire group when ?dstree=1');
+assert(mainSrc.includes('if (DSTREE_ENABLED) {'), 'tree fire visual must branch on DSTREE_ENABLED');
+assert(mainSrc.includes('new THREE.ConeGeometry(1.1, 3.2, 8)'), 'old 3D flame cone must still exist (default-off path)');
+assert(mainSrc.includes('igniteTreeFire: (x: number, z: number)'), 'main3d must expose the igniteTreeFire test hook');
+assert(mainSrc.includes('treeFireCount: () =>'), 'main3d must expose the treeFireCount test hook');
+// Nút debug 🔥 Đốt cây gần nhất (debug3d + debugHost) — để kiểm mắt
+// lửa 2D mà không cần đợi sét đánh.
+const dbgSrc = readFileSync('src/renderer3d/debug3d.ts', 'utf8');
+assert(dbgSrc.includes("id=\"debug-burn-tree\""), 'debug panel must have the burn-tree button (id debug-burn-tree)');
+assert(dbgSrc.includes('debugIgniteNearestTree'), 'debug3d must define debugIgniteNearestTree');
+assert(mainSrc.includes('igniteNearestTree: () =>'), 'debugHost must implement igniteNearestTree');
+
+// ---------- 5) Autotest treefire đăng ký đủ ----------
+// (chỉ pin sự tồn tại của chính tính năng này, không pin đuôi danh sách)
+assert(autotestSrc.includes("'treefire'"), "AUTOTEST_NAMES must list 'treefire'");
+assert(autotestSrc.includes('treefire: () => this.autotestTreefire()'),
+  "dispatch map must route 'treefire' to autotestTreefire");
+assert(autotestSrc.includes('async autotestTreefire()'),
+  'autotestTreefire method must exist');
+assert(autotestSrc.includes('igniteTreeFire('),
+  'autotestTreefire must ignite a real tree via the igniteTreeFire hook');
+assert(autotestSrc.includes('dsTreeFire'),
+  'autotestTreefire must look for the dstree-treefire group in the scene');
+assert(autotestSrc.includes('getWorldPosition(flamePos)'),
+  'autotestTreefire must check the flame sprite world position matches the burning tree (not world origin)');
+assert(autotestSrc.includes('DSTREE_FIRE_FILE'),
+  'autotestTreefire must check the flame texture file name');
+assert(autotestSrc.includes('advanceClockNatural(180)'),
+  'autotestTreefire must advance 3h game to prove the tree burns out');
+assert(expectedSrc.includes("'treefire'"), "EXPECTED_AUTOTESTS must list 'treefire'");
+
+// ---------- 6) Đăng ký check vào check_all ----------
+assert(checkAll.includes('check_treefire3d.mjs'), 'check_all.mjs must register check_treefire3d.mjs');
+
+console.log(`treefire checks: ${checks} passed, ${failures} failed`);
+process.exit(failures ? 1 : 0);

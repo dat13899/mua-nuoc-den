@@ -236,6 +236,7 @@ const CHECKS = [
   'check_signbatch3d.mjs',
   'check_foragepitch3d.mjs',
   'check_dsgraphics3d.mjs',
+  'check_treefire3d.mjs',
 ];
 
 // Phase checks (GĐ1...) chạy đầu tiên như trước — lấy động theo tên.

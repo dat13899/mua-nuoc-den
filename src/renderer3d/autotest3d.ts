@@ -37,6 +37,7 @@ import type { SupplyDropCrate } from './supplydrop3d';
 import type { City3DBuildResult } from './cityMesh';
 import { buildingColors3D, CITY_BAND_H, CITY_BAND_OFF, CURB_H, hash01, LAMP_GLOW_VERTS, LIT_COLORS_3D, LIT_WINDOW_VERTS, PHOENIX_RED, planCityDetails, planStreetDetails, ROAD_DROP } from './cityMesh';
 import { DSTREE_ENABLED } from './dstree3d';
+import { DSTREE_FIRE_FILE, DSTREE_FIRE_FLAME_H } from './dstreefire3d';
 import { DSHOUSE_ENABLED, DS_FURN_SPRITE_KINDS } from './dshouse3d';
 import { PARKED_CAR_OFFSET } from './streetprops3d';
 import { SHOP_TYPES, SHOP_SIGNLESS_CATS, planShopFrontProps, shopKindForCat } from './shopsigns3d';
@@ -236,6 +237,7 @@ export const AUTOTEST_NAMES = [
   'signbatch',
   'foragepitch',
   'dsgraphics',
+  'treefire',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -335,6 +337,9 @@ export interface AutotestHost {
   igniteHouseFire(bIdx: number): boolean;
   houseFireStage(bIdx: number): 'none' | 'smolder' | 'burning' | 'burnt';
   houseFireIntensity(bIdx: number): number;
+  /** Đợt 31 treefire: bén lửa cho cây tại (x, z) + đếm cây đang cháy. */
+  igniteTreeFire(x: number, z: number): boolean;
+  treeFireCount(): number;
   /** Đợt 15 — băng đạn (reload3d, test hook): đặt đạn trong băng +
    *  trạng thái kẹt cho súng (false khi súng không có băng đạn /
    *  không trong túi), đọc trạng thái băng. Đợt 17 — jamsignal:
@@ -1192,6 +1197,60 @@ export class Autotest3D {
       return atOk(`?dstree=1&?dshouse=1: ${c.billboards} billboard cây + tường 2D + ${c.decals} decal + ${sprites} sprite nội thất trong nhà`);
     }
     return atOk(`?dstree=1: ${c.billboards} billboard cây trong scene`);
+  }
+
+  async autotestTreefire(): Promise<AutotestOutcome> {
+    // Đợt 31: cây cháy 2D — đốt 1 cây thật bằng hook igniteTreeFire,
+    // rồi rẽ nhánh theo cờ ?dstree=1 (boot có cờ thì visual lửa phải
+    // là sprite billboard dstree-fire, boot không cờ thì không có
+    // group lửa 2D nào — game mặc định giữ cone 3D cũ). Cuối test tua
+    // 3h game: cây cháy hết 3h thì tắt hẳn (LIGHTNINGFIRE3D).
+    if (!this.sim.currentMap) return atFail('không có map đang load');
+    const trees = planCityDetails(this.sim.currentMap).trees;
+    if (trees.length === 0) return atFail('không tìm được cây nào ở Hoàng Cầu để đốt');
+    let t = trees[0];
+    let best = Infinity;
+    for (const c of trees) {
+      const d = Math.hypot(c.x - this.sim.player.x, c.z - this.sim.player.z);
+      if (d < best) { best = d; t = c; }
+    }
+    await this.autotestTeleport(this.h.state.zoneSlug, t.x + 3, t.z, 'cây cháy');
+    if (!this.h.igniteTreeFire(t.x, t.z)) return atFail(`không bén được lửa cho cây tại (${t.x.toFixed(1)}, ${t.z.toFixed(1)})`);
+    if (this.h.treeFireCount() !== 1) return atFail(`đốt 1 cây mà treeFireCount = ${this.h.treeFireCount()} (mong đợi 1)`);
+    await this.autotestFrames(3);
+    let dsGroups = 0, flames = 0, flameH = 0;
+    const flamePos = new THREE.Vector3();
+    let flamePosOk = false;
+    this.h.scene.traverse((o) => {
+      if ((o as unknown as { userData?: { dsTreeFire?: boolean } }).userData?.dsTreeFire) dsGroups++;
+      const mesh = o as THREE.Mesh;
+      if ((mesh as unknown as { userData?: { dsFlame?: boolean } }).userData?.dsFlame) {
+        const mat = (mesh as unknown as { material?: { map?: { image?: { src?: string } } } }).material;
+        if (typeof mat?.map?.image?.src === 'string' && mat.map.image.src.includes(DSTREE_FIRE_FILE)) {
+          flames++;
+          flameH = mesh.scale.y;
+          // Lửa phải ở đúng cây đang cháy (vòng 2: shader billboard
+          // bỏ qua modelMatrix nên lửa vẽ ở gốc thế giới (0,0,0) —
+          // scene graph vẫn đúng nên test cũ không bắt được).
+          mesh.getWorldPosition(flamePos);
+          flamePosOk = Math.hypot(flamePos.x - t.x, flamePos.z - t.z) < 1;
+        }
+      }
+    });
+    if (DSTREE_ENABLED) {
+      if (dsGroups === 0) return atFail('bật ?dstree=1 mà cây cháy không có group lửa 2D nào (userData.dsTreeFire vắng — vẫn cone 3D cũ?)');
+      if (flames === 0) return atFail('bật ?dstree=1 mà không thấy sprite lửa dstree-fire nào trên cây cháy');
+      if (Math.abs(flameH - DSTREE_FIRE_FLAME_H) > 0.01) return atFail(`sprite lửa cao ${flameH}m, mong đợi ${DSTREE_FIRE_FLAME_H}m (khớp cone 3D cũ)`);
+      if (!flamePosOk) return atFail(`sprite lửa ở (${flamePos.x.toFixed(1)}, ${flamePos.z.toFixed(1)}) thay vì tại cây cháy (${t.x.toFixed(1)}, ${t.z.toFixed(1)}) — billboard bỏ qua modelMatrix?`);
+    } else {
+      if (dsGroups > 0 || flames > 0) return atFail(`không cờ mà vẫn có ${dsGroups} group lửa 2D / ${flames} sprite lửa trên cây cháy`);
+    }
+    // Cây cháy 3 giờ game rồi tắt hẳn (treeBurnHours).
+    this.h.debug.advanceClockNatural(180);
+    if (this.h.treeFireCount() !== 0) return atFail(`tua 3h mà cây vẫn cháy (treeFireCount = ${this.h.treeFireCount()}, mong đợi 0)`);
+    return atOk(DSTREE_ENABLED
+      ? `?dstree=1: cây cháy hiện sprite lửa 2D dstree-fire cao ${DSTREE_FIRE_FLAME_H}m + tắt hẳn sau 3h game`
+      : 'không cờ: cây cháy giữ visual 3D cũ (không có group lửa 2D) + tắt hẳn sau 3h game');
   }
 
   async autotestBicycle(): Promise<AutotestOutcome> {
@@ -14665,6 +14724,7 @@ export class Autotest3D {
     forage: () => this.autotestForage(),
     foragepitch: () => this.autotestForagePitch(),
     dsgraphics: () => this.autotestDsgraphics(),
+    treefire: () => this.autotestTreefire(),
     bicycle: () => this.autotestBicycle(),
     barter: () => this.autotestBarter(),
     lootrespawn: () => this.autotestLootRespawn(),
