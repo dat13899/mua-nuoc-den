@@ -894,6 +894,18 @@
       #map-legend-body { max-height: max(90px, calc(100vh - 590px)); max-height: max(90px, calc(100dvh - 590px)); }
       #map-zoom button { width: 40px; height: 40px; font-size: 22px; }
     }
+    /* Đợt 34 mapzoom — portrait ≤900px: #map-zoom ở phải dưới (right:12,
+       bottom:12) đè mép phải #hud-bot 18×88 = 1584px² (đo thật 390×844:
+       zoom x338–378 y744–832, bot x34–356 y582–834), góc dưới-phải nút
+       Đèn pin [F] bị che ~11×14px. Dời lên trên #hud-bot mà giữ phải
+       thì đè legend (x190–378, y403–694) nên sang cột trái, trên
+       #hud-bot: bottom:280px → đáy zoom cách mép trên bot 16px ở mọi
+       chiều cao (bot cao 252px, neo đáy 12px). Cột trái giữa trống ở
+       map mode (cụm cảm ứng ẩn, legend ở phải). Chỉ tác dụng khi map
+       mode vì #map-zoom chỉ hiện lúc đó (display:none còn lại). */
+    @media (max-width: 900px) and (orientation: portrait) {
+      #map-zoom { left: 12px; right: auto; bottom: 280px; }
+    }
     /* Đợt 28 maplegend — chỉ màn hẹp NGẮN (≤900px × ≤500px) mới dời
        legend sang trái: ở 844×390 cột trái trống (cụm cảm ứng ẩn ở
        map mode + tut/escape ẩn ở ≤900px) nên sang trái hết đè #hud-tr.
