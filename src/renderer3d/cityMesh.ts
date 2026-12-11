@@ -13,6 +13,7 @@ import { distToSegment, mulberry32, pointInPoly, polyBBox, polyCentroid } from '
 import { insideAnyWater } from '../zombies';
 import { computeDoor, type DoorInfo } from '../interior';
 import { roofColorFor, wallColorFor } from '../render';
+import { createDstreeBillboards, DSTREE_ENABLED } from './dstree3d';
 import { buildStreetSigns, type StreetSign } from './streetsigns3d';
 import {
   connectPowerWires,
@@ -2910,7 +2911,12 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
   // trees spread along streets instead of hiding only inside parks).
   // 2 draw calls total; canopy colour varies per instance.
   const treeSpots = trees;
-  if (treeSpots.length > 0) {
+  if (DSTREE_ENABLED) {
+    // PROTOTYPE ?dstree=1 — cây 2D billboard kiểu Don't Starve thay cho
+    // cây 3D (dstree3d.ts). Mặc định tắt: nhánh else dưới giữ cây 3D y cũ.
+    const bb = createDstreeBillboards(treeSpots);
+    if (bb) group.add(bb);
+  } else if (treeSpots.length > 0) {
     const trunkGeo = new THREE.CylinderGeometry(0.22, 0.34, 2.6, 5);
     const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b513c });
     const canopyGeo = new THREE.DodecahedronGeometry(2.1, 0);
