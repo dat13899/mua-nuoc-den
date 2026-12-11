@@ -786,6 +786,8 @@ export function planCityDetails(map: GameMap, power?: CityPowerOpts): CityDetail
     const floors = Math.max(1, Math.min(4, Math.round(h / 3.2)));
     // Nhóm ứng viên theo (cạnh, tầng) — key `${e}:${f}`.
     const winGroups = new Map<string, { edge: number; streetFacing: boolean; floor: number; len: number; mx: number; mz: number; ux: number; uz: number; wins: CityWindow[]; taken: number }>();
+    // Đợt 35 backcand: cạnh sau ngắn chưa đủ 1 ứng viên.
+    const shortBackEdges: { e: number; len: number; mx: number; mz: number; ux: number; uz: number; nx: number; nz: number }[] = [];
     // Outward normal convention — SAME as the wall builder in buildCity3D:
     // signed area gives the winding, and outward is (wSign*uz, -wSign*ux).
     // (The polygon centroid is NOT a safe interior reference: for concave
@@ -818,7 +820,13 @@ export function planCityDetails(map: GameMap, power?: CityPowerOpts): CityDetail
       if (streetFacing) streetEdges.push({ mx, mz, ux, uz, nx, nz, len, e });
       const spacing = streetFacing ? 3.0 : 5.5;
       const nWin = Math.floor((len - 0.6) / spacing);
-      if (nWin < 1) continue;
+      // Đợt 35 backcand: ghi nhớ cạnh sau ngắn (< 6,1m, chưa đủ 1 ứng
+      // viên với spacing 5,5m) — chỉ dùng khi nhà hoàn toàn không có
+      // ứng viên cạnh sau nào (xem sau vòng cạnh).
+      if (nWin < 1) {
+        if (!streetFacing) shortBackEdges.push({ e, len, mx, mz, ux, uz, nx, nz });
+        continue;
+      }
       for (let f = 0; f < floors; f++) {
         const yc = 1.9 + f * 3.0;
         if (yc + CITY_WIN_H / 2 > h - 0.3) break;
@@ -844,6 +852,44 @@ export function planCityDetails(map: GameMap, power?: CityPowerOpts): CityDetail
             w: CITY_WIN_W, h: CITY_WIN_H,
             lit, streetFacing, edgeLen: len, floor: f,
           });
+        }
+      }
+    }
+    // Đợt 35 backcand: CHỈ nhà bão hòa quota phố (≥16 ứng viên phố,
+    // sẽ lấy đủ 16 cửa toàn phố) mà hoàn toàn không có ứng viên cạnh
+    // sau thì mỗi cạnh sau ngắn được 1 cửa giữa cạnh / tầng — nhóm sau
+    // đi vào quota đợt 33 như ứng viên thường (dự trữ tối đa 3).
+    // Nhà chưa bão hòa không chạm: nhà nhỏ 1-2 cửa có mặt sau trống
+    // không phải khuyết điểm thấy được, mà cấp ứng viên cho mọi nhà
+    // 0-cửa-sau sẽ kéo tỉ lệ phố Phố Cổ 42,5% -> ~38-41% (đo thật:
+    // toàn cục 38,4%, chỉ-cấp-1-cửa/nhà 41,2%), phá pin >= 40%.
+    // Nhà mọi cạnh đều hướng phố (101/148) không có cạnh sau nào nên
+    // không cứu được bằng luật ứng viên — chấp nhận 0 cửa sau (về
+    // logic mọi mặt đều là mặt phố). Đo thật: 148 -> 101 nhà 16-cửa
+    // toàn-phố, tổng cửa toàn map +59 (+0,03%), tỉ lệ phố không đổi.
+    if (shortBackEdges.length > 0 && ![...winGroups.values()].some((g) => !g.streetFacing)) {
+      const streetCand = [...winGroups.values()].filter((g) => g.streetFacing).reduce((s, g) => s + g.wins.length, 0);
+      if (streetCand >= 16) {
+        for (const se of shortBackEdges) {
+          for (let f = 0; f < floors; f++) {
+            const yc = 1.9 + f * 3.0;
+            if (yc + CITY_WIN_H / 2 > h - 0.3) break;
+            const lit = hash01(bIdx * 7 + se.e * 13 + f * 29 + 1) < (f === 0 ? CITY_LIT_FRAC_GROUND : CITY_LIT_FRAC_UPPER)
+              && (!power?.powerOut || power.poweredBuildings?.has(bIdx) === true);
+            const gk = `${se.e}:${f}`;
+            let g = winGroups.get(gk);
+            if (!g) {
+              g = { edge: se.e, streetFacing: false, floor: f, len: se.len, mx: se.mx, mz: se.mz, ux: se.ux, uz: se.uz, wins: [], taken: 0 };
+              winGroups.set(gk, g);
+            }
+            g.wins.push({
+              bIdx,
+              x: se.mx, y: yc, z: se.mz,
+              nx: se.nx, nz: se.nz, ux: se.ux, uz: se.uz,
+              w: CITY_WIN_W, h: CITY_WIN_H,
+              lit, streetFacing: false, edgeLen: se.len, floor: f,
+            });
+          }
         }
       }
     }
