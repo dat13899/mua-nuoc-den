@@ -149,10 +149,26 @@ function loadDstreeTextures(): void {
  * 0,85 nên KHÔNG đổi; chỉ góc dốc phi ≲ 0,55 mới phẳng dần. Pháp
  * tuyến khi phẳng là rightV × (-fwdV) = +Y nên FrontSide không bị
  * cull khi nhìn từ trên xuống.
+ *
+ * Đợt 34 treemapnear — cổng flatF theo khoảng cách: mắt xác nhận
+ * (pilot-previews/treemapnear34) cây GẦN (dist 20m, phi 0,24–0,4)
+ * nằm bẹp đọc như cây đổ — thân/cành nâu nằm dài trên cỏ, khác hẳn
+ * tán 3D cũ cùng góc; còn ở xa (map/overview dist ≥ 100m) blob
+ * phẳng đọc đúng như tán nhìn từ trên. Nên flatF nhân thêm
+ * smoothstep(40, 50, |toCamFull|): chỉ phẳng khi cây đủ xa camera
+ * (đang xem map/overview), zoom gần giữ billboard đứng. Ngưỡng
+ * 40–50m (không phải 25m): ở dist 20m cây ở rìa khung đã cách
+ * camera 30–40m nên cổng 25–35m vẫn để cây rìa nằm bẹp (đã thử,
+ * xem fixed/); cổng theo chiều cao camera cũng đã thử nhưng render
+ * không đổi so với bản 25–35m nên giữ cơ chế theo khoảng cách từng
+ * cây đã chứng minh chạy được. Đồng thời loại luôn trường hợp gần
+ * gây chườm chân tường (billboard đứng không vươn ngang nên không
+ * chạm tường); ở xa blob nhỏ, mắt không thấy chườm tường ở
+ * dist 100–300.
  */
 function makeBillboardMaterial(map: THREE.Texture): THREE.MeshBasicMaterial {
   const mat = new THREE.MeshBasicMaterial({ map, alphaTest: 0.5 });
-  mat.customProgramCacheKey = () => 'dstree-billboard-v2'; // đợt 32: thêm chế độ nằm phẳng khi camera dốc
+  mat.customProgramCacheKey = () => 'dstree-billboard-v4'; // đợt 34: cổng flatF 40–50m theo khoảng cách từng cây (xem comment trên)
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = { value: 0 };
     // Đợt 30 dsnight: tint theo giờ (đêm về ~0,335 xám) — xem dsnight3d.ts.
@@ -184,6 +200,13 @@ function makeBillboardMaterial(map: THREE.Texture): THREE.MeshBasicMaterial {
           // khi phẳng là +Y (nhìn từ trên xuống vẫn thấy mặt trước).
           'float sinElev = clamp(toCamFull.y / max(length(toCamFull), 0.001), 0.0, 1.0);',
           'float flatF = smoothstep(0.85, 0.95, sinElev);',
+          // Đợt 34 treemapnear — cổng theo khoảng cách từng cây (xem
+          // comment trên makeBillboardMaterial): chỉ phẳng khi cây
+          // cách camera 40→50m (đang xem map/overview); zoom gần giữ
+          // billboard đứng, cây gần khỏi nằm bẹp thành cây đổ.
+          // Ngưỡng 40–50 (không phải 25–35): ở dist 20m cây rìa
+          // khung đã cách camera 30–40m.
+          'flatF *= smoothstep(40.0, 50.0, length(toCamFull));',
           'vec3 fwdV = hLen > 0.001 ? vec3(toCam.x / hLen, 0.0, toCam.z / hLen) : vec3(0.0, 0.0, 1.0);',
           'vec3 vertV = mix(vec3(0.0, 1.0, 0.0), -fwdV, flatF);',
           // Sway: nghiêng ~±0,05 rad, biên độ tăng theo chiều cao, pha lệch

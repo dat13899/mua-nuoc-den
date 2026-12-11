@@ -92,6 +92,13 @@ assert(dstreeSrc.includes("group.name = 'dstree-billboards'"), "billboard group 
 assert(dstreeSrc.includes('float sinElev') && dstreeSrc.includes('smoothstep(0.85, 0.95, sinElev)'), 'billboard shader must flatten toward the ground when the camera looks steeply down (smoothstep(0.85, 0.95, sinElev))');
 assert(dstreeSrc.includes('vec3 vertV = mix(vec3(0.0, 1.0, 0.0), -fwdV, flatF)'), 'billboard vertical axis must blend from Y to -fwdV so the flat quad faces up (FrontSide visible from above)');
 assert(dstreeSrc.includes('mix(iscale.y, iscale.x, flatF)'), 'flat billboard length must shrink from sprite height to canopy width (round top-down blob, no long streak for narrow variants)');
+// Đợt 34 treemapnear — cổng flatF theo khoảng cách: cây gần (dist 20m,
+// phi 0,24–0,4) nằm bẹp đọc như cây đổ (mắt xác nhận, xem
+// pilot-previews/treemapnear34) nên chỉ phẳng khi cây cách camera đủ
+// xa (40→50m, đang xem map/overview); zoom gần giữ billboard đứng.
+// Ngưỡng 40–50 vì ở dist 20m cây rìa khung đã cách camera 30–40m
+// (cổng 25–35m vẫn để cây rìa nằm bẹp — đã thử).
+assert(dstreeSrc.includes('flatF *= smoothstep(40.0, 50.0, length(toCamFull))'), 'billboard flatF must be distance-gated (smoothstep(40, 50, |toCamFull|)) so near trees stay standing instead of flattening into a fallen-tree look');
 assert(dshouseSrc.includes('userData.dsSprite = true'), 'furniture sprite must be marked userData.dsSprite (autotest hook)');
 
 // ---------- 3) Wiring: cityMesh / interior3d chỉ dùng DS khi cờ bật ----------
