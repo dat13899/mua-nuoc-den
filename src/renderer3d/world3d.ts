@@ -182,8 +182,8 @@ export class LivingWorld3D {
   private deerMesh: THREE.InstancedMesh;
   private fawnMesh: THREE.InstancedMesh;
   private carcassMesh: THREE.InstancedMesh;
-  /** Đợt 37 dsanimal — billboard 2D kiểu DS thay mesh 3D khi
-   *  ?dsanimal=1 (mặc định TẮT → null, mesh 3D cũ giữ nguyên).
+  /** Đợt 37 dsanimal — billboard 2D kiểu DS thay mesh 3D
+   *  (đợt 41: mặc định BẬT, ?dsanimal=0 → null, mesh 3D cũ giữ nguyên).
    *  deerGraze dùng chung cho hươu + hươu con gặm cỏ (cap 10). */
   private dsRabbitMesh: THREE.InstancedMesh | null = null;
   private dsRabbitSleepMesh: THREE.InstancedMesh | null = null;
@@ -258,8 +258,8 @@ export class LivingWorld3D {
     this.carcassMesh.frustumCulled = false; // Đợt 22 wildcull: như rabbitMesh.
     this.scene.add(this.carcassMesh);
 
-    // Đợt 37 dsanimal — billboard 2D thay mesh 3D khi ?dsanimal=1
-    // (mặc định TẮT → createDsAnimalMesh trả null, không thêm draw
+    // Đợt 37 dsanimal — billboard 2D thay mesh 3D (đợt 41: mặc định
+    // BẬT, ?dsanimal=0 → createDsAnimalMesh trả null, không thêm draw
     // call nào). +8 draw call khi bật (thỏ / thỏ ngủ / hươu / hươu
     // gặm cỏ / hươu con / hươu ngủ / xác hươu / xác thỏ); xác thú
     // giữ mesh 3D cũ khi cờ tắt. Đợt 39: blob chung tăng cap 19 → 39

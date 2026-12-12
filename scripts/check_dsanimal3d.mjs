@@ -1,5 +1,5 @@
 // check_dsanimal3d.mjs — đợt 37 việc 2: thú hoang + zombie 2D billboard
-// kiểu Don't Starve sau cờ mới ?dsanimal=1, MẶC ĐỊNH TẮT.
+// kiểu Don't Starve, MẶC ĐỊNH BẬT từ đợt 41 (opt-out ?dsanimal=0).
 // Đợt 38 việc 1: zombie 4 hướng (trước/sau/trái/phải theo góc tới
 // camera) + flash trắng khi trúng đòn + blob shadow cho thú.
 // Đợt 39 việc duy nhất: hươu NGỦ + XÁC thú/zombie 2D (user duyệt hết
@@ -16,8 +16,8 @@
 // - PLACEHOLDER: toàn bộ texture là ảnh AI làm mẫu test tạm — art cuối
 //   vẽ lại bằng tay/Aseprite sau (ghi ở đầu dsanimal3d.ts); check này
 //   chỉ pin wiring + kích thước, không pin art.
-// Pure-logic self-check (node, no browser): cờ mặc định TẮT, hàm tạo
-// tồn tại, texture được tham chiếu + file tồn tại, kích thước theo đồ
+// Pure-logic self-check (node, no browser): cờ mặc định BẬT (đợt 41),
+// hàm tạo tồn tại, texture được tham chiếu + file tồn tại, kích thước theo đồ
 // thật (bounding box 3D cũ), autotest dsanimal đăng ký.
 // Run: node scripts/check_dsanimal3d.mjs
 // Fail-on-old (tĩnh, không cần Playwright): FAILS on master 63b66cd7
@@ -51,11 +51,11 @@ const mainSrc = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const autotestSrc = readFileSync('src/renderer3d/autotest3d.ts', 'utf8');
 const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
 
-// ---------- 1) Cờ tồn tại và MẶC ĐỊNH TẮT (opt-in ?dsanimal=1) ----------
-// Trong node (không có window) cờ false; ở trình duyệt chỉ bật khi URL
-// có ?dsanimal=1 — ngược với cây/nhà DS (mặc định bật từ đợt 35).
-assert(DSANIMAL_ENABLED === false, 'DSANIMAL_ENABLED must be false in node (no window; browser default is OFF unless ?dsanimal=1)');
-assert(dsanimalSrc.includes("get('dsanimal') === '1'"), "dsanimal flag must read exactly get('dsanimal') === '1' (opt-in, default OFF)");
+// ---------- 1) Cờ tồn tại và MẶC ĐỊNH BẬT (opt-out ?dsanimal=0) ----------
+// Trong node (không có window) cờ false; ở trình duyệt bật trừ khi URL
+// có ?dsanimal=0 — như cây/nhà DS (mặc định bật từ đợt 35).
+assert(DSANIMAL_ENABLED === false, 'DSANIMAL_ENABLED must be false in node (no window; browser default is ON unless ?dsanimal=0)');
+assert(dsanimalSrc.includes("get('dsanimal') !== '0'"), "dsanimal flag must read exactly get('dsanimal') !== '0' (opt-out, default ON)");
 assert(dsanimalSrc.startsWith('// PLACEHOLDER'), 'dsanimal3d.ts must start with the PLACEHOLDER note (AI art is a temp sample)');
 
 // ---------- 2) Hàm tạo billboard tồn tại ----------
@@ -169,6 +169,10 @@ assert(autotestSrc.includes('dsanimal-deerSleep'), 'autotest must count the slee
 assert(autotestSrc.includes('dsanimal-deerCorpse'), 'autotest must count the deer-carcass billboards (dsanimal-deerCorpse)');
 assert(autotestSrc.includes('dsanimal-rabbitCorpse'), 'autotest must count the rabbit-carcass billboards (dsanimal-rabbitCorpse)');
 assert(autotestSrc.includes('dsanimal-zombieCorpse'), 'autotest must count the zombie-corpse billboards (dsanimal-zombieCorpse)');
+// Đợt 41: mặc định bật — 3 test cũ viết cho render 3D (herostand /
+// animalsil / nightzombie) phải rẽ nhánh theo DSANIMAL_ENABLED và đo
+// billboard DS thay cho matrix/màu 3D khi cờ bật (slot 3D bị giấu).
+assert(autotestSrc.includes('if (DSANIMAL_ENABLED)'), 'autotest must branch on DSANIMAL_ENABLED (old 3D tests measure the DS billboards when the flag is on)');
 
 // ---------- 7) Đăng ký check vào check_all ----------
 assert(checkAll.includes('check_dsanimal3d.mjs'), 'check_all.mjs must register check_dsanimal3d.mjs');

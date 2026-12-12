@@ -37,7 +37,7 @@ import type { SupplyDropCrate } from './supplydrop3d';
 import type { City3DBuildResult } from './cityMesh';
 import { buildingColors3D, CITY_BAND_H, CITY_BAND_OFF, CURB_H, hash01, LAMP_GLOW_VERTS, LIT_COLORS_3D, LIT_WINDOW_VERTS, PHOENIX_RED, planCityDetails, planStreetDetails, ROAD_DROP } from './cityMesh';
 import { DSTREE_ENABLED } from './dstree3d';
-import { DSANIMAL_ENABLED } from './dsanimal3d';
+import { DSANIMAL_ENABLED, DS_ANIMAL_ASPECT, DS_ANIMAL_HEIGHT, DS_ZOMBIE_ASPECT } from './dsanimal3d';
 import { DSTREE_FIRE_FILE, DSTREE_FIRE_FLAME_H } from './dstreefire3d';
 import { DSHOUSE_ENABLED, DSHOUSE_DECAL_OFF, DS_FURN_SPRITE_KINDS } from './dshouse3d';
 import { PARKED_CAR_OFFSET } from './streetprops3d';
@@ -1256,9 +1256,9 @@ export class Autotest3D {
   }
 
   async autotestDsanimal(): Promise<AutotestOutcome> {
-    // Đợt 37 việc 2: thú hoang + zombie 2D billboard kiểu DS sau cờ
-    // ?dsanimal=1, MẶC ĐỊNH TẮT (ngược cây/nhà DS mặc định bật từ đợt
-    // 35). Runner đã fresh-start trước khi gọi (god + đóng băng zombie
+    // Đợt 37 việc 2: thú hoang + zombie 2D billboard kiểu DS.
+    // Đợt 41: MẶC ĐỊNH BẬT (opt-out ?dsanimal=0, như cây/nhà DS từ
+    // đợt 35). Runner đã fresh-start trước khi gọi (god + đóng băng zombie
     // bật, zombie đã xóa). Đếm instance billboard ĐANG HIỆN theo tên
     // mesh (slot giấu có y = -50, slot hiện có y = bob 0–0,12).
     const h = this.h;
@@ -1284,8 +1284,8 @@ export class Autotest3D {
     if (!DSANIMAL_ENABLED) {
       const c = countDs();
       const total = Object.values(c).reduce((a, b) => a + b, 0);
-      if (total > 0) return fail(`mặc định tắt (không có ?dsanimal=1) mà vẫn có ${total} instance billboard thú/zombie trong scene (${JSON.stringify(c)})`);
-      return atOk('mặc định tắt: không có billboard thú/zombie nào trong scene (thú/zombie giữ mesh 3D cũ)');
+      if (total > 0) return fail(`đã tắt bằng ?dsanimal=0 mà vẫn có ${total} instance billboard thú/zombie trong scene (${JSON.stringify(c)})`);
+      return atOk('đã tắt bằng ?dsanimal=0: không có billboard thú/zombie nào trong scene (thú/zombie giữ mesh 3D cũ)');
     }
     // Cờ bật: sắp xếp thú + zombie rồi đếm billboard theo từng pose.
     const eye = new URLSearchParams(window.location.search).get('eyeshot');
@@ -1446,7 +1446,7 @@ export class Autotest3D {
       // marker này xuất hiện — lúc đó test đã PASS, xác còn nguyên).
       document.body.dataset.dsanimalCorpse = JSON.stringify({ zombieCorpse: [px, pz + 2], rabbitCorpse: [px + 4, pz + 1], deerCorpse: [px - 4, pz + 1], deerSleep: eye === 'night' && deer2 ? [deer2.x, deer2.z] : null });
       ce = countDs();
-      return atOk(`?dsanimal=1&eyeshot=${eye}: billboard thỏ ${eye === 'night' ? 'ngủ' : 'đứng'} ${ce[eye === 'night' ? 'dsanimal-rabbitSleep' : 'dsanimal-rabbit'] ?? 0} / hươu gặm cỏ ${ce['dsanimal-deerGraze'] ?? 0} / zombie ${ce['dsanimal-zombie'] ?? 0}${eye === 'day' ? ` (trước ${ce['dsanimal-zombie-front'] ?? 0} / sau ${ce['dsanimal-zombie-back'] ?? 0} / trái ${ce['dsanimal-zombie-left'] ?? 0} / phải ${ce['dsanimal-zombie-right'] ?? 0})` : ''}; chém katana chết zombie billboard 1 HP ở 2m; xác zombie ${ce['dsanimal-zombieCorpse'] ?? 0} / xác thỏ ${ce['dsanimal-rabbitCorpse'] ?? 0} / xác hươu ${ce['dsanimal-deerCorpse'] ?? 0}${eye === 'night' ? ` / hươu ngủ ${ce['dsanimal-deerSleep'] ?? 0}` : ''}`);
+      return atOk(`eyeshot=${eye}: billboard thỏ ${eye === 'night' ? 'ngủ' : 'đứng'} ${ce[eye === 'night' ? 'dsanimal-rabbitSleep' : 'dsanimal-rabbit'] ?? 0} / hươu gặm cỏ ${ce['dsanimal-deerGraze'] ?? 0} / zombie ${ce['dsanimal-zombie'] ?? 0}${eye === 'day' ? ` (trước ${ce['dsanimal-zombie-front'] ?? 0} / sau ${ce['dsanimal-zombie-back'] ?? 0} / trái ${ce['dsanimal-zombie-left'] ?? 0} / phải ${ce['dsanimal-zombie-right'] ?? 0})` : ''}; chém katana chết zombie billboard 1 HP ở 2m; xác zombie ${ce['dsanimal-zombieCorpse'] ?? 0} / xác thỏ ${ce['dsanimal-rabbitCorpse'] ?? 0} / xác hươu ${ce['dsanimal-deerCorpse'] ?? 0}${eye === 'night' ? ` / hươu ngủ ${ce['dsanimal-deerSleep'] ?? 0}` : ''}`);
     }
     // 1) Hươu gặm cỏ ban ngày: đặt state trực tiếp (bỏ qua roll cỏ),
     // tick giữ nguyên graze cho tới khi hết grazeT (25s thật). Đặt hươu
@@ -1565,7 +1565,7 @@ export class Autotest3D {
     c = countDs();
     if (deerDead !== 'deer' || (c['dsanimal-deerCorpse'] ?? 0) < 1) return fail(`giết hươu bằng hitAnimalNear mà không thấy billboard xác hươu nào (trả về ${deerDead}, đếm được ${JSON.stringify(c)})`);
     c = countDs();
-    return atOk(`?dsanimal=1: billboard thú/zombie hiện đúng pose — thỏ đứng ${c['dsanimal-rabbit'] ?? 0} / thỏ ngủ ${c['dsanimal-rabbitSleep'] ?? 0} / hươu đứng ${c['dsanimal-deer'] ?? 0} / hươu gặm cỏ ${c['dsanimal-deerGraze'] ?? 0} / hươu ngủ ${c['dsanimal-deerSleep'] ?? 0} / xác thỏ ${c['dsanimal-rabbitCorpse'] ?? 0} / xác hươu ${c['dsanimal-deerCorpse'] ?? 0} / xác zombie ${c['dsanimal-zombieCorpse'] ?? 0} / zombie ${c['dsanimal-zombie'] ?? 0}; chém katana chết zombie billboard 1 HP ở 2m; flash trắng khi trúng đòn OK`);
+    return atOk(`mặc định bật: billboard thú/zombie hiện đúng pose — thỏ đứng ${c['dsanimal-rabbit'] ?? 0} / thỏ ngủ ${c['dsanimal-rabbitSleep'] ?? 0} / hươu đứng ${c['dsanimal-deer'] ?? 0} / hươu gặm cỏ ${c['dsanimal-deerGraze'] ?? 0} / hươu ngủ ${c['dsanimal-deerSleep'] ?? 0} / xác thỏ ${c['dsanimal-rabbitCorpse'] ?? 0} / xác hươu ${c['dsanimal-deerCorpse'] ?? 0} / xác zombie ${c['dsanimal-zombieCorpse'] ?? 0} / zombie ${c['dsanimal-zombie'] ?? 0}; chém katana chết zombie billboard 1 HP ở 2m; flash trắng khi trúng đòn OK`);
   }
 
   async autotestTreefire(): Promise<AutotestOutcome> {
@@ -12269,6 +12269,33 @@ export class Autotest3D {
     const posAt = (a: Float32Array, i: number): [number, number, number] => [a[i * 16 + 12], a[i * 16 + 13], a[i * 16 + 14]];
     try {
       await this.autotestFrames(3);
+      // Đợt 41 — helper nhánh DS: tìm billboard theo tên mesh trong
+      // scene (mesh DS là private trong world3d, test đọc qua scene
+      // như countDs của autotestDsanimal).
+      const dsMeshByName = (name: string): THREE.InstancedMesh | null => {
+        let found: THREE.InstancedMesh | null = null;
+        h.scene.traverse((o) => {
+          if (o.name === name && (o as THREE.InstancedMesh).isInstancedMesh) found = o as THREE.InstancedMesh;
+        });
+        return found;
+      };
+      // Kiểm billboard slot 0: đúng vị trí spawn, y ~0 (bob 0–0,12),
+      // scale rộng/cao đúng chiều cao mẫu × aspect texture.
+      const checkDsSpot = (label: string, meshName: string, key: keyof typeof DS_ANIMAL_HEIGHT, spot: { x: number; z: number }, heightOverride?: number): string | null => {
+        const m = dsMeshByName(meshName);
+        if (!m) return `${label}: không tìm thấy billboard ${meshName} trong scene (DS bật mà mesh chưa tạo?)`;
+        const a = matAt(m);
+        const p = posAt(a, 0);
+        const hgt = heightOverride ?? DS_ANIMAL_HEIGHT[key];
+        const wdt = hgt * DS_ANIMAL_ASPECT[key];
+        if (Math.hypot(p[0] - spot.x, p[2] - spot.z) > 3 || p[1] < -0.05 || p[1] > 0.3) {
+          return `${label} billboard ở (${p[0].toFixed(1)},${p[1].toFixed(2)},${p[2].toFixed(1)}), mong đợi gần (${spot.x.toFixed(1)},${spot.z.toFixed(1)}) y 0–0,3`;
+        }
+        if (Math.abs(a[5] - hgt) > 0.06 || Math.abs(a[0] - wdt) > 0.06) {
+          return `${label} billboard scale rộng/cao = ${a[0].toFixed(2)}/${a[5].toFixed(2)}, mong đợi ${wdt.toFixed(2)}/${hgt.toFixed(2)}`;
+        }
+        return null;
+      };
       // 4) Matrix đứng đúng vị trí spawn (y theo tư thế đứng).
       const checkSpot = (label: string, mesh: THREE.InstancedMesh, spot: { x: number; z: number }, yLo: number, yHi: number): string | null => {
         const p = posAt(matAt(mesh), 0);
@@ -12277,11 +12304,35 @@ export class Autotest3D {
         }
         return null;
       };
-      const spotErr = checkSpot('thỏ', meshes.rabbit, spots.rabbit, 0.1, 0.8)
-        ?? checkSpot('hươu', meshes.deer, spots.deer, 0.25, 0.8)
-        ?? checkSpot('nai con', meshes.fawn, spots.fawn, 0.15, 0.6)
-        ?? checkSpot('xác thú', meshes.carcass, spots.carcass, 0.05, 0.3);
-      if (spotErr) return fail(spotErr);
+      if (DSANIMAL_ENABLED) {
+        // Đợt 41 — mặc định bật: thú sống/xác vẽ bằng billboard DS
+        // (slot 3D bị giấu ở y=-50, chạy nhánh 3D cũ ở đây FAIL
+        // "thỏ matrix ở (0,-50,0)") nên kiểm billboard thay cho
+        // matrix 3D; slot 3D phải bị giấu (không vẽ đúp); bóng blob
+        // DS phải hiện đủ 4 (3 thú + 1 xác).
+        const dsSpotErr = checkDsSpot('thỏ', 'dsanimal-rabbit', 'rabbit', spots.rabbit)
+          ?? checkDsSpot('hươu', 'dsanimal-deer', 'deer', spots.deer)
+          ?? checkDsSpot('nai con', 'dsanimal-fawn', 'fawn', spots.fawn)
+          ?? checkDsSpot('xác thú', 'dsanimal-deerCorpse', 'deerCorpse', spots.carcass);
+        if (dsSpotErr) return fail(dsSpotErr);
+        for (const [label, mesh] of [['thỏ', meshes.rabbit], ['hươu', meshes.deer], ['nai con', meshes.fawn], ['xác thú', meshes.carcass]] as const) {
+          if (matAt(mesh)[13] > -10) return fail(`DS bật mà slot 3D ${label} vẫn hiện (y=${matAt(mesh)[13].toFixed(2)}, mong đợi giấu ở -50)`);
+        }
+        let blobs = 0;
+        h.scene.traverse((o) => {
+          const im = o as THREE.InstancedMesh;
+          if (!im.isInstancedMesh || o.name !== 'dsanimal-blob') return;
+          const arr = im.instanceMatrix.array as Float32Array;
+          for (let i = 0; i < im.count; i++) if (arr[i * 16 + 13] > -10) blobs++;
+        });
+        if (blobs < 4) return fail(`DS bật mà chỉ thấy ${blobs} bóng blob thú đang hiện, mong đợi ≥4 (3 thú + 1 xác)`);
+      } else {
+        const spotErr = checkSpot('thỏ', meshes.rabbit, spots.rabbit, 0.1, 0.8)
+          ?? checkSpot('hươu', meshes.deer, spots.deer, 0.25, 0.8)
+          ?? checkSpot('nai con', meshes.fawn, spots.fawn, 0.15, 0.6)
+          ?? checkSpot('xác thú', meshes.carcass, spots.carcass, 0.05, 0.3);
+        if (spotErr) return fail(spotErr);
+      }
       // 5) Tư thế gặm cỏ + ngủ đọc từ matrix thật. Dời người chơi xa
       // 40m để không dọa thú (fleeRadius hươu 12m, gặm cỏ -2m) rồi
       // cho cả bầy bình tĩnh lại NGAY: lúc spawn người chơi đứng 5-6m
@@ -12302,10 +12353,21 @@ export class Autotest3D {
       // sin0.45) ≈ (0, 0.90, 0.435); y = baseY-0.12 = 0.48.
       deer.state = 'graze'; deer.grazeT = 999;
       await this.autotestFrames(3);
-      const g = matAt(meshes.deer);
-      const gp = posAt(g, 0);
-      if (Math.abs(gp[1] - 0.48) > 0.1 || Math.abs(g[5] - Math.cos(0.45)) > 0.05 || Math.abs(g[6] - Math.sin(0.45)) > 0.05) {
-        return fail(`hươu gặm cỏ matrix sai: y=${gp[1].toFixed(2)} (mong 0.48), Y-basis=(${g[4].toFixed(2)},${g[5].toFixed(2)},${g[6].toFixed(2)}) (mong (0, 0.90, 0.435))`);
+      if (DSANIMAL_ENABLED) {
+        // Pose gặm cỏ thể hiện bằng texture deerGraze (billboard
+        // không xoay quad — kiểm Y-basis 3D ở đây vô nghĩa): kiểm
+        // billboard gặm cỏ đúng vị trí + cao 1,05m, rộng 1,05×1,374;
+        // billboard hươu đứng phải bị giấu sau khi đổi pose.
+        const grazeErr = checkDsSpot('hươu gặm cỏ', 'dsanimal-deerGraze', 'deerGraze', spots.deer);
+        if (grazeErr) return fail(grazeErr);
+        const dm = dsMeshByName('dsanimal-deer');
+        if (dm && matAt(dm)[13] > -10) return fail('hươu đã gặm cỏ mà billboard hươu đứng vẫn hiện (phải giấu khi đổi pose)');
+      } else {
+        const g = matAt(meshes.deer);
+        const gp = posAt(g, 0);
+        if (Math.abs(gp[1] - 0.48) > 0.1 || Math.abs(g[5] - Math.cos(0.45)) > 0.05 || Math.abs(g[6] - Math.sin(0.45)) > 0.05) {
+          return fail(`hươu gặm cỏ matrix sai: y=${gp[1].toFixed(2)} (mong 0.48), Y-basis=(${g[4].toFixed(2)},${g[5].toFixed(2)},${g[6].toFixed(2)}) (mong (0, 0.90, 0.435))`);
+        }
       }
       // Ngủ (chỉ giữ được ban đêm): đặt giờ 23:00 rồi fawn.state='sleep'.
       // Euler XYZ (0, yaw, π/2) → Y-basis nằm ngang: a[5]≈0,
@@ -12313,10 +12375,17 @@ export class Autotest3D {
       this.h.debug.debugSetTime(23);
       fawn.state = 'sleep'; fawn.sleepT = 999;
       await this.autotestFrames(3);
-      const s = matAt(meshes.fawn);
-      const sp = posAt(s, 0);
-      if (Math.abs(sp[1] - 0.22) > 0.08 || Math.abs(s[5]) > 0.1 || Math.hypot(s[4], s[6]) < 0.9) {
-        return fail(`nai con ngủ matrix sai: y=${sp[1].toFixed(2)} (mong 0.22), Y-basis=(${s[4].toFixed(2)},${s[5].toFixed(2)},${s[6].toFixed(2)}) (mong nằm ngang)`);
+      if (DSANIMAL_ENABLED) {
+        // Ngủ thể hiện bằng texture deerSleep (hươu con 0,52m =
+        // 0,55× hươu ngủ): kiểm billboard ngủ đúng vị trí + cao 0,52m.
+        const sleepErr = checkDsSpot('nai con ngủ', 'dsanimal-deerSleep', 'deerSleep', spots.fawn, 0.52);
+        if (sleepErr) return fail(sleepErr);
+      } else {
+        const s = matAt(meshes.fawn);
+        const sp = posAt(s, 0);
+        if (Math.abs(sp[1] - 0.22) > 0.08 || Math.abs(s[5]) > 0.1 || Math.hypot(s[4], s[6]) < 0.9) {
+          return fail(`nai con ngủ matrix sai: y=${sp[1].toFixed(2)} (mong 0.22), Y-basis=(${s[4].toFixed(2)},${s[5].toFixed(2)},${s[6].toFixed(2)}) (mong nằm ngang)`);
+        }
       }
       // Trả giờ về ban ngày + người chơi về gần thú để showcase sáng.
       this.h.debug.debugSetTime(9);
@@ -12645,7 +12714,12 @@ export class Autotest3D {
    *  nền quanh chân lẫn vũng đèn/vạch kẻ sáng 16–20 luma nên không
    *  phân biệt được blob phát sáng với đất sáng; độ tối blob pin ở
    *  mức material trong check_nightzombie3d (đầu 0x0c0f0c + Z_SHADOW).
-   *  Đặt lại ngày, thân không được wash trắng. */
+   *  Đặt lại ngày, thân không được wash trắng.
+   *  Đợt 41 — DS mặc định bật: zombie sống là billboard 1 texture
+   *  (không còn thân/đầu 3D riêng) nên "chứng âm" đầu không còn ý
+   *  nghĩa — bỏ kiểm thân ≥ 2× đầu, giữ kiểm thân sáng hơn đất tối
+   *  + không wash ngày, và kiểm billboard hiện đúng vị trí trước
+   *  khi đo pixel (không có billboard thì điểm thân chỉ là nền). */
   async autotestNightzombie(): Promise<AutotestOutcome> {
     const h = this.h;
     const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
@@ -12738,6 +12812,29 @@ export class Autotest3D {
     };
     try {
       await this.autotestFrames(3);
+      // Đợt 41 — DS mặc định bật: zombie sống vẽ bằng billboard 1
+      // texture (slot 3D bị giấu) nên kiểm billboard hiện đúng vị trí
+      // + cao 1,8m trước khi đo pixel (không có billboard thì điểm
+      // thân chỉ là nền đất phía sau).
+      if (DSANIMAL_ENABLED) {
+        const zi = this.sim.zombies.indexOf(zb);
+        if (zi < 0) return fail('zombie test bị tickPop gỡ khỏi mảng giữa chừng');
+        const dsMeshes: THREE.InstancedMesh[] = [];
+        h.scene.traverse((o) => {
+          const im = o as THREE.InstancedMesh;
+          if (im.isInstancedMesh && o.name.startsWith('dsanimal-zombie-')) dsMeshes.push(im);
+        });
+        let bbFound = false;
+        for (const m of dsMeshes) {
+          const a = m.instanceMatrix.array as Float32Array;
+          if (a[zi * 16 + 13] <= -10) continue;
+          bbFound = true;
+          if (Math.hypot(a[zi * 16 + 12] - zx, a[zi * 16 + 14] - zz) > 1.5) return fail(`billboard zombie ${m.name} slot ${zi} ở (${a[zi * 16 + 12].toFixed(1)},${a[zi * 16 + 14].toFixed(1)}), mong đợi gần (${zx.toFixed(1)},${zz.toFixed(1)})`);
+          if (Math.abs(a[zi * 16 + 5] - 1.8) > 0.06) return fail(`billboard zombie ${m.name} slot ${zi} cao ${a[zi * 16 + 5].toFixed(2)}m, mong đợi 1,80m`);
+          break;
+        }
+        if (!bbFound) return fail(`zombie slot ${zi} không có billboard DS nào hiện (cả 4 mesh hướng đều giấu slot này)`);
+      }
       // 1) Đêm: thân zombie phải sáng hơn đất xung quanh rõ rệt.
       h.applySkyLighting('night');
       await this.autotestFrames(3);
@@ -12775,11 +12872,14 @@ export class Autotest3D {
       const headNight = patchMedian(nightBuf, headPx);
       if (torsoNight < 0 || headNight < 0) return fail('patch đêm trống (điểm chiếu sát mép khung)');
       const nums = `thân ${torsoNight.toFixed(1)} / đầu ${headNight.toFixed(1)} / đất P25 ${groundDark.toFixed(1)} (trung vị ${groundMed.toFixed(1)}, 8 điểm: ${groundVals.map((v) => v.toFixed(0)).join(',')})`;
-      if (torsoNight < 14) return fail(`đêm: thân zombie tối om (${nums} — cần thân >= 14; master cũ emissive 0x0c0f0c đo 3,2, nhánh mới 0x1a241c đo 16,8–18,3)`);
+      if (torsoNight < 14) return fail(`đêm: thân zombie tối om (${nums} — cần thân >= 14${DSANIMAL_ENABLED ? '; billboard DS đo 27,4 ở lần chạy ?dsanimal=1 trên master' : '; master cũ emissive 0x0c0f0c đo 3,2, nhánh mới 0x1a241c đo 16,8–18,3'})`);
       // Đầu giữ emissive cũ nên đầu là "chứng âm" cùng vị trí, cùng
       // ánh sáng — thân phải sáng hơn đầu rõ rệt thì mới là do
-      // emissive mới, không phải do đèn đường.
-      if (torsoNight < headNight * 2.0) return fail(`đêm: thân không sáng hơn đầu (${nums} — cần thân >= 2,0× đầu)`);
+      // emissive mới, không phải do đèn đường. CHỈ nhánh 3D: billboard
+      // DS là 1 texture duy nhất (điểm đầu 54,7 sáng hơn thân 27,4 ở
+      // lần chạy ?dsanimal=1 trên master — vùng mặt trong art sáng hơn
+      // vùng áo), không có đầu/thân riêng để làm chứng âm.
+      if (!DSANIMAL_ENABLED && torsoNight < headNight * 2.0) return fail(`đêm: thân không sáng hơn đầu (${nums} — cần thân >= 2,0× đầu)`);
       if (torsoNight < groundDark * 1.2) return fail(`đêm: thân zombie không nổi lên khỏi nền tối (${nums} — cần thân >= 1,2× đất P25)`);
       // 3) Ngày: thân không được wash trắng vì emissive cộng thêm.
       h.applySkyLighting('day');
@@ -12791,7 +12891,7 @@ export class Autotest3D {
       const torsoDay = patchMedian(dayBuf, torsoDayPx);
       const torsoDayMax = patchMaxChannel(dayBuf, torsoDayPx);
       if (torsoDay >= 215 || torsoDayMax >= 245) return fail(`ngày: thân zombie wash trắng vì emissive (luma ${torsoDay.toFixed(1)}, max kênh ${torsoDayMax} — cần luma < 215, max < 245)`);
-      return atOk(`đêm: thân ${torsoNight.toFixed(1)} vs đầu ${headNight.toFixed(1)} (${(torsoNight / Math.max(1, headNight)).toFixed(1)}×), đất P25 ${groundDark.toFixed(1)}; ngày: thân luma ${torsoDay.toFixed(1)} không wash`);
+      return atOk(`đêm: thân ${torsoNight.toFixed(1)} vs đầu ${headNight.toFixed(1)} (${(torsoNight / Math.max(1, headNight)).toFixed(1)}×), đất P25 ${groundDark.toFixed(1)}; ngày: thân luma ${torsoDay.toFixed(1)} không wash${DSANIMAL_ENABLED ? ' (billboard DS)' : ''}`);
     } finally {
       const i = this.sim.zombies.indexOf(zb);
       if (i >= 0) this.sim.zombies.splice(i, 1);
@@ -15082,47 +15182,102 @@ export class Autotest3D {
     }
     try {
       await this.autotestFrames(3);
+      // Blob shadow dưới chân zombie: ghi vào slot phụ 256+i của head
+      // mesh ở CẢ 2 nhánh (DS bật vẫn gọi setZombieShadow sau khi giấu
+      // slot 3D) — kiểm chung. Matrix đĩa dẹt ở y ~0,048, scale
+      // x ~1,7 / y ~0,12; màu ~0x111111 (gần đen).
       const headCol = h.zombieHeadMesh.instanceColor;
-      const bodyCol = h.zombieBodyMesh.instanceColor;
-      if (!headCol || !bodyCol) return fail('zombie mesh chưa có instanceColor (chưa render zombie nào)');
-      const colAt = (attr: THREE.InstancedBufferAttribute, i: number): [number, number, number] => [attr.getX(i), attr.getY(i), attr.getZ(i)];
-      const key = (c: [number, number, number]): string => c.map((v) => v.toFixed(3)).join(',');
-      const bodyKeys = new Set<string>();
-      const headKeys = new Set<string>();
-      let shadowChecked = 0;
-      // instanceColor lưu theo không gian màu làm việc (linear) nên so
-      // với THREE.Color đã convert, không so với 0x33/255 sRGB thô
-      // (0x33602a sRGB đọc lại thành ~0,03/0,12/0,02 linear).
-      const expectHead = new THREE.Color(0x33602a);
       const expectShadow = new THREE.Color(0x111111);
-      for (const zb of spawned) {
+      const colAt = (attr: THREE.InstancedBufferAttribute, i: number): [number, number, number] => [attr.getX(i), attr.getY(i), attr.getZ(i)];
+      const checkBlob = (zb: SimZombie): string | null => {
         const i = this.sim.zombies.indexOf(zb);
-        if (i < 0) return fail('zombie test bị tickPop gỡ khỏi mảng giữa chừng');
-        const hc = colAt(headCol, i);
-        const bc = colAt(bodyCol, i);
-        headKeys.add(key(hc));
-        bodyKeys.add(key(bc));
-        // Đầu walker phải là xanh lá đậm 0x33602a.
-        if (Math.abs(hc[0] - expectHead.r) > 0.02 || Math.abs(hc[1] - expectHead.g) > 0.02 || Math.abs(hc[2] - expectHead.b) > 0.02) {
-          return fail(`đầu walker màu ${hc.map((v) => v.toFixed(2)).join(',')}, mong đợi xanh lá đậm 0x33602a (linear ${expectHead.r.toFixed(2)},${expectHead.g.toFixed(2)},${expectHead.b.toFixed(2)})`);
-        }
-        // Blob shadow: matrix đĩa dẹt ở y ~0,048, scale x ~1,7 / y ~0,12;
-        // màu ~0x111111 (gần đen).
-        const m = h.zombieHeadMesh.instanceMatrix.array;
+        if (i < 0) return 'zombie test bị tickPop gỡ khỏi mảng giữa chừng';
+        const m = h.zombieHeadMesh.instanceMatrix.array as Float32Array;
         const si = 256 + i;
         const sy = m[si * 16 + 13], sx = m[si * 16 + 0], syy = m[si * 16 + 5];
-        if (Math.abs(sy - 0.048) > 0.015) return fail(`blob shadow zombie y = ${sy.toFixed(3)}, mong đợi ~0,048`);
-        if (Math.abs(sx - 1.7) > 0.1 || Math.abs(syy - 0.12) > 0.03) return fail(`blob shadow zombie scale x/y = ${sx.toFixed(2)}/${syy.toFixed(2)}, mong đợi 1,7/0,12`);
+        if (Math.abs(sy - 0.048) > 0.015) return `blob shadow zombie y = ${sy.toFixed(3)}, mong đợi ~0,048`;
+        if (Math.abs(sx - 1.7) > 0.1 || Math.abs(syy - 0.12) > 0.03) return `blob shadow zombie scale x/y = ${sx.toFixed(2)}/${syy.toFixed(2)}, mong đợi 1,7/0,12`;
+        if (!headCol) return 'head mesh chưa có instanceColor để đọc màu blob shadow';
         const sc = colAt(headCol, si);
-        if (Math.abs(sc[0] - expectShadow.r) > 0.02 || Math.abs(sc[1] - expectShadow.g) > 0.02 || Math.abs(sc[2] - expectShadow.b) > 0.02) return fail(`blob shadow zombie màu ${sc.map((v) => v.toFixed(2)).join(',')}, mong đợi gần đen 0x111111`);
-        shadowChecked++;
+        if (Math.abs(sc[0] - expectShadow.r) > 0.02 || Math.abs(sc[1] - expectShadow.g) > 0.02 || Math.abs(sc[2] - expectShadow.b) > 0.02) return `blob shadow zombie màu ${sc.map((v) => v.toFixed(2)).join(',')}, mong đợi gần đen 0x111111`;
+        return null;
+      };
+      let okMsg: string;
+      if (DSANIMAL_ENABLED) {
+        // Đợt 41 — mặc định bật: zombie sống vẽ bằng billboard DS
+        // (slot 3D bị giấu, instanceColor đầu/thân không còn ghi —
+        // chạy nhánh 3D cũ ở đây FAIL "chưa có instanceColor") nên
+        // kiểm billboard thay cho màu kind/áo 3D: 8 walker phải có đủ
+        // 8 billboard đúng vị trí spawn, cao 1,8m, đúng hướng texture
+        // (chọn theo góc tới camera — 8 con vòng quanh người chơi
+        // phải ra ≥2 hướng), slot 3D phải bị giấu (không vẽ đúp).
+        const dsMeshes = new Map<string, THREE.InstancedMesh>();
+        h.scene.traverse((o) => {
+          const im = o as THREE.InstancedMesh;
+          if (im.isInstancedMesh && o.name.startsWith('dsanimal-zombie-')) dsMeshes.set(o.name.slice('dsanimal-zombie-'.length), im);
+        });
+        const seenDirs = new Set<string>();
+        let dsChecked = 0;
+        for (const zb of spawned) {
+          const i = this.sim.zombies.indexOf(zb);
+          if (i < 0) return fail('zombie test bị tickPop gỡ khỏi mảng giữa chừng');
+          const headMat = h.zombieHeadMesh.instanceMatrix.array as Float32Array;
+          if (headMat[i * 16 + 13] > -10) return fail(`DS bật mà slot 3D đầu zombie ${i} vẫn hiện (y=${headMat[i * 16 + 13].toFixed(2)}, mong đợi giấu ở -50)`);
+          let foundDir: string | null = null;
+          for (const d of ['front', 'back', 'left', 'right'] as const) {
+            const m = dsMeshes.get(d);
+            if (!m) continue;
+            const a = m.instanceMatrix.array as Float32Array;
+            if (a[i * 16 + 13] <= -10) continue;
+            foundDir = d;
+            const dx = a[i * 16 + 12] - zb.x, dz = a[i * 16 + 14] - zb.z;
+            const by = a[i * 16 + 13], sw = a[i * 16 + 0], sh = a[i * 16 + 5];
+            if (Math.hypot(dx, dz) > 1.5 || by < 0 || by > 0.3) return fail(`billboard zombie-${d} slot ${i} ở (${a[i * 16 + 12].toFixed(1)},${by.toFixed(2)},${a[i * 16 + 14].toFixed(1)}), mong đợi gần (${zb.x.toFixed(1)},${zb.z.toFixed(1)}) y 0–0,3`);
+            if (Math.abs(sh - 1.8) > 0.06 || Math.abs(sw - 1.8 * DS_ZOMBIE_ASPECT[d]) > 0.06) return fail(`billboard zombie-${d} slot ${i} scale rộng/cao = ${sw.toFixed(2)}/${sh.toFixed(2)}, mong đợi ${(1.8 * DS_ZOMBIE_ASPECT[d]).toFixed(2)}/1,80`);
+            break;
+          }
+          if (!foundDir) return fail(`walker slot ${i} không có billboard zombie DS nào hiện (cả 4 mesh hướng đều giấu slot này)`);
+          seenDirs.add(foundDir);
+          const blobErr = checkBlob(zb);
+          if (blobErr) return fail(blobErr);
+          dsChecked++;
+        }
+        if (seenDirs.size < 2) return fail(`8 walker chỉ thấy ${seenDirs.size} hướng billboard (${[...seenDirs].join(',')}), mong đợi ≥2 hướng (chọn texture theo góc tới camera)`);
+        okMsg = `DS mặc định bật: 8 walker billboard ${dsChecked}/8 đúng vị trí + cao 1,8m, ${seenDirs.size} hướng (${[...seenDirs].join('/')}); blob shadow ${dsChecked}/8 đúng vị trí + màu tối; đĩa blob+vòng dưới chân người chơi`;
+      } else {
+        const bodyCol = h.zombieBodyMesh.instanceColor;
+        if (!headCol || !bodyCol) return fail('zombie mesh chưa có instanceColor (chưa render zombie nào)');
+        const key = (c: [number, number, number]): string => c.map((v) => v.toFixed(3)).join(',');
+        const bodyKeys = new Set<string>();
+        const headKeys = new Set<string>();
+        let shadowChecked = 0;
+        // instanceColor lưu theo không gian màu làm việc (linear) nên so
+        // với THREE.Color đã convert, không so với 0x33/255 sRGB thô
+        // (0x33602a sRGB đọc lại thành ~0,03/0,12/0,02 linear).
+        const expectHead = new THREE.Color(0x33602a);
+        for (const zb of spawned) {
+          const i = this.sim.zombies.indexOf(zb);
+          if (i < 0) return fail('zombie test bị tickPop gỡ khỏi mảng giữa chừng');
+          const hc = colAt(headCol, i);
+          const bc = colAt(bodyCol, i);
+          headKeys.add(key(hc));
+          bodyKeys.add(key(bc));
+          // Đầu walker phải là xanh lá đậm 0x33602a.
+          if (Math.abs(hc[0] - expectHead.r) > 0.02 || Math.abs(hc[1] - expectHead.g) > 0.02 || Math.abs(hc[2] - expectHead.b) > 0.02) {
+            return fail(`đầu walker màu ${hc.map((v) => v.toFixed(2)).join(',')}, mong đợi xanh lá đậm 0x33602a (linear ${expectHead.r.toFixed(2)},${expectHead.g.toFixed(2)},${expectHead.b.toFixed(2)})`);
+          }
+          const blobErr = checkBlob(zb);
+          if (blobErr) return fail(blobErr);
+          shadowChecked++;
+        }
+        if (headKeys.size !== 1) return fail(`đầu 8 walker phải cùng 1 màu kind, đang ${headKeys.size} màu`);
+        if (bodyKeys.size < 6) return fail(`áo 8 walker phải đa dạng (≥6 màu), đang ${bodyKeys.size} màu`);
+        okMsg = `head mesh 512 slot (256 đầu + 256 bóng); đĩa blob+vòng dưới chân người chơi; 8 walker: đầu cùng xanh lá đậm 0x33602a, áo ${bodyKeys.size} màu, blob shadow ${shadowChecked}/8 đúng vị trí + màu tối`;
       }
-      if (headKeys.size !== 1) return fail(`đầu 8 walker phải cùng 1 màu kind, đang ${headKeys.size} màu`);
-      if (bodyKeys.size < 6) return fail(`áo 8 walker phải đa dạng (≥6 màu), đang ${bodyKeys.size} màu`);
       // Showcase kiểm mắt: giữ khung 60s như charpanel (zombie đứng
       // quanh người chơi, god + đóng băng nên không cắn được).
       await this.autotestSleep(60000);
-      return atOk(`head mesh 512 slot (256 đầu + 256 bóng); đĩa blob+vòng dưới chân người chơi; 8 walker: đầu cùng xanh lá đậm 0x33602a, áo ${bodyKeys.size} màu, blob shadow ${shadowChecked}/8 đúng vị trí + màu tối`);
+      return atOk(okMsg);
     } finally {
       for (const zb of spawned) {
         const i = this.sim.zombies.indexOf(zb);
