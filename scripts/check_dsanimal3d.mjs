@@ -2,9 +2,14 @@
 // kiểu Don't Starve sau cờ mới ?dsanimal=1, MẶC ĐỊNH TẮT.
 // Đợt 38 việc 1: zombie 4 hướng (trước/sau/trái/phải theo góc tới
 // camera) + flash trắng khi trúng đòn + blob shadow cho thú.
-// - 5 mẫu art đã duyệt (đợt 36): thỏ đứng / thỏ ngủ / hươu đứng / hươu
-//   gặm cỏ (hoa thừa đã cắt) / zombie; hươu con dùng texture hươu đứng
-//   thu nhỏ; hươu/hươu con ngủ + xác thú/zombie giữ mesh 3D cũ.
+// Đợt 39 việc duy nhất: hươu NGỦ + XÁC thú/zombie 2D (user duyệt hết
+// 14:25 2026-12-12) — hươu ngủ thay nhánh 3D roll π/2, xác thú theo
+// c.kind ở vòng carcass (hươu con dùng texture hươu thu nhỏ 0,55×),
+// xác zombie lục được thay hộp+cầu (refreshCorpseVisuals) + xác slot
+// chưa chôn (ZSLOT_CORPSE) cũng vẽ billboard; blob dưới xác/ngủ.
+// - 9 mẫu art đã duyệt: thỏ đứng / thỏ ngủ / hươu đứng / hươu gặm cỏ
+//   (hoa thừa đã cắt) / zombie / hươu ngủ / xác hươu / xác thỏ / xác
+//   zombie; hươu con dùng texture hươu thu nhỏ.
 // - Billboard trụ như cây dstree (alphaTest 0.5, frustumCulled false,
 //   sway nhẹ, tint đêm qua dsnight) — pose thể hiện bằng texture,
 //   không xoay quad.
@@ -65,7 +70,8 @@ assert(dsanimalSrc.includes('patchDsNightShader'), 'billboard material must use 
 // ---------- 3) Texture được tham chiếu + file tồn tại ----------
 // 5 mẫu art đã duyệt (đợt 36): thỏ / thỏ ngủ / hươu / hươu gặm cỏ / zombie.
 // Đợt 38: zombie thêm 3 texture hướng (trước/sau mới, phải = lật trái).
-for (const f of ['dsanimal-rabbit.png', 'dsanimal-rabbit-sleep.png', 'dsanimal-deer.png', 'dsanimal-deer-graze.png', 'dsanimal-zombie.png', 'dsanimal-zombie-front.png', 'dsanimal-zombie-back.png', 'dsanimal-zombie-right.png']) {
+// Đợt 39: 4 mẫu ngủ/xác (hươu ngủ / xác hươu / xác thỏ / xác zombie).
+for (const f of ['dsanimal-rabbit.png', 'dsanimal-rabbit-sleep.png', 'dsanimal-deer.png', 'dsanimal-deer-graze.png', 'dsanimal-zombie.png', 'dsanimal-zombie-front.png', 'dsanimal-zombie-back.png', 'dsanimal-zombie-right.png', 'dsanimal-deer-sleep.png', 'dsanimal-deer-corpse.png', 'dsanimal-rabbit-corpse.png', 'dsanimal-zombie-corpse.png']) {
   assert(dsanimalSrc.includes(f), `dsanimal3d.ts must reference texture ${f}`);
   assert(existsSync(`public/textures/${f}`), `texture file public/textures/${f} must exist`);
 }
@@ -85,6 +91,16 @@ assert(DS_ANIMAL_HEIGHT.deer === 1.5, `deer height must be 1.5m (got ${DS_ANIMAL
 assert(DS_ANIMAL_HEIGHT.deerGraze === 1.05, `deerGraze height must be 1.05m (got ${DS_ANIMAL_HEIGHT.deerGraze})`);
 assert(DS_ANIMAL_HEIGHT.fawn === 0.8, `fawn height must be 0.8m (got ${DS_ANIMAL_HEIGHT.fawn})`);
 assert(DS_ANIMAL_HEIGHT.zombie === 1.8, `zombie height must be 1.8m (got ${DS_ANIMAL_HEIGHT.zombie})`);
+// Đợt 39: hươu ngủ + xác (aspect đo từ PNG đã xử lý, bbox alpha>30;
+// chiều cao khớp hộp xác 3D cũ, mắt kiểm chứng ở cự ly chơi + dí sát).
+assert(approx(DS_ANIMAL_ASPECT.deerSleep, 1.14), `deerSleep aspect must be ~1.14 (got ${DS_ANIMAL_ASPECT.deerSleep})`);
+assert(approx(DS_ANIMAL_ASPECT.deerCorpse, 1.913), `deerCorpse aspect must be ~1.913 (got ${DS_ANIMAL_ASPECT.deerCorpse})`);
+assert(approx(DS_ANIMAL_ASPECT.rabbitCorpse, 1.279), `rabbitCorpse aspect must be ~1.279 (got ${DS_ANIMAL_ASPECT.rabbitCorpse})`);
+assert(approx(DS_ANIMAL_ASPECT.zombieCorpse, 2.322), `zombieCorpse aspect must be ~2.322 (got ${DS_ANIMAL_ASPECT.zombieCorpse})`);
+assert(DS_ANIMAL_HEIGHT.deerSleep === 0.95, `deerSleep height must be 0.95m (got ${DS_ANIMAL_HEIGHT.deerSleep})`);
+assert(DS_ANIMAL_HEIGHT.deerCorpse === 0.6, `deerCorpse height must be 0.6m (got ${DS_ANIMAL_HEIGHT.deerCorpse})`);
+assert(DS_ANIMAL_HEIGHT.rabbitCorpse === 0.25, `rabbitCorpse height must be 0.25m (got ${DS_ANIMAL_HEIGHT.rabbitCorpse})`);
+assert(DS_ANIMAL_HEIGHT.zombieCorpse === 0.65, `zombieCorpse height must be 0.65m (got ${DS_ANIMAL_HEIGHT.zombieCorpse})`);
 
 // ---------- 4b) Đợt 38: zombie 4 hướng + flash trắng + blob thú ----------
 // Chọn texture theo góc giữa hướng zombie đối mặt và hướng tới camera
@@ -111,18 +127,31 @@ assert(dsanimalSrc.includes('export function setDsAnimalBlobInstance'), 'setDsAn
 assert(dsanimalSrc.includes("name = 'dsanimal-blob'"), 'animal blob mesh must be named dsanimal-blob');
 
 // ---------- 5) Wiring: thú hoang (world3d) + zombie (main3d) ----------
-// Thú sống vẽ billboard khi cờ bật (pose theo texture), hươu ngủ giữ
-// mesh 3D cũ; zombie sống vẽ billboard (state ZSLOT_DS), xác giữ 3D.
+// Thú sống vẽ billboard khi cờ bật (pose theo texture), hươu ngủ vẽ
+// billboard deerSleep (đợt 39, không còn giữ mesh 3D roll π/2); xác
+// thú vẽ billboard theo c.kind ở vòng carcass; zombie sống vẽ billboard
+// (state ZSLOT_DS), xác zombie lục được + xác slot vẽ billboard
+// zombieCorpse (đợt 39).
 assert(worldSrc.includes('DSANIMAL_ENABLED'), 'world3d.ts must gate the animal billboards on DSANIMAL_ENABLED');
 assert(worldSrc.includes('createDsAnimalMesh'), 'world3d.ts must create the animal billboard meshes via createDsAnimalMesh');
 assert(worldSrc.includes('setDsAnimalInstance'), 'world3d.ts must write animal billboard instances via setDsAnimalInstance');
 assert(worldSrc.includes('createDsAnimalBlobMesh'), 'world3d.ts must create the DS animal blob-shadow mesh via createDsAnimalBlobMesh');
 assert(worldSrc.includes('setDsAnimalBlobInstance'), 'world3d.ts must write animal blob-shadow instances via setDsAnimalBlobInstance');
+assert(worldSrc.includes("'deerSleep'"), 'world3d.ts must draw sleeping deer/fawns with the deerSleep billboard (đợt 39)');
+assert(worldSrc.includes('dsDeerSleepMesh'), 'world3d.ts must keep a deerSleep billboard mesh');
+assert(worldSrc.includes("'deerCorpse'"), 'world3d.ts must draw deer/fawn carcasses with the deerCorpse billboard (đợt 39)');
+assert(worldSrc.includes("'rabbitCorpse'"), 'world3d.ts must draw rabbit carcasses with the rabbitCorpse billboard (đợt 39)');
+assert(worldSrc.includes('dsDeerCorpseMesh'), 'world3d.ts must keep a deerCorpse billboard mesh');
+assert(worldSrc.includes('dsRabbitCorpseMesh'), 'world3d.ts must keep a rabbitCorpse billboard mesh');
 assert(mainSrc.includes('DSANIMAL_ENABLED'), 'main3d.ts must gate the zombie billboard on DSANIMAL_ENABLED');
 assert(mainSrc.includes('createDsZombieMeshes'), 'main3d.ts must create the 4-direction zombie billboard meshes via createDsZombieMeshes');
 assert(mainSrc.includes('dsZombieDirFor'), 'main3d.ts must pick the zombie texture by camera angle via dsZombieDirFor');
 assert(mainSrc.includes('setDsZombieFlash'), 'main3d.ts must flash the zombie billboard white on hit via setDsZombieFlash');
 assert(mainSrc.includes('ZSLOT_DS'), 'main3d.ts must track the DS-billboard zombie slot state (ZSLOT_DS)');
+assert(mainSrc.includes("'zombieCorpse'"), 'main3d.ts must draw zombie corpses with the zombieCorpse billboard (đợt 39)');
+assert(mainSrc.includes('dsZombieCorpseMesh'), 'main3d.ts must keep a lootable-corpse billboard mesh');
+assert(mainSrc.includes('dsZombieSlotCorpseMesh'), 'main3d.ts must keep a slot-corpse billboard mesh');
+assert(mainSrc.includes('refreshCorpseVisuals'), 'main3d.ts must refresh the lootable-corpse visuals (DS billboard when the flag is on)');
 assert(mainSrc.includes('dsanimal-zombie') || dsanimalSrc.includes("name = `dsanimal-${key}`"), 'zombie billboard mesh must be named dsanimal-zombie (autotest counts it by name)');
 
 // ---------- 6) Autotest dsanimal đăng ký ----------
@@ -135,6 +164,11 @@ assert(autotestSrc.includes('dsanimal-zombie-back'), 'autotest must count the ba
 assert(autotestSrc.includes('dsanimal-zombie-left'), 'autotest must count the left zombie billboards (dsanimal-zombie-left)');
 assert(autotestSrc.includes('dsanimal-zombie-right'), 'autotest must count the right zombie billboards (dsanimal-zombie-right)');
 assert(autotestSrc.includes('flashAt'), 'autotest must verify the white hit-flash color on the zombie billboard (flashAt)');
+// Đợt 39: autotest phải đếm hươu ngủ + xác thú/xác zombie billboard.
+assert(autotestSrc.includes('dsanimal-deerSleep'), 'autotest must count the sleeping-deer billboards (dsanimal-deerSleep)');
+assert(autotestSrc.includes('dsanimal-deerCorpse'), 'autotest must count the deer-carcass billboards (dsanimal-deerCorpse)');
+assert(autotestSrc.includes('dsanimal-rabbitCorpse'), 'autotest must count the rabbit-carcass billboards (dsanimal-rabbitCorpse)');
+assert(autotestSrc.includes('dsanimal-zombieCorpse'), 'autotest must count the zombie-corpse billboards (dsanimal-zombieCorpse)');
 
 // ---------- 7) Đăng ký check vào check_all ----------
 assert(checkAll.includes('check_dsanimal3d.mjs'), 'check_all.mjs must register check_dsanimal3d.mjs');

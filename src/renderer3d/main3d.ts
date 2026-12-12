@@ -52,7 +52,7 @@ import { FUEL3D, defaultTankFor, fuelStationsForZone, registerFuelInteracts, reg
 import { FIRE3D, applyDouse, fireCampfireWarnToast, fireHudText, fireMolotovToast, findHouseFire, isHouseBurnt, registerFireHourly, registerFireInteracts, registerFireSave, tryIgniteHouse, type FireHourlyHost, type FireInteractHost, type FireSaveHost, type HouseFire3D, type HouseFireStage } from './fire3d';
 import { nearestTree, registerTreeFireHourly, registerTreeFireSave, resolveLightningStrike, treeFireHudText, tryIgniteTree, type LightningFireHost, type TreeFire3D, type TreeFireHourlyHost, type TreeFireSaveHost } from './lightningfire3d';
 import { DSTREE_ENABLED } from './dstree3d';
-import { DSANIMAL_ENABLED, createDsZombieMeshes, dsZombieDirFor, hideDsZombieInstance, setDsZombieFlash, setDsZombieInstance, type DsZombieMeshes } from './dsanimal3d';
+import { DSANIMAL_ENABLED, createDsAnimalBlobMesh, createDsAnimalMesh, createDsZombieMeshes, dsZombieDirFor, hideDsAnimalBlobInstance, hideDsAnimalInstance, hideDsZombieInstance, setDsAnimalBlobInstance, setDsAnimalInstance, setDsZombieFlash, setDsZombieInstance, type DsZombieMeshes } from './dsanimal3d';
 import { createDstreeTreeFireGroup } from './dstreefire3d';
 import { SKILLBOOKS3D, SKILLBOOK_SKILL_NAMES, applyReadingSession, freshSkillBooks3d, isSkillBookId, readingBlocker, registerSkillBooksSave, skillBookDef, skillBookProgressLabel, type SkillBooksSave, type SkillBooksSaveHost } from './skillbooks3d';
 import { BOILWATER3D, registerBoilWaterInteracts, taintedDrinkPoison3D, type BoilWaterInteractHost } from './boilwater3d';
@@ -3139,12 +3139,25 @@ scene.add(zombieHeadMesh, zombieBodyMesh, zombieArmsMesh);
 // Đợt 37 dsanimal — billboard zombie 2D kiểu DS thay 3 mesh zombie khi
 // ?dsanimal=1 (mặc định TẮT → null, zombie 3D cũ giữ nguyên). Đợt 38:
 // 4 mesh riêng theo hướng (trước/sau/trái/phải — InstancedMesh chỉ có
-// 1 map, +4 draw call khi bật thay vì +1). Xác zombie + zombie chôn
-// vẫn dùng mesh 3D cũ (xem vòng zombie trong animate). Blob shadow
-// dưới chân giữ nguyên qua setZombieShadow (ghi vào headMesh, độc lập
-// với thân/tay 3D).
+// 1 map, +4 draw call khi bật thay vì +1). Blob shadow dưới chân giữ
+// nguyên qua setZombieShadow (ghi vào headMesh, độc lập với thân/tay 3D).
 const dsZombieMeshes: DsZombieMeshes | null = createDsZombieMeshes(MAX_ZOMBIES);
 if (dsZombieMeshes) for (const m of Object.values(dsZombieMeshes)) scene.add(m);
+// Đợt 39 — xác zombie 2D (user duyệt 14:25 2026-12-12): 1 mesh billboard
+// cho xác LỤC ĐƯỢC (cap 128/quận — store không có cap riêng, 128 là
+// mức hào phóng; quá cap thì xác thừa không có visual nhưng vẫn lục
+// được bằng [E] như cũ) + 1 blob riêng cho chúng; 1 mesh riêng cho xác
+// SLOT chưa chôn (cap MAX_ZOMBIES, vẽ ở nhánh ZSLOT_CORPSE). Xác slot
+// trong game thật gần như không bao giờ hiện (combat.damage chôn đồng
+// bộ qua onZombieKilled → buried=true ngay) — làm nốt cho DS nhất quán
+// 100%, chỉ +2 draw call khi cờ bật.
+const DS_ZOMBIE_CORPSE_CAP = 128;
+const dsZombieCorpseMesh: THREE.InstancedMesh | null = createDsAnimalMesh('zombieCorpse', DS_ZOMBIE_CORPSE_CAP);
+const dsZombieCorpseBlobMesh: THREE.InstancedMesh | null = createDsAnimalBlobMesh(DS_ZOMBIE_CORPSE_CAP);
+const dsZombieSlotCorpseMesh: THREE.InstancedMesh | null = createDsAnimalMesh('zombieCorpse', MAX_ZOMBIES);
+if (dsZombieCorpseMesh) scene.add(dsZombieCorpseMesh);
+if (dsZombieCorpseBlobMesh) scene.add(dsZombieCorpseBlobMesh);
+if (dsZombieSlotCorpseMesh) scene.add(dsZombieSlotCorpseMesh);
 // Đợt 38: trạng thái flash trắng từng slot (1 = đang flash vì hitFlash
 // > 0) — chỉ gọi setDsZombieFlash khi trạng thái đổi, khỏi upload
 // color mỗi frame.
@@ -4098,10 +4111,31 @@ function corpsesHere(): Corpse3D[] {
   return corpsesForZone(corpses, state.zoneSlug, state.day);
 }
 
-/** Vẽ lại xác của quận hiện tại (gọi sau loadZone / khi xác thêm/bớt). */
+/** Vẽ lại xác của quận hiện tại (gọi sau loadZone / khi xác thêm/bớt).
+ *  Đợt 39 dsanimal — cờ bật thì xác lục được vẽ bằng billboard xác
+ *  zombie 2D (+ blob riêng neo xuống đất), thay hộp thân + cầu đầu 3D;
+ *  cờ tắt → hộp+cầu cũ như trước. Xác thừa quá cap 128 thì không có
+ *  visual nhưng vẫn lục được bằng [E] (prompt đọc từ store). */
 function refreshCorpseVisuals(): void {
   corpseGroup.clear();
-  for (const c of corpsesHere()) {
+  const here = corpsesHere();
+  if (DSANIMAL_ENABLED && dsZombieCorpseMesh) {
+    let n = 0;
+    for (const c of here) {
+      if (n >= dsZombieCorpseMesh.count) break;
+      setDsAnimalInstance(dsZombieCorpseMesh, n, 'zombieCorpse', c.x, c.z, 0);
+      if (dsZombieCorpseBlobMesh) setDsAnimalBlobInstance(dsZombieCorpseBlobMesh, n, c.x, c.z, 0.7);
+      n++;
+    }
+    for (let i = n; i < dsZombieCorpseMesh.count; i++) hideDsAnimalInstance(dsZombieCorpseMesh, i);
+    dsZombieCorpseMesh.instanceMatrix.needsUpdate = true;
+    if (dsZombieCorpseBlobMesh) {
+      for (let i = n; i < dsZombieCorpseBlobMesh.count; i++) hideDsAnimalBlobInstance(dsZombieCorpseBlobMesh, i);
+      dsZombieCorpseBlobMesh.instanceMatrix.needsUpdate = true;
+    }
+    return;
+  }
+  for (const c of here) {
     const body = new THREE.Mesh(corpseBodyGeo, corpseBodyMat);
     body.position.set(c.x, 0.14, c.z);
     body.rotation.y = (c.id * 2.39996) % (Math.PI * 2);
@@ -14207,6 +14241,13 @@ function hideZombieSlot(i: number): void {
   setZombiePart(zombieArmsMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
   // Đợt 21 herostand: giấu luôn blob shadow (instance phụ của head mesh).
   setZombiePart(zombieHeadMesh, ZOMBIE_SHADOW_OFFSET + i, 0, -50, 0, 0, 0, 0, 0.01);
+  // Đợt 39: giấu luôn billboard xác slot của slot này (nếu từng là xác)
+  // + đánh dấu upload (mesh xác slot chỉ ghi khi đổi trạng thái, không
+  // nằm trong vòng upload mỗi frame như mesh zombie sống).
+  if (dsZombieSlotCorpseMesh) {
+    hideDsAnimalInstance(dsZombieSlotCorpseMesh, i);
+    dsZombieSlotCorpseMesh.instanceMatrix.needsUpdate = true;
+  }
 }
 /** Đợt 21 herostand — ghi blob shadow của slot zombie i: quả cầu đầu
  *  dẹt (scale y 0,12) thành đĩa ellipse ~1,0m, tâm cao ~0,05m để không
@@ -14890,13 +14931,22 @@ function animate(): void {
         if (zombieSlotState[i] !== ZSLOT_CORPSE) {
           // Đợt 37 dsanimal — xác zombie giữ mesh 3D cũ (không có art
           // xác 2D): giấu billboard DS của slot này rồi ghi xác 3D.
+          // Đợt 39: có art xác rồi — cờ bật thì xác slot vẽ bằng
+          // billboard xác zombie 2D (mesh riêng theo slot, khỏi hộp
+          // 3D); cờ tắt → 3 phần 3D cũ. Blob shadow giữ nguyên qua
+          // setZombieShadow (check herostand pin 3 chỗ ghi bóng).
           if (dsZombieMeshes) hideDsZombieInstance(dsZombieMeshes, i);
-          setZombiePart(zombieBodyMesh, i, zb.x, 0.22, zb.z, Math.PI / 2, zb.phase, 0, zb.scale);
-          setZombiePart(zombieHeadMesh, i, zb.x + Math.sin(zb.phase) * 0.9, 0.22, zb.z + Math.cos(zb.phase) * 0.9, Math.PI / 2, zb.phase, 0, zb.scale);
-          setZombiePart(zombieArmsMesh, i, zb.x - Math.sin(zb.phase) * 0.9, 0.22, zb.z - Math.cos(zb.phase) * 0.9, Math.PI / 2, zb.phase, 0, zb.scale);
-          zombieHeadMesh.setColorAt(i, Z_DEAD);
-          zombieBodyMesh.setColorAt(i, Z_DEAD);
-          zombieArmsMesh.setColorAt(i, Z_DEAD);
+          if (dsZombieSlotCorpseMesh) {
+            setDsAnimalInstance(dsZombieSlotCorpseMesh, i, 'zombieCorpse', zb.x, zb.z, 0, 0.65 * zb.scale);
+            dsZombieSlotCorpseMesh.instanceMatrix.needsUpdate = true;
+          } else {
+            setZombiePart(zombieBodyMesh, i, zb.x, 0.22, zb.z, Math.PI / 2, zb.phase, 0, zb.scale);
+            setZombiePart(zombieHeadMesh, i, zb.x + Math.sin(zb.phase) * 0.9, 0.22, zb.z + Math.cos(zb.phase) * 0.9, Math.PI / 2, zb.phase, 0, zb.scale);
+            setZombiePart(zombieArmsMesh, i, zb.x - Math.sin(zb.phase) * 0.9, 0.22, zb.z - Math.cos(zb.phase) * 0.9, Math.PI / 2, zb.phase, 0, zb.scale);
+            zombieHeadMesh.setColorAt(i, Z_DEAD);
+            zombieBodyMesh.setColorAt(i, Z_DEAD);
+            zombieArmsMesh.setColorAt(i, Z_DEAD);
+          }
           // Đợt 21 herostand: blob shadow dưới xác nằm (ghi 1 lần như xác).
           setZombieShadow(i, zb.x, zb.z, zb.scale);
           zombieHeadMesh.setColorAt(ZOMBIE_SHADOW_OFFSET + i, Z_SHADOW);
