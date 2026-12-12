@@ -5095,8 +5095,8 @@ const treeFireSmokeGeo = new THREE.CylinderGeometry(0.7, 1.3, 10, 8, 1, true);
 const treeFireSmokeMat = new THREE.MeshBasicMaterial({ color: 0x6b6f75, transparent: true, opacity: 0.3, side: THREE.DoubleSide });
 
 function addTreeFireVisual(f: TreeFire3D): void {
-  // Đợt 31 treefire: ?dstree=1 thì lửa cây là sprite 2D billboard
-  // (dstreefire3d.ts) khớp cây billboard; cờ tắt thì cone + cột khói
+  // Đợt 31 treefire: mặc định thì lửa cây là sprite 2D billboard
+  // (dstreefire3d.ts) khớp cây billboard; ?dstree=0 thì cone + cột khói
   // 3D cũ y như trước. Đèn cam + refresh giữ nguyên cả hai nhánh.
   if (DSTREE_ENABLED) {
     const group = createDstreeTreeFireGroup(f);

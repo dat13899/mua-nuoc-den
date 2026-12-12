@@ -3056,6 +3056,10 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
   );
   bldMesh.castShadow = true;
   bldMesh.receiveShadow = true;
+  // Đặt tên để check/autotest tìm đúng mesh này — heuristic "mesh
+  // Lambert lớn nhất" vỡ khi DS bật (tường nhà ≤15m rời khỏi bldGeo
+  // sang 3 wall mesh, xem autotestCity; như lit-windows đợt 21).
+  bldMesh.name = 'building-mesh';
   group.add(bldMesh);
   totalTris += bldBuilder.pos.length / 9;
 
@@ -3199,15 +3203,16 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
   // 2 draw calls total; canopy colour varies per instance.
   const treeSpots = trees;
   if (DSHOUSE_ENABLED && decalSpots.length > 0) {
-    // PROTOTYPE ?dshouse=1 — decal chi tiết tường 2D kiểu Don't Starve
-    // (cửa sổ/cửa/lan can/biển, dshouse3d.ts). Mặc định tắt.
+    // DS (mặc định bật, ?dshouse=0 tắt) — decal chi tiết tường 2D kiểu
+    // Don't Starve (cửa sổ/cửa/lan can/biển, dshouse3d.ts).
     // +4 draw call tối đa (1/loại sprite). decalIndex để cutaway ẩn/hiện.
     const dec = createDshouseDecals(decalSpots, decalIndex);
     if (dec) group.add(dec);
   }
   if (DSTREE_ENABLED) {
-    // PROTOTYPE ?dstree=1 — cây 2D billboard kiểu Don't Starve thay cho
-    // cây 3D (dstree3d.ts). Mặc định tắt: nhánh else dưới giữ cây 3D y cũ.
+    // DS (mặc định bật, ?dstree=0 tắt) — cây 2D billboard kiểu Don't
+    // Starve thay cho cây 3D (dstree3d.ts). Nhánh else dưới giữ cây
+    // 3D y cũ cho opt-out.
     const bb = createDstreeBillboards(treeSpots);
     if (bb) group.add(bb);
   } else if (treeSpots.length > 0) {

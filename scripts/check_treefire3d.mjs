@@ -1,12 +1,13 @@
 // check_treefire3d.mjs — đợt 31 việc 1/4: cây cháy 2D kiểu Don't
-// Starve (?dstree=1) — lửa cây đang cháy hiện bằng sprite billboard
-// trụ (khớp cây billboard) thay cho cone cam 3D cũ, khói billboard
-// xám vẽ bằng canvas, đèn cam giữ nguyên. Cờ tắt thì game y như cũ.
+// Starve (mặc định BẬT từ đợt 35, cùng cờ dstree) — lửa cây đang cháy
+// hiện bằng sprite billboard trụ (khớp cây billboard) thay cho cone
+// cam 3D cũ, khói billboard xám vẽ bằng canvas, đèn cam giữ nguyên.
+// ?dstree=0 mới tắt (opt-out, về lửa 3D cũ).
 // - PLACEHOLDER: texture lửa là ảnh AI làm mẫu test tạm — art cuối
 //   vẽ lại bằng tay/Aseprite sau (ghi ở đầu dstreefire3d.ts);
 //   check này chỉ pin wiring + kích thước, không pin art.
-// Pure-logic self-check (node, no browser): cờ mặc định tắt (bundle
-// node), hàm tạo tồn tại, texture được tham chiếu + file tồn tại,
+// Pure-logic self-check (node, no browser): cờ mặc định BẬT ở trình
+// duyệt (bundle node không có window nên vẫn false), hàm tạo tồn tại,
 // kích thước lửa/khói theo lửa 3D cũ, lửa KHÔNG ăn tint đêm (ban đêm
 // vẫn sáng hết cỡ — lửa là nguồn sáng).
 // Run: node scripts/check_treefire3d.mjs
@@ -46,11 +47,11 @@ const autotestSrc = readFileSync('src/renderer3d/autotest3d.ts', 'utf8');
 const expectedSrc = readFileSync('scripts/check_autotest3d.mjs', 'utf8');
 const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
 
-// ---------- 1) Cờ tồn tại và MẶC ĐỊNH TẮT ----------
-// Trong node (không có window) cờ false — game không đổi gì khi boot
-// không cờ; cờ chỉ bật khi URL có đúng giá trị '1' (cùng cờ dstree).
-assert(DSTREE_FIRE_ENABLED === false, 'DSTREE_FIRE_ENABLED must be false in node (default off, no ?dstree=1)');
-assert(fireSrc.includes("get('dstree') === '1'"), "treefire flag must read exactly get('dstree') === '1' (same flag as the tree billboards)");
+// ---------- 1) Cờ tồn tại và MẶC ĐỊNH BẬT (đợt 35) ----------
+// Trong node (không có window) cờ false; ở trình duyệt lửa cây 2D BẬT
+// mặc định, chỉ tắt khi URL có ?dstree=0 (opt-out, cùng cờ dstree).
+assert(DSTREE_FIRE_ENABLED === false, 'DSTREE_FIRE_ENABLED must be false in node (no window; browser default is ON unless ?dstree=0)');
+assert(fireSrc.includes("get('dstree') !== '0'"), "treefire flag must read exactly get('dstree') !== '0' (same flag as the tree billboards, default ON, opt-out ?dstree=0)");
 assert(fireSrc.startsWith('// PLACEHOLDER'), 'dstreefire3d.ts must start with the PLACEHOLDER note (AI art is a temp sample)');
 
 // ---------- 2) Hàm tạo + kích thước theo lửa 3D cũ ----------

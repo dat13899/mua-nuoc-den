@@ -1,5 +1,7 @@
 // PLACEHOLDER (đợt 30): toàn bộ texture tường/decal/nội thất dưới đây là ẢNH AI làm mẫu test tạm — art cuối vẽ lại bằng tay/Aseprite sau, KHÔNG dán art AI vào game làm bản cuối.
-// PROTOTYPE — nhà 2D kiểu Don't Starve (?dshouse=1), HƯỚNG MỚI (user
+// PROTOTYPE — nhà 2D kiểu Don't Starve (mặc định BẬT từ đợt 35,
+// user lệnh 2026-12-12: vào là thấy đồ họa mới; ?dshouse=0 mới tắt,
+// về nhà 3D cũ), HƯỚNG MỚI (user
 // chốt 2026-12-11, thay hướng facade cũ): tường là BỀ MẶT + chi tiết
 // là sprite RIÊNG — KHÔNG dán cả ảnh 1 ngôi nhà khác lên tường.
 //  - Tường: texture vữa vàng bong tróc NỔI KHỐI, SEAMLESS
@@ -26,7 +28,8 @@
 //    Vỏ phòng (tường/sàn/trần 3D) giữ nguyên. Đồ nhỏ trên mặt đồ kê
 //    (sách/bát/đèn/cây) trên đồ đã thành sprite thì bỏ, vì sprite đã
 //    vẽ sẵn đồ trên mặt + đồ 3D sẽ lơ lửng trước mặt phẳng sprite.
-// Mặc định TẮT — game không đổi gì khi không có ?dshouse=1.
+// Mặc định BẬT từ đợt 35 — game luôn dùng tường/decal/nội thất 2D
+// trừ khi boot có ?dshouse=0 (opt-out, về nhà 3D cũ).
 //
 // Sprite hiện tại là ẢNH AI làm MẪU test (xem ~/workspace/pilot-previews/
 // dshouse/): tường crop 512px từ ảnh vữa, chi tiết tách nền bằng PIL
@@ -45,10 +48,11 @@
 import * as THREE from 'three';
 import { patchDsNightShader } from './dsnight3d';
 
-/** Bật bằng ?dshouse=1 lúc boot. Trong node (check) luôn false. */
+/** BẬT MẶC ĐỊNH (đợt 35): tường/decal/nội thất 2D luôn bật, chỉ tắt
+ *  khi ?dshouse=0 (opt-out, về nhà 3D cũ). Trong node (check) luôn false. */
 export const DSHOUSE_ENABLED: boolean =
   typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('dshouse') === '1';
+  new URLSearchParams(window.location.search).get('dshouse') !== '0';
 
 /** Chỉ nhà cao <= 15m mới dùng tường 2D (98% nhà Hoàng Cầu; tòa cao giữ 3D). */
 export const DSHOUSE_MAX_H = 15;
