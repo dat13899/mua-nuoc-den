@@ -271,14 +271,23 @@ interface DsFurnSprite {
   aspect: number;
 }
 
-/** Đồ nội thất đã có sprite 2D (map từ Furniture kind). Loại chưa có
- *  sprite thì giữ 3D cũ: bed, fridge, cupboard, wardrobe, counter,
- *  desk, sink. Sofa không có kind trong game nên crop sẵn mà chưa map. */
+/** Đồ nội thất đã có sprite 2D (map từ Furniture kind). Đợt 40: đủ
+ *  11/11 kind (tv/table/stove/shelf đợt 38 + bed/fridge/cupboard/
+ *  wardrobe/counter/desk/sink đợt 40) — không còn kind nào giữ hộp 3D.
+ *  Sofa không có kind trong game nên crop sẵn mà chưa map. */
 export const DS_FURN_SPRITES: Record<string, DsFurnSprite> = {
   tv: { file: 'dsfurn-tv.png', aspect: 384 / 512 },
   table: { file: 'dsfurn-table-dining.png', aspect: 512 / 333 },
   stove: { file: 'dsfurn-stove.png', aspect: 399 / 512 },
   shelf: { file: 'dsfurn-shelf.png', aspect: 512 / 285 },
+  // Đợt 40 — 7 món đã duyệt 2026-12-12 17:35 (aspect đo từ PNG đã trim).
+  bed: { file: 'dsfurn-bed-ai-v2.png', aspect: 512 / 312 },
+  fridge: { file: 'dsfurn-fridge-ai-v2.png', aspect: 208 / 512 },
+  cupboard: { file: 'dsfurn-cupboard-ai-v2.png', aspect: 203 / 512 },
+  wardrobe: { file: 'dsfurn-wardrobe-ai-v2.png', aspect: 270 / 512 },
+  counter: { file: 'dsfurn-counter-ai-v2.png', aspect: 512 / 271 },
+  desk: { file: 'dsfurn-desk-ai-v2.png', aspect: 512 / 367 },
+  sink: { file: 'dsfurn-sink-ai-v2.png', aspect: 277 / 512 },
 };
 
 export const DS_FURN_SPRITE_KINDS = new Set(Object.keys(DS_FURN_SPRITES));

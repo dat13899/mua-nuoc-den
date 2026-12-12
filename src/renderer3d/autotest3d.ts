@@ -1229,8 +1229,10 @@ export class Autotest3D {
       if (c.kinds.sign === 0) return atFail('DS bật mà không thấy decal biển nào (dswall-sign vắng)');
     }
     if (DSHOUSE_ENABLED) {
-      // Sprite nội thất: vào nhà có đồ đã có sprite (tv/table/stove/
-      // shelf) rồi đếm mesh userData.dsSprite trong group nội thất.
+      // Sprite nội thất: vào nhà có đồ đã có sprite (đợt 40: đủ 11/11
+      // kind — tv/table/stove/shelf/bed/fridge/cupboard/wardrobe/
+      // counter/desk/sink) rồi đếm mesh userData.dsSprite trong group
+      // nội thất.
       const map = this.sim.currentMap;
       if (!map) return atFail('không có map đang load');
       let target: number | null = null;
@@ -1238,7 +1240,7 @@ export class Autotest3D {
         const furn = this.sim.interiorMgr.getInterior(map, i, 0).furniture;
         if (furn.some((f) => DS_FURN_SPRITE_KINDS.has(f.kind))) { target = i; break; }
       }
-      if (target === null) return atFail('không tìm được nhà nào có đồ nội thất đã có sprite (tv/table/stove/shelf) ở Hoàng Cầu');
+      if (target === null) return atFail('không tìm được nhà nào có đồ nội thất đã có sprite (11 kind DS) ở Hoàng Cầu');
       const door = this.sim.interiorMgr.getDoor(map, target);
       await this.autotestTeleport(this.h.state.zoneSlug, door.mid.x - door.nx * 2, door.mid.y - door.ny * 2, 'nhà đồ họa lai');
       this.h.debug.debugEnterNearestHouse();
