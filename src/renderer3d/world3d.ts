@@ -14,7 +14,7 @@ import {
 } from './animals3d';
 import type { SpatialIndex } from './spatial3d';
 import {
-  DSANIMAL_ENABLED, createDsAnimalMesh, hideDsAnimalInstance, setDsAnimalInstance,
+  DSANIMAL_ENABLED, createDsAnimalBlobMesh, createDsAnimalMesh, hideDsAnimalBlobInstance, hideDsAnimalInstance, setDsAnimalBlobInstance, setDsAnimalInstance,
   type DsAnimalKey,
 } from './dsanimal3d';
 import { registerInteract, type InteractCtx } from './interact3d';
@@ -190,6 +190,10 @@ export class LivingWorld3D {
   private dsDeerMesh: THREE.InstancedMesh | null = null;
   private dsDeerGrazeMesh: THREE.InstancedMesh | null = null;
   private dsFawnMesh: THREE.InstancedMesh | null = null;
+  /** Đợt 38 — bóng blob dưới chân thú billboard DS (thú DS đợt 37 mất
+   *  bóng hẳn vì mesh 3D castShadow bị giấu slot): 1 mesh chung cho
+   *  mọi thú sống vẽ billboard (+1 draw call khi cờ bật). */
+  private dsAnimalBlobMesh: THREE.InstancedMesh | null = null;
   private worldGroup = new THREE.Group();
   private heliGroup: THREE.Group;
   private heliRotor: THREE.Mesh;
@@ -256,7 +260,8 @@ export class LivingWorld3D {
       this.dsDeerMesh = createDsAnimalMesh('deer', this.MAX_DEER);
       this.dsDeerGrazeMesh = createDsAnimalMesh('deerGraze', this.MAX_DEER + this.MAX_FAWNS);
       this.dsFawnMesh = createDsAnimalMesh('fawn', this.MAX_FAWNS);
-      for (const m of [this.dsRabbitMesh, this.dsRabbitSleepMesh, this.dsDeerMesh, this.dsDeerGrazeMesh, this.dsFawnMesh]) {
+      this.dsAnimalBlobMesh = createDsAnimalBlobMesh(this.MAX_RABBITS + this.MAX_DEER + this.MAX_FAWNS);
+      for (const m of [this.dsRabbitMesh, this.dsRabbitSleepMesh, this.dsDeerMesh, this.dsDeerGrazeMesh, this.dsFawnMesh, this.dsAnimalBlobMesh]) {
         if (m) this.scene.add(m);
       }
     }
@@ -616,6 +621,8 @@ export class LivingWorld3D {
     let rIdx = 0, dIdx = 0, fIdx = 0;
     // Đợt 37 dsanimal — bộ đếm slot billboard (song song với rIdx/dIdx/fIdx của mesh 3D).
     let rDsIdx = 0, rsDsIdx = 0, dDsIdx = 0, dgDsIdx = 0, fDsIdx = 0;
+    // Đợt 38 — slot bóng blob (1 mesh chung, đếm theo thú vẽ billboard).
+    let blobIdx = 0;
     for (const a of this.animals) {
       if (!a.alive) continue;
       let anchor: { x: number; z: number; radius: number } | undefined;
@@ -674,6 +681,13 @@ export class LivingWorld3D {
       }
       if (dsMesh && dsKey && dsIdx >= 0 && dsIdx < dsMesh.count) {
         setDsAnimalInstance(dsMesh, dsIdx, dsKey, a.x, a.z, bob, dsHeight);
+        // Đợt 38 — bóng blob dưới chân thú billboard (bán kính theo loài;
+        // hươu/hươu con ngủ giữ mesh 3D nên không vào nhánh này, vẫn có
+        // bóng thật từ castShadow).
+        if (this.dsAnimalBlobMesh && blobIdx < this.dsAnimalBlobMesh.count) {
+          const r = a.kind === 'rabbit' ? 0.35 : a.kind === 'deer' ? 1.0 : 0.6;
+          setDsAnimalBlobInstance(this.dsAnimalBlobMesh, blobIdx++, a.x, a.z, r);
+        }
       } else {
         if (a.state === 'sleep') {
           this.dummy.position.set(a.x, isDeer ? 0.34 : isFawn ? 0.22 : 0.18, a.z);
@@ -715,6 +729,11 @@ export class LivingWorld3D {
         if (!m) continue;
         for (let i = used; i < m.count; i++) hideDsAnimalInstance(m, i);
         m.instanceMatrix.needsUpdate = true;
+      }
+      // Đợt 38 — giấu slot bóng blob thừa.
+      if (this.dsAnimalBlobMesh) {
+        for (let i = blobIdx; i < this.dsAnimalBlobMesh.count; i++) hideDsAnimalBlobInstance(this.dsAnimalBlobMesh, i);
+        this.dsAnimalBlobMesh.instanceMatrix.needsUpdate = true;
       }
     }
     // Carcasses lie flat where the animal fell.
@@ -861,6 +880,11 @@ export class LivingWorld3D {
         if (!m) continue;
         for (let i = 0; i < m.count; i++) hideDsAnimalInstance(m, i);
         m.instanceMatrix.needsUpdate = true;
+      }
+      // Đợt 38 — giấu hết bóng blob thú.
+      if (this.dsAnimalBlobMesh) {
+        for (let i = 0; i < this.dsAnimalBlobMesh.count; i++) hideDsAnimalBlobInstance(this.dsAnimalBlobMesh, i);
+        this.dsAnimalBlobMesh.instanceMatrix.needsUpdate = true;
       }
     }
   }

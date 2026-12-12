@@ -5,4 +5,6 @@ export {
   DSANIMAL_ENABLED,
   DS_ANIMAL_HEIGHT,
   DS_ANIMAL_ASPECT,
+  DS_ZOMBIE_ASPECT,
+  dsZombieDirFor,
 } from '../src/renderer3d/dsanimal3d';

@@ -1,5 +1,7 @@
 // check_dsanimal3d.mjs — đợt 37 việc 2: thú hoang + zombie 2D billboard
 // kiểu Don't Starve sau cờ mới ?dsanimal=1, MẶC ĐỊNH TẮT.
+// Đợt 38 việc 1: zombie 4 hướng (trước/sau/trái/phải theo góc tới
+// camera) + flash trắng khi trúng đòn + blob shadow cho thú.
 // - 5 mẫu art đã duyệt (đợt 36): thỏ đứng / thỏ ngủ / hươu đứng / hươu
 //   gặm cỏ (hoa thừa đã cắt) / zombie; hươu con dùng texture hươu đứng
 //   thu nhỏ; hươu/hươu con ngủ + xác thú/zombie giữ mesh 3D cũ.
@@ -36,7 +38,7 @@ try {
   process.exit(1);
 }
 const m = await import(pathToFileURL(out).href);
-const { DSANIMAL_ENABLED, DS_ANIMAL_HEIGHT, DS_ANIMAL_ASPECT } = m;
+const { DSANIMAL_ENABLED, DS_ANIMAL_HEIGHT, DS_ANIMAL_ASPECT, DS_ZOMBIE_ASPECT, dsZombieDirFor } = m;
 
 const dsanimalSrc = readFileSync('src/renderer3d/dsanimal3d.ts', 'utf8');
 const worldSrc = readFileSync('src/renderer3d/world3d.ts', 'utf8');
@@ -62,7 +64,8 @@ assert(dsanimalSrc.includes('patchDsNightShader'), 'billboard material must use 
 
 // ---------- 3) Texture được tham chiếu + file tồn tại ----------
 // 5 mẫu art đã duyệt (đợt 36): thỏ / thỏ ngủ / hươu / hươu gặm cỏ / zombie.
-for (const f of ['dsanimal-rabbit.png', 'dsanimal-rabbit-sleep.png', 'dsanimal-deer.png', 'dsanimal-deer-graze.png', 'dsanimal-zombie.png']) {
+// Đợt 38: zombie thêm 3 texture hướng (trước/sau mới, phải = lật trái).
+for (const f of ['dsanimal-rabbit.png', 'dsanimal-rabbit-sleep.png', 'dsanimal-deer.png', 'dsanimal-deer-graze.png', 'dsanimal-zombie.png', 'dsanimal-zombie-front.png', 'dsanimal-zombie-back.png', 'dsanimal-zombie-right.png']) {
   assert(dsanimalSrc.includes(f), `dsanimal3d.ts must reference texture ${f}`);
   assert(existsSync(`public/textures/${f}`), `texture file public/textures/${f} must exist`);
 }
@@ -83,14 +86,42 @@ assert(DS_ANIMAL_HEIGHT.deerGraze === 1.05, `deerGraze height must be 1.05m (got
 assert(DS_ANIMAL_HEIGHT.fawn === 0.8, `fawn height must be 0.8m (got ${DS_ANIMAL_HEIGHT.fawn})`);
 assert(DS_ANIMAL_HEIGHT.zombie === 1.8, `zombie height must be 1.8m (got ${DS_ANIMAL_HEIGHT.zombie})`);
 
+// ---------- 4b) Đợt 38: zombie 4 hướng + flash trắng + blob thú ----------
+// Chọn texture theo góc giữa hướng zombie đối mặt và hướng tới camera
+// (dsZombieDirFor, pure — test trực tiếp ở node): zombie yaw 0 đối mặt
+// +Z; camera ở +Z → trước, −Z → sau, +X → trái, −X → phải.
+assert(typeof dsZombieDirFor === 'function', 'dsZombieDirFor must exist in dsanimal3d.ts');
+assert(dsZombieDirFor(0, 0, 0, 0, 1) === 'front', 'camera trước mặt zombie (yaw 0, cam +Z) phải cho front');
+assert(dsZombieDirFor(0, 0, 0, 0, -1) === 'back', 'camera sau lưng zombie (yaw 0, cam −Z) phải cho back');
+assert(dsZombieDirFor(0, 0, 0, 1, 0) === 'left', 'camera bên trái zombie (yaw 0, cam +X) phải cho left');
+assert(dsZombieDirFor(0, 0, 0, -1, 0) === 'right', 'camera bên phải zombie (yaw 0, cam −X) phải cho right');
+assert(dsZombieDirFor(Math.PI / 2, 0, 0, 1, 0) === 'front', 'zombie quay đông (yaw π/2), camera ở đông phải cho front');
+assert(approx(DS_ZOMBIE_ASPECT.front, 0.467), `zombie-front aspect must be ~0.467 (got ${DS_ZOMBIE_ASPECT.front})`);
+assert(approx(DS_ZOMBIE_ASPECT.back, 0.369), `zombie-back aspect must be ~0.369 (got ${DS_ZOMBIE_ASPECT.back})`);
+assert(approx(DS_ZOMBIE_ASPECT.left, 0.513), `zombie-left aspect must be ~0.513 (got ${DS_ZOMBIE_ASPECT.left})`);
+assert(approx(DS_ZOMBIE_ASPECT.right, 0.513), `zombie-right aspect must be ~0.513 (got ${DS_ZOMBIE_ASPECT.right})`);
+assert(dsanimalSrc.includes('export function createDsZombieMeshes'), 'createDsZombieMeshes must exist in dsanimal3d.ts');
+assert(dsanimalSrc.includes('export function setDsZombieInstance'), 'setDsZombieInstance must exist in dsanimal3d.ts');
+assert(dsanimalSrc.includes('export function hideDsZombieInstance'), 'hideDsZombieInstance must exist in dsanimal3d.ts');
+assert(dsanimalSrc.includes('export function setDsZombieFlash'), 'setDsZombieFlash must exist in dsanimal3d.ts');
+assert(dsanimalSrc.includes('dsanimal-zombie-${dir}'), 'zombie meshes must be named dsanimal-zombie-<dir> (autotest counts per direction)');
+assert(dsanimalSrc.includes('new THREE.Color(2.5, 2.5, 2.5)'), 'flash color must be 2.5x white (ACES compresses it to near-white, like a real hit flash)');
+assert(dsanimalSrc.includes('export function createDsAnimalBlobMesh'), 'createDsAnimalBlobMesh must exist in dsanimal3d.ts');
+assert(dsanimalSrc.includes('export function setDsAnimalBlobInstance'), 'setDsAnimalBlobInstance must exist in dsanimal3d.ts');
+assert(dsanimalSrc.includes("name = 'dsanimal-blob'"), 'animal blob mesh must be named dsanimal-blob');
+
 // ---------- 5) Wiring: thú hoang (world3d) + zombie (main3d) ----------
 // Thú sống vẽ billboard khi cờ bật (pose theo texture), hươu ngủ giữ
 // mesh 3D cũ; zombie sống vẽ billboard (state ZSLOT_DS), xác giữ 3D.
 assert(worldSrc.includes('DSANIMAL_ENABLED'), 'world3d.ts must gate the animal billboards on DSANIMAL_ENABLED');
 assert(worldSrc.includes('createDsAnimalMesh'), 'world3d.ts must create the animal billboard meshes via createDsAnimalMesh');
 assert(worldSrc.includes('setDsAnimalInstance'), 'world3d.ts must write animal billboard instances via setDsAnimalInstance');
+assert(worldSrc.includes('createDsAnimalBlobMesh'), 'world3d.ts must create the DS animal blob-shadow mesh via createDsAnimalBlobMesh');
+assert(worldSrc.includes('setDsAnimalBlobInstance'), 'world3d.ts must write animal blob-shadow instances via setDsAnimalBlobInstance');
 assert(mainSrc.includes('DSANIMAL_ENABLED'), 'main3d.ts must gate the zombie billboard on DSANIMAL_ENABLED');
-assert(mainSrc.includes('createDsAnimalMesh'), 'main3d.ts must create the zombie billboard mesh via createDsAnimalMesh');
+assert(mainSrc.includes('createDsZombieMeshes'), 'main3d.ts must create the 4-direction zombie billboard meshes via createDsZombieMeshes');
+assert(mainSrc.includes('dsZombieDirFor'), 'main3d.ts must pick the zombie texture by camera angle via dsZombieDirFor');
+assert(mainSrc.includes('setDsZombieFlash'), 'main3d.ts must flash the zombie billboard white on hit via setDsZombieFlash');
 assert(mainSrc.includes('ZSLOT_DS'), 'main3d.ts must track the DS-billboard zombie slot state (ZSLOT_DS)');
 assert(mainSrc.includes('dsanimal-zombie') || dsanimalSrc.includes("name = `dsanimal-${key}`"), 'zombie billboard mesh must be named dsanimal-zombie (autotest counts it by name)');
 
@@ -99,6 +130,11 @@ assert(mainSrc.includes('dsanimal-zombie') || dsanimalSrc.includes("name = `dsan
 // check_autotest3d.mjs pin; ở đây chỉ pin hàm test tồn tại.)
 assert(autotestSrc.includes('autotestDsanimal'), 'autotest3d.ts must define autotestDsanimal');
 assert(autotestSrc.includes("dsanimal: () => this.autotestDsanimal()"), 'autotest registry must map dsanimal to autotestDsanimal');
+assert(autotestSrc.includes('dsanimal-zombie-front'), 'autotest must count the front zombie billboards (dsanimal-zombie-front)');
+assert(autotestSrc.includes('dsanimal-zombie-back'), 'autotest must count the back zombie billboards (dsanimal-zombie-back)');
+assert(autotestSrc.includes('dsanimal-zombie-left'), 'autotest must count the left zombie billboards (dsanimal-zombie-left)');
+assert(autotestSrc.includes('dsanimal-zombie-right'), 'autotest must count the right zombie billboards (dsanimal-zombie-right)');
+assert(autotestSrc.includes('flashAt'), 'autotest must verify the white hit-flash color on the zombie billboard (flashAt)');
 
 // ---------- 7) Đăng ký check vào check_all ----------
 assert(checkAll.includes('check_dsanimal3d.mjs'), 'check_all.mjs must register check_dsanimal3d.mjs');
