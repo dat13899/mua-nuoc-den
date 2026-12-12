@@ -59,6 +59,7 @@ const EXPECTED_AUTOTESTS = [
   'botbtns', 'propband', 'smallfixes', 'streetpolish', 'trashloot', 'signtypes', 'narrowhud',
   'nightzombie', 'playernight', 'bandall', 'promptbag', 'dishloot',
   'computedoor', 'stallloot', 'animalsil', 'signbatch', 'foragepitch', 'dsgraphics', 'treefire',
+  'dsanimal',
 ];
 assert(AUTOTEST_NAMES.length === EXPECTED_AUTOTESTS.length, `AUTOTEST_NAMES must list ${EXPECTED_AUTOTESTS.length} tests (got ${AUTOTEST_NAMES.length})`);
 for (const n of EXPECTED_AUTOTESTS) {

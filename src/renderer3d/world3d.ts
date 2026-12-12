@@ -13,6 +13,10 @@ import {
   type Animal3DState, type AnimalCarcass3D, type AnimalKind3D, type HerdAlarm3D,
 } from './animals3d';
 import type { SpatialIndex } from './spatial3d';
+import {
+  DSANIMAL_ENABLED, createDsAnimalMesh, hideDsAnimalInstance, setDsAnimalInstance,
+  type DsAnimalKey,
+} from './dsanimal3d';
 import { registerInteract, type InteractCtx } from './interact3d';
 import { registerSaveFragment, type SaveCtx } from './save3d';
 import { onHour } from './clock3d';
@@ -178,6 +182,14 @@ export class LivingWorld3D {
   private deerMesh: THREE.InstancedMesh;
   private fawnMesh: THREE.InstancedMesh;
   private carcassMesh: THREE.InstancedMesh;
+  /** Đợt 37 dsanimal — billboard 2D kiểu DS thay mesh 3D khi
+   *  ?dsanimal=1 (mặc định TẮT → null, mesh 3D cũ giữ nguyên).
+   *  deerGraze dùng chung cho hươu + hươu con gặm cỏ (cap 10). */
+  private dsRabbitMesh: THREE.InstancedMesh | null = null;
+  private dsRabbitSleepMesh: THREE.InstancedMesh | null = null;
+  private dsDeerMesh: THREE.InstancedMesh | null = null;
+  private dsDeerGrazeMesh: THREE.InstancedMesh | null = null;
+  private dsFawnMesh: THREE.InstancedMesh | null = null;
   private worldGroup = new THREE.Group();
   private heliGroup: THREE.Group;
   private heliRotor: THREE.Mesh;
@@ -233,6 +245,21 @@ export class LivingWorld3D {
     this.carcassMesh.castShadow = true;
     this.carcassMesh.frustumCulled = false; // Đợt 22 wildcull: như rabbitMesh.
     this.scene.add(this.carcassMesh);
+
+    // Đợt 37 dsanimal — billboard 2D thay mesh 3D khi ?dsanimal=1
+    // (mặc định TẮT → createDsAnimalMesh trả null, không thêm draw
+    // call nào). +5 draw call khi bật (thỏ / thỏ ngủ / hươu / hươu
+    // gặm cỏ / hươu con); xác thú giữ mesh 3D cũ.
+    if (DSANIMAL_ENABLED) {
+      this.dsRabbitMesh = createDsAnimalMesh('rabbit', this.MAX_RABBITS);
+      this.dsRabbitSleepMesh = createDsAnimalMesh('rabbitSleep', this.MAX_RABBITS);
+      this.dsDeerMesh = createDsAnimalMesh('deer', this.MAX_DEER);
+      this.dsDeerGrazeMesh = createDsAnimalMesh('deerGraze', this.MAX_DEER + this.MAX_FAWNS);
+      this.dsFawnMesh = createDsAnimalMesh('fawn', this.MAX_FAWNS);
+      for (const m of [this.dsRabbitMesh, this.dsRabbitSleepMesh, this.dsDeerMesh, this.dsDeerGrazeMesh, this.dsFawnMesh]) {
+        if (m) this.scene.add(m);
+      }
+    }
 
     // 3D Helicopter Event Mesh
     this.heliGroup = new THREE.Group();
@@ -587,6 +614,8 @@ export class LivingWorld3D {
       if (c) this.herdCentre = c;
     }
     let rIdx = 0, dIdx = 0, fIdx = 0;
+    // Đợt 37 dsanimal — bộ đếm slot billboard (song song với rIdx/dIdx/fIdx của mesh 3D).
+    let rDsIdx = 0, rsDsIdx = 0, dDsIdx = 0, dgDsIdx = 0, fDsIdx = 0;
     for (const a of this.animals) {
       if (!a.alive) continue;
       let anchor: { x: number; z: number; radius: number } | undefined;
@@ -621,24 +650,50 @@ export class LivingWorld3D {
         ? Math.abs(Math.sin(elapsed * 7 + a.phase)) * 0.12 : 0;
       const moving = a.state === 'flee' || a.state === 'wander';
       const yaw = moving ? Math.atan2(a.vx, a.vz) : Math.atan2(Math.sin(a.phase), Math.cos(a.phase));
-      if (a.state === 'sleep') {
-        this.dummy.position.set(a.x, isDeer ? 0.34 : isFawn ? 0.22 : 0.18, a.z);
-        this.dummy.rotation.set(0, yaw, Math.PI / 2);
-      } else if (a.state === 'graze') {
-        this.dummy.position.set(a.x, baseY - 0.12, a.z);
-        this.dummy.rotation.set(0.45, yaw, 0);
-      } else {
-        this.dummy.position.set(a.x, baseY + bob, a.z);
-        this.dummy.rotation.set(0, yaw, 0);
+      // Đợt 37 dsanimal — cờ bật thì thú sống vẽ bằng billboard 2D:
+      // pose thể hiện bằng texture (đứng / gặm cỏ / ngủ), KHÔNG xoay
+      // quad (shader billboard bỏ qua yaw/pitch/roll của instance).
+      // Hươu/hươu con NGỦ không có art riêng → giữ mesh 3D cũ (roll
+      // π/2) cho pose đó; xác thú luôn mesh 3D cũ. Thú nào vẽ billboard
+      // thì KHÔNG ghi slot 3D (vòng fill dưới giấu slot 3D thừa).
+      let dsMesh: THREE.InstancedMesh | null = null;
+      let dsKey: DsAnimalKey | null = null;
+      let dsIdx = -1;
+      let dsHeight: number | undefined;
+      if (DSANIMAL_ENABLED) {
+        if (a.kind === 'rabbit') {
+          if (a.state === 'sleep') { dsKey = 'rabbitSleep'; dsMesh = this.dsRabbitSleepMesh; dsIdx = rsDsIdx++; }
+          else { dsKey = 'rabbit'; dsMesh = this.dsRabbitMesh; dsIdx = rDsIdx++; }
+        } else if (a.kind === 'deer') {
+          if (a.state === 'graze') { dsKey = 'deerGraze'; dsMesh = this.dsDeerGrazeMesh; dsIdx = dgDsIdx++; }
+          else if (a.state !== 'sleep') { dsKey = 'deer'; dsMesh = this.dsDeerMesh; dsIdx = dDsIdx++; }
+        } else if (a.kind === 'fawn') {
+          if (a.state === 'graze') { dsKey = 'deerGraze'; dsMesh = this.dsDeerGrazeMesh; dsIdx = dgDsIdx++; dsHeight = 0.6; }
+          else if (a.state !== 'sleep') { dsKey = 'fawn'; dsMesh = this.dsFawnMesh; dsIdx = fDsIdx++; }
+        }
       }
-      this.dummy.scale.setScalar(1);
-      this.dummy.updateMatrix();
-      if (a.kind === 'rabbit' && rIdx < this.MAX_RABBITS) {
-        this.rabbitMesh.setMatrixAt(rIdx++, this.dummy.matrix);
-      } else if (a.kind === 'deer' && dIdx < this.MAX_DEER) {
-        this.deerMesh.setMatrixAt(dIdx++, this.dummy.matrix);
-      } else if (a.kind === 'fawn' && fIdx < this.MAX_FAWNS) {
-        this.fawnMesh.setMatrixAt(fIdx++, this.dummy.matrix);
+      if (dsMesh && dsKey && dsIdx >= 0 && dsIdx < dsMesh.count) {
+        setDsAnimalInstance(dsMesh, dsIdx, dsKey, a.x, a.z, bob, dsHeight);
+      } else {
+        if (a.state === 'sleep') {
+          this.dummy.position.set(a.x, isDeer ? 0.34 : isFawn ? 0.22 : 0.18, a.z);
+          this.dummy.rotation.set(0, yaw, Math.PI / 2);
+        } else if (a.state === 'graze') {
+          this.dummy.position.set(a.x, baseY - 0.12, a.z);
+          this.dummy.rotation.set(0.45, yaw, 0);
+        } else {
+          this.dummy.position.set(a.x, baseY + bob, a.z);
+          this.dummy.rotation.set(0, yaw, 0);
+        }
+        this.dummy.scale.setScalar(1);
+        this.dummy.updateMatrix();
+        if (a.kind === 'rabbit' && rIdx < this.MAX_RABBITS) {
+          this.rabbitMesh.setMatrixAt(rIdx++, this.dummy.matrix);
+        } else if (a.kind === 'deer' && dIdx < this.MAX_DEER) {
+          this.deerMesh.setMatrixAt(dIdx++, this.dummy.matrix);
+        } else if (a.kind === 'fawn' && fIdx < this.MAX_FAWNS) {
+          this.fawnMesh.setMatrixAt(fIdx++, this.dummy.matrix);
+        }
       }
     }
     this.dummy.position.set(0, -50, 0);
@@ -650,6 +705,18 @@ export class LivingWorld3D {
     this.rabbitMesh.instanceMatrix.needsUpdate = true;
     this.deerMesh.instanceMatrix.needsUpdate = true;
     this.fawnMesh.instanceMatrix.needsUpdate = true;
+    // Đợt 37 dsanimal — giấu slot billboard thừa + upload (chỉ khi cờ bật).
+    if (DSANIMAL_ENABLED) {
+      const dsFills: [THREE.InstancedMesh | null, number][] = [
+        [this.dsRabbitMesh, rDsIdx], [this.dsRabbitSleepMesh, rsDsIdx],
+        [this.dsDeerMesh, dDsIdx], [this.dsDeerGrazeMesh, dgDsIdx], [this.dsFawnMesh, fDsIdx],
+      ];
+      for (const [m, used] of dsFills) {
+        if (!m) continue;
+        for (let i = used; i < m.count; i++) hideDsAnimalInstance(m, i);
+        m.instanceMatrix.needsUpdate = true;
+      }
+    }
     // Carcasses lie flat where the animal fell.
     let cIdx = 0;
     for (const c of this.carcasses) {
@@ -787,6 +854,15 @@ export class LivingWorld3D {
     this.bunkers = [];
     this.heliActive = false;
     this.heliGroup.visible = false;
+    // Đợt 37 dsanimal — giấu hết billboard thú (kẻo khung hình lúc đổi
+    // quận còn thấy thú cũ ở vị trí cũ trước khi update() ghi lại).
+    if (DSANIMAL_ENABLED) {
+      for (const m of [this.dsRabbitMesh, this.dsRabbitSleepMesh, this.dsDeerMesh, this.dsDeerGrazeMesh, this.dsFawnMesh]) {
+        if (!m) continue;
+        for (let i = 0; i < m.count; i++) hideDsAnimalInstance(m, i);
+        m.instanceMatrix.needsUpdate = true;
+      }
+    }
   }
 }
 
