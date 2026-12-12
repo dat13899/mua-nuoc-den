@@ -477,10 +477,10 @@ export class Interior3DManager {
     // — không động mesh quận). Đợt 23: TRỪ món đã lấy (lootedProps)
     // — cùng đường build với rebuildPropsMesh.
     // PROTOTYPE ?dshouse=1 — bỏ đồ nhỏ trên mặt đồ đã thành sprite
-    // (table/shelf): sprite đã vẽ sẵn bát/hũ trên mặt, đồ 3D sẽ lơ
-    // lửng trước mặt phẳng sprite. Đồ 3D còn lại (desk/counter/bed)
-    // vẫn giữ đồ nhỏ. props đã lọc được lưu vào active nên rebuild
-    // sau này cũng nhất quán.
+    // (đợt 40: đủ 11/11 kind đều có sprite nên không còn đồ nhỏ trên
+    // mặt đồ kê nào — sprite đã vẽ sẵn bát/hũ trên mặt, đồ 3D sẽ lơ
+    // lửng trước mặt phẳng sprite). props đã lọc được lưu vào active
+    // nên rebuild sau này cũng nhất quán.
     let props = planInteriorProps(interior.furniture, interiorSeedForFloor(bIdx, f));
     if (DSHOUSE_ENABLED) props = props.filter((p) => !DS_FURN_SPRITE_KINDS.has(p.onKind));
     const propsMesh = buildInteriorPropsMesh(props, this.lootedProps, (idx) => interiorPropKey(this.activeZone, bIdx, f, idx));

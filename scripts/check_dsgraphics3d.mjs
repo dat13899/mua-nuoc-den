@@ -7,7 +7,9 @@
 //   tắt mặc định (?sink=1 mới bật chìm −0,25m).
 // - Mặc định bật: texture vữa vàng nổi khối seamless lát mặt hộp nhà thật
 //   (h ≤ 15m) + decal phẳng cửa sổ/cửa/lan can/biển đặt đúng vị trí thật
-//   + nội thất TV/bàn/bếp/kệ thành sprite billboard trụ.
+//   + nội thất 11/11 kind thành sprite billboard trụ (TV/bàn/bếp/
+//   kệ đợt 38 + giường/tủ lạnh/tủ chén/tủ áo/quầy/bàn làm việc/bồn
+//   rửa đợt 40, art đã duyệt).
 //   Đợt 31: 3 tile tường xen kẽ theo hash nhà (đỡ lộ lặp) + cửa sổ
 //   v2 tương phản cao (chớp teal đậm + khung sáng, đọc được ở 10–15m).
 // - PLACEHOLDER: toàn bộ texture là ảnh AI làm mẫu test tạm — art cuối
@@ -138,7 +140,7 @@ const referenced = new Set([
   ...texFiles(dstreeSrc),
   ...texFiles(dshouseSrc),
 ]);
-assert(referenced.size === 16, `dstree/dshouse code must reference exactly 16 texture files (5 tree + 4 decal + 4 furn + 3 wall tile, got ${referenced.size}: ${[...referenced].sort().join(', ')})`);
+assert(referenced.size === 23, `dstree/dshouse code must reference exactly 23 texture files (5 tree + 4 decal + 11 furn + 3 wall tile, got ${referenced.size}: ${[...referenced].sort().join(', ')})`);
 for (const f of [...referenced].sort()) {
   assert(existsSync(`public/textures/${f}`), `referenced texture public/textures/${f} must exist on disk`);
   assert(dstreeSrc.includes(f) || dshouseSrc.includes(f), `texture ${f} must be referenced from dstree3d.ts or dshouse3d.ts`);
@@ -152,11 +154,11 @@ for (const [file, share] of [
   assert(dstreeSrc.includes(`file: '${file}'`), `tree variant ${file} must be defined in dstree3d.ts`);
   assert(dstreeSrc.includes(`share: ${share}`), `tree variant ${file} must have share ${share}`);
 }
-// Decal 4 loại + nội thất 4 loại (khớp DS_DECAL_DEFS / DS_FURN_SPRITES).
+// Decal 4 loại + nội thất 11 loại (khớp DS_DECAL_DEFS / DS_FURN_SPRITES).
 assert(JSON.stringify(Object.keys(DS_DECAL_DEFS).sort()) === JSON.stringify(['door', 'railing', 'sign', 'win']),
   'DS_DECAL_DEFS must define exactly win/door/railing/sign');
-assert(JSON.stringify(Object.keys(DS_FURN_SPRITES).sort()) === JSON.stringify(['shelf', 'stove', 'table', 'tv']),
-  'DS_FURN_SPRITES must define exactly tv/table/stove/shelf');
+assert(JSON.stringify(Object.keys(DS_FURN_SPRITES).sort()) === JSON.stringify(['bed', 'counter', 'cupboard', 'desk', 'fridge', 'shelf', 'sink', 'stove', 'table', 'tv', 'wardrobe']),
+  'DS_FURN_SPRITES must define exactly bed/counter/cupboard/desk/fridge/shelf/sink/stove/table/tv/wardrobe');
 for (const kind of Object.keys(DS_DECAL_DEFS)) {
   assert(existsSync(`public/textures/${DS_DECAL_DEFS[kind].file}`), `decal texture ${DS_DECAL_DEFS[kind].file} must exist on disk`);
 }
@@ -219,7 +221,26 @@ for (const f of ['dsfurn-bonsai.png', 'dsfurn-pans.png', 'dsfurn-sofa.png']) {
   assert(tv.h === 0.86 && approx(tv.w, 0.86 * 384 / 512), 'TV sprite must be as tall as the real TV (0.86m)');
   const sh = dsFurnSpriteSize('shelf', { w: 0.5, h: 1.5 }, 1.8);
   assert(sh.w === 1.5 && approx(sh.h, 1.5 / (512 / 285)), 'shelf sprite must scale by the LONG side of the real shelf');
-  const unk = dsFurnSpriteSize('bed', { w: 1.0, h: 2.0 }, 0.6);
+  // Đợt 40: 7 món mới — cao = FURN_HEIGHT trong interior3d.ts, rộng =
+  // cao × aspect PNG đã duyệt (bed 512/312, fridge 208/512, cupboard
+  // 203/512, wardrobe 270/512, counter 512/271, desk 512/367, sink
+  // 277/512). Bed 0,65m → rộng 1,07m (hẹp hơn giường thật 2m — art
+  // vẽ giường chéo nên kiểm mắt chốt, xem dsfurn40-furn-eye).
+  const bed = dsFurnSpriteSize('bed', { w: 2.0, h: 1.0 }, 0.65);
+  assert(bed.h === 0.65 && approx(bed.w, 0.65 * 512 / 312), 'bed sprite must be 0.65m tall (FURN_HEIGHT) and width = height x aspect (512/312)');
+  const fr = dsFurnSpriteSize('fridge', { w: 0.8, h: 0.8 }, 1.85);
+  assert(fr.h === 1.85 && approx(fr.w, 1.85 * 208 / 512), 'fridge sprite must be 1.85m tall (FURN_HEIGHT) and width = height x aspect (208/512)');
+  const cu = dsFurnSpriteSize('cupboard', { w: 1.0, h: 0.5 }, 1.5);
+  assert(cu.h === 1.5 && approx(cu.w, 1.5 * 203 / 512), 'cupboard sprite must be 1.5m tall (FURN_HEIGHT) and width = height x aspect (203/512)');
+  const wa = dsFurnSpriteSize('wardrobe', { w: 1.2, h: 0.6 }, 1.9);
+  assert(wa.h === 1.9 && approx(wa.w, 1.9 * 270 / 512), 'wardrobe sprite must be 1.9m tall (FURN_HEIGHT) and width = height x aspect (270/512)');
+  const co = dsFurnSpriteSize('counter', { w: 2.0, h: 0.6 }, 0.95);
+  assert(co.h === 0.95 && approx(co.w, 0.95 * 512 / 271), 'counter sprite must be 0.95m tall (FURN_HEIGHT) and width = height x aspect (512/271)');
+  const de = dsFurnSpriteSize('desk', { w: 1.2, h: 0.6 }, 0.85);
+  assert(de.h === 0.85 && approx(de.w, 0.85 * 512 / 367), 'desk sprite must be 0.85m tall (FURN_HEIGHT) and width = height x aspect (512/367)');
+  const si = dsFurnSpriteSize('sink', { w: 0.8, h: 0.5 }, 0.92);
+  assert(si.h === 0.92 && approx(si.w, 0.92 * 277 / 512), 'sink sprite must be 0.92m tall (FURN_HEIGHT) and width = height x aspect (277/512)');
+  const unk = dsFurnSpriteSize('chair', { w: 1.0, h: 2.0 }, 0.6);
   assert(unk.w === 1.0 && unk.h === 0.6, 'furniture without a sprite must fall back to its real size (stays 3D)');
 }
 
