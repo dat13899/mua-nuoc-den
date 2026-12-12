@@ -102,6 +102,16 @@ export function shopSignTextColor(bg: [number, number, number]): [number, number
   return lum > 0.55 ? [0.3, 0.1, 0.08] : [1, 1, 1];
 }
 
+/** Màu chữ trên tấm gỗ biển DS (đợt 38 dspolish) — CHỈ dùng khi biển
+ *  nằm trên decal biển gỗ ai-v2 (dswall-sign.png), không phải trên
+ *  khung màu SIGN_COLORS cũ: tấm gỗ nâu sẫm (mean RGB đo từ PNG
+ *  91,85,73, lum ≈ 0,092) nên chữ đỏ sẫm [0.3,0.1,0.08] của nền
+ *  vàng/trắng chỉ đạt tương phản ~1,35:1 — đọc được gần, xa chỉ
+ *  thấy vệt chữ. Kem ấm [1,0.95,0.85] đạt ~6,7:1 trên cùng tấm gỗ
+ *  (trắng tinh là 7,4:1 nhưng kem hợp tông DS ấm hơn, chênh không
+ *  đáng kể), dùng cho MỌI biển trên tấm gỗ bất kể SIGN_COLORS cũ. */
+export const DS_BOARD_TEXT_COLOR: [number, number, number] = [1, 0.95, 0.85];
+
 /** Vẽ 1 mặt biển: chữ trắng (để vertexColor nhuộm) trên nền trong
  *  suốt — nền màu đã có sẵn ở quad biển trong mesh nhà. textColor
  *  chỉ dùng cho preview ngoài game (trong game luôn vẽ trắng).
@@ -169,6 +179,10 @@ export interface ShopSignInput {
   color: [number, number, number];
   /** loại nhà (mapData cat) — đợt 24: biển theo loại nhà */
   cat: string;
+  /** Đợt 38 dspolish: biển nằm trên tấm gỗ decal DS (dswall-sign.png)
+   *  thay vì khung màu SIGN_COLORS — chữ dùng DS_BOARD_TEXT_COLOR
+   *  (kem ấm, tương phản cao trên gỗ nâu) bất kể màu nền cũ. */
+  dsBoard?: boolean;
 }
 
 /**
@@ -202,7 +216,10 @@ export function buildShopSignTextMesh(signs: readonly ShopSignInput[]): {
     const hw = s.w / 2, hh = s.h / 2;
     const off = 0.08;
     const cx = s.x + s.nx * off, cy = s.y, cz = s.z + s.nz * off;
-    const [tr, tg, tb] = shopSignTextColor(s.color);
+    // Đợt 38 dspolish: biển trên tấm gỗ DS thì chữ kem ấm
+    // (DS_BOARD_TEXT_COLOR), không theo màu nền SIGN_COLORS cũ —
+    // nền thật lúc đó là gỗ nâu, chữ đỏ sẫm chỉ ~1,35:1.
+    const [tr, tg, tb] = s.dsBoard ? DS_BOARD_TEXT_COLOR : shopSignTextColor(s.color);
     // a = dưới-trái, b = dưới-phải, c = trên-phải, d = trên-trái.
     const a: [number, number, number] = [cx - rx * hw, cy - hh, cz - rz * hw];
     const b: [number, number, number] = [cx + rx * hw, cy - hh, cz + rz * hw];
