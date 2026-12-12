@@ -22,6 +22,15 @@
 // gian). depthTest: false + renderOrder (lửa 10, khói 9) giữ nguyên
 // — blob phẳng vẫn vẽ đè lên billboard cây như lửa đứng.
 //
+// Đợt 37 smokegrow — khói xa TO HƠN chứ không chỉ đậm hơn: đợt 36
+// đã đẩy alpha tới ×2,8 + tối RGB ở dist ≥150m nhưng ở d200 sprite
+// 3×7m chỉ còn vài pixel — alpha đã bão hòa nên tăng alpha nữa là
+// vô ích (giới hạn pixel). Thêm growF = 1 + 0,7·smoothstep(60, 150,
+// dist) nhân vào 2 offset billboard trong vertex shader: khói xa
+// (≥150m) to ×1,7 (3×7m → 5,1×11,9m đứng; blob phẳng 3m → 5,1m),
+// diện tích ×~2,9 nên đọc được bằng mắt ở d200. Khói gần (<60m)
+// growF=1 KHÔNG đổi; lửa giữ nguyên (growF=1.0) — chỉ khói.
+
 // Đợt 36 smokefar — khói xa đọc hơn: đợt 35 đã đậm ×2,6 khi phẳng
 // nhưng ở dist 100+ khói vẫn mờ (sprite 3×7m chỉ còn vài pixel, lõi
 // gradient 0,55 tan nhanh vào nền). Thêm vDistF = smoothstep(60, 150,
@@ -150,7 +159,7 @@ function makeFireBillboardMaterial(map: THREE.Texture, flicker: boolean): THREE.
   // đổi khói đứng ở góc thường (flatF=0). Chỉ áp cho khói (lửa dùng
   // alphaTest, không nhân alpha); màu RGB giữ nguyên để ban đêm blob
   // xám vẫn sáng hơn nền đất tối (MeshBasicMaterial không ăn tint đêm).
-  mat.customProgramCacheKey = () => (flicker ? 'dstree-fire-flame-v3' : 'dstree-fire-smoke-v4'); // đợt 36: khói đậm thêm theo khoảng cách (vDistF) — lửa giữ v3
+  mat.customProgramCacheKey = () => (flicker ? 'dstree-fire-flame-v3' : 'dstree-fire-smoke-v5'); // đợt 37: khói to dần theo khoảng cách (growF) — lửa giữ v3
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = { value: 0 };
     if (!flicker) {
@@ -224,12 +233,24 @@ function makeFireBillboardMaterial(map: THREE.Texture, flicker: boolean): THREE.
           'vec3 fwdV = hLen > 0.001 ? vec3(toCam.x / hLen, 0.0, toCam.z / hLen) : vec3(0.0, 0.0, 1.0);',
           'vec3 vertV = mix(vec3(0.0, 1.0, 0.0), -fwdV, flatF);',
           'float sway = sin(uTime * 0.9 + ipos.x * 0.35 + ipos.z * 0.27) * 0.05 * (position.y * iscale.y) * (1.0 - flatF);',
-          'vec3 wp3 = ipos + rightV * (position.x * iscale.x * flick + sway) + vertV * (position.y * mix(iscale.y, iscale.x, flatF) * flick) + vec3(0.0, flatF * (0.15 - ipos.y), 0.0);',
+          // Đợt 37 smokegrow — khói xa to dần (chỉ khói, lửa giữ 1.0):
+          // alpha đã bão hòa ×2,8 ở dist ≥150m nên ở d200 sprite
+          // 3×7m chỉ còn vài pixel — tăng alpha nữa vô ích, phải tăng
+          // diện tích phủ: growF 1→1,7 khi dist 60→150m, nhân vào cả
+          // 2 offset billboard (rộng + cao, neo ở gốc sprite vì
+          // geo y ∈ [0,1] nên khói mọc lên từ gốc cây, không trôi).
+          // Blob phẳng xa cũng to theo (3m → 5,1m). Lửa không chạm.
+          flicker
+            ? 'float growF = 1.0;'
+            : 'float growF = 1.0 + 0.7 * smoothstep(60.0, 150.0, length(toCamFull));',
+          'vec3 wp3 = ipos + rightV * (position.x * iscale.x * flick + sway) * growF + vertV * (position.y * mix(iscale.y, iscale.x, flatF) * flick) * growF + vec3(0.0, flatF * (0.15 - ipos.y), 0.0);',
           'vec4 mvPosition = viewMatrix * vec4(wp3, 1.0);',
           'gl_Position = projectionMatrix * mvPosition;',
           // Đợt 35: chỉ khói mới khai varying vFlatF (lửa không có).
           // Đợt 36: khói thêm vDistF = 0 gần (<60m) → 1 xa (≥150m) để
           // đậm/tối dần theo khoảng cách (xem header smoke far).
+          // Đợt 37: growF dùng cùng smoothstep(60, 150, dist) — xem
+          // trên (wp3), không cần varying riêng.
           ...(flicker ? [] : ['vFlatF = flatF;', 'vDistF = smoothstep(60.0, 150.0, length(toCamFull));']),
         ].join('\n'),
       );

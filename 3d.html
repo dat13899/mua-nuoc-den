@@ -647,6 +647,21 @@
       .inv2-list { min-height: 110px; }
       .inv2-modal { width: min(680px, 94vw); max-height: 92vh; }
     }
+    /* Đợt 37 dspolish — dvh fallback cho modal (audit đợt 35 HUD §5 /
+       modal §8): .modal-card 82vh + barter/vehicle/inv2 88vh + inv2
+       mobile 92vh đều chỉ có vh, không có dvh như #hud-tr /
+       #map-legend-body đã có — trên mobile có thanh công cụ động thì
+       vh tính theo chiều cao tối đa, modal có thể vượt chiều cao nhìn
+       thấy thật. Khai riêng thành block sau (không sửa các dòng vh
+       gốc) để không phá pin tĩnh check `includes('... 88vh; }')` của
+       barter/trunk/inv2pane; trình duyệt không hiểu dvh thì bỏ qua
+       các dòng này, vh đứng như cũ. Thứ tự trong block giữ đúng thứ
+       bậc cũ: barter/vehicle (id) > inv2 88dvh > card 82dvh, và
+       92dvh mobile nằm sau 88dvh để thắng ở ≤720px. */
+    .modal-card { max-height: 82dvh; }
+    #modal-barter .modal-card, #modal-vehicle .modal-card { max-height: 88dvh; }
+    .inv2-modal { max-height: 88dvh; }
+    @media (max-width: 720px) { .inv2-modal { max-height: 92dvh; } }
     .sm-btn {
       background: rgba(255,255,255,0.1); color: #eef2f6; border: 1px solid rgba(255,255,255,0.18);
       border-radius: 5px; padding: 4px 9px; font-size: 11.5px; cursor: pointer;
