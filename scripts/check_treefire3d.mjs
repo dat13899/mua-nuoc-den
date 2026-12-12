@@ -144,7 +144,7 @@ assert(fireSrc.includes('(1.0 - flatF)'), 'fire sway must fade out as the quad f
 // smoothstep(40, 50, |toCamFull|): chỉ phẳng khi lửa đủ xa camera,
 // zoom gần giữ billboard đứng. Cache key bump v3 (shader đổi).
 assert(fireSrc.includes('flatF *= smoothstep(40.0, 50.0, length(toCamFull))'), 'fire/smoke flatF must be distance-gated (smoothstep(40, 50, |toCamFull|)) so near fire stays standing instead of flattening at a steep angle');
-assert(fireSrc.includes("'dstree-fire-flame-v3'") && fireSrc.includes("'dstree-fire-smoke-v3'"), 'fire program cache keys must be bumped to v3 (distance gate added)');
+assert(fireSrc.includes("'dstree-fire-flame-v3'") && fireSrc.includes("'dstree-fire-smoke-v4'"), 'fire program cache keys must be flame v3 (unchanged) and smoke v4 (distance boost added in đợt 36)');
 
 // ---------- 6c) Đợt 35 smokeflat — khói phẳng đậm hơn ----------
 // flatF truyền sang fragment qua varying vFlatF để nhân alpha khói khi
@@ -153,6 +153,17 @@ assert(fireSrc.includes("'dstree-fire-flame-v3'") && fireSrc.includes("'dstree-f
 assert(fireSrc.includes('varying float vFlatF'), 'smoke shader must pass flatF to the fragment shader via varying vFlatF');
 assert(fireSrc.includes('diffuseColor.a *= (1.0 + 1.6 * vFlatF)'), 'flat smoke must boost alpha with flatF (x2.6 at flatF=1) so the top-down blob reads on bright and dark ground');
 assert(fireSrc.includes('vFlatF = flatF;'), 'smoke vertex shader must write flatF into vFlatF');
+
+// ---------- 6d) Đợt 36 smokefar — khói xa đọc hơn ----------
+// Khói ở dist 100+ vẫn mờ dù đợt 35 đã đậm ×2,6 khi phẳng: thêm
+// vDistF = smoothstep(60, 150, dist) → alpha ×(1 + 1,2·vDistF) và RGB
+// tối thêm ×(1 − 0,15·vDistF) để tăng contrast. Khói gần (<60m) không
+// đổi (vDistF=0). Cache key khói bump v3 → v4; lửa giữ v3 (không chạm).
+assert(fireSrc.includes('varying float vDistF'), 'smoke shader must pass a distance factor to the fragment shader via varying vDistF');
+assert(fireSrc.includes('vDistF = smoothstep(60.0, 150.0, length(toCamFull))'), 'smoke distance factor must ramp 60→150m so near smoke is unchanged and far smoke gets bolder');
+assert(fireSrc.includes('diffuseColor.a *= (1.0 + 1.6 * vFlatF) * (1.0 + 1.8 * vDistF)'), 'far smoke must boost alpha with distance on top of the flat boost');
+assert(fireSrc.includes('diffuseColor.rgb *= (1.0 - 0.25 * vDistF)'), 'far smoke must darken slightly with distance for contrast against bright ground/sky');
+assert(fireSrc.includes("'dstree-fire-smoke-v4'"), 'smoke program cache key must be bumped to v4 (distance boost added)');
 
 // ---------- 7) Đăng ký check vào check_all ----------
 assert(checkAll.includes('check_treefire3d.mjs'), 'check_all.mjs must register check_treefire3d.mjs');

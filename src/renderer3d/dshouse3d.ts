@@ -313,7 +313,7 @@ function loadFurnTexture(kind: string): THREE.Texture | null {
  */
 function makeFurnBillboardMaterial(map: THREE.Texture): THREE.MeshBasicMaterial {
   const mat = new THREE.MeshBasicMaterial({ map, alphaTest: 0.5 });
-  mat.customProgramCacheKey = () => 'dshouse-furn-billboard-v1';
+  mat.customProgramCacheKey = () => 'dshouse-furn-billboard-v2'; // đợt 36: gradient tối về gốc ban đêm qua dsnight (vDsNightY)
   mat.onBeforeCompile = (shader) => {
     // Đợt 30 dsnight: tint theo giờ (đêm về ~0,335 xám) — xem dsnight3d.ts.
     patchDsNightShader(shader);
