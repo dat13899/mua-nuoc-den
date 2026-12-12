@@ -1275,6 +1275,10 @@ export class Autotest3D {
         }
         counts[o.name] = (counts[o.name] ?? 0) + n;
       });
+      // Đợt 38: zombie tách thành 4 mesh theo hướng — gộp lại thành
+      // 'dsanimal-zombie' để các assert cũ (tổng zombie) vẫn đúng.
+      counts['dsanimal-zombie'] = ['front', 'back', 'left', 'right']
+        .reduce((a, d) => a + (counts[`dsanimal-zombie-${d}`] ?? 0), 0);
       return counts;
     };
     if (!DSANIMAL_ENABLED) {
@@ -1375,15 +1379,28 @@ export class Autotest3D {
       // CHỈ ban ngày: ban đêm chỉ giữ zbNear để zombie trục không dọa
       // thỏ ngủ 5m bỏ chạy trong lúc chụp.
       if (eye === 'day') {
-        const cardinals: [number, number][] = [[-2.5, 0], [0, 2.5], [0, -2.5]];
-        for (const [dx, dz] of cardinals) {
+        // Đợt 38 — 4 zombie ở 4 hướng, mặt quay ra 4 hướng khác nhau
+        // (đông/tây/nam/bắc) để 1 ảnh thấy đủ 4 texture: camera mặc
+        // định theta 0,56 → nam=trước, bắc=sau, tây=trái, đông=phải.
+        // Zombie đóng băng nên vận tốc giữ nguyên (stepOne frozen
+        // không chạm vx/vz) — yaw lấy từ vận tốc.
+        if (zbNear) { zbNear.vx = 1; zbNear.vz = 0; }
+        const cardinals: [number, number, number, number][] = [[-2.5, 0, -1, 0], [0, 2.5, 0, 1], [0, -2.5, 0, -1]];
+        for (const [dx, dz, vx, vz] of cardinals) {
           h.debug.debugSpawnZombieNear();
           await this.autotestFrames(2);
           const z = this.sim.zombies[this.sim.zombies.length - 1];
-          if (z && z.alive) { z.x = px + dx; z.z = pz + dz; }
+          if (z && z.alive) { z.x = px + dx; z.z = pz + dz; z.vx = vx; z.vz = vz; }
         }
       }
       await this.autotestFrames(3);
+      // Đợt 38: trước khi chụp, 4 hướng phải đủ 4 texture khác nhau.
+      if (eye === 'day') {
+        const cd = countDs();
+        for (const d of ['front', 'back', 'left', 'right']) {
+          if ((cd[`dsanimal-zombie-${d}`] ?? 0) < 1) return fail(`xếp 4 zombie 4 hướng mà không thấy billboard zombie-${d} nào (đếm được ${JSON.stringify(cd)})`);
+        }
+      }
       document.body.dataset.dsanimalReady = '1';
       // Chẩn đoán zombie trong lúc chờ chụp: mẫu 8 lần, mỗi 30s (tổng
       // 240s — ảnh chụp dưới SwiftShader chậm, 3 góc mất 2–3 phút
@@ -1399,7 +1416,7 @@ export class Autotest3D {
       document.body.dataset.dsanimalDiag = diag.join(' | ');
       delete document.body.dataset.dsanimalReady;
       ce = countDs();
-      return atOk(`?dsanimal=1&eyeshot=${eye}: billboard thỏ ${eye === 'night' ? 'ngủ' : 'đứng'} ${ce[eye === 'night' ? 'dsanimal-rabbitSleep' : 'dsanimal-rabbit'] ?? 0} / hươu gặm cỏ ${ce['dsanimal-deerGraze'] ?? 0} / zombie ${ce['dsanimal-zombie'] ?? 0}; chém katana chết zombie billboard 1 HP ở 2m`);
+      return atOk(`?dsanimal=1&eyeshot=${eye}: billboard thỏ ${eye === 'night' ? 'ngủ' : 'đứng'} ${ce[eye === 'night' ? 'dsanimal-rabbitSleep' : 'dsanimal-rabbit'] ?? 0} / hươu gặm cỏ ${ce['dsanimal-deerGraze'] ?? 0} / zombie ${ce['dsanimal-zombie'] ?? 0}${eye === 'day' ? ` (trước ${ce['dsanimal-zombie-front'] ?? 0} / sau ${ce['dsanimal-zombie-back'] ?? 0} / trái ${ce['dsanimal-zombie-left'] ?? 0} / phải ${ce['dsanimal-zombie-right'] ?? 0})` : ''}; chém katana chết zombie billboard 1 HP ở 2m`);
     }
     // 1) Hươu gặm cỏ ban ngày: đặt state trực tiếp (bỏ qua roll cỏ),
     // tick giữ nguyên graze cho tới khi hết grazeT (25s thật). Đặt hươu
@@ -1435,6 +1452,39 @@ export class Autotest3D {
       const i = this.sim.zombies.indexOf(zb);
       if (i >= 0) this.sim.zombies.splice(i, 1);
     }
+    // 3b) Đợt 38 — flash trắng khi zombie trúng đòn: zombie 70 HP ở
+    // 2,0m trước mặt, đặt hitFlash=5 trực tiếp (bỏ qua timing đòn
+    // 0,14s — đường combat→hitFlash là code cũ không đổi), chờ 2 frame
+    // rồi đọc instanceColor ở slot của nó: phải ≈2,5 (trắng flash);
+    // trả hitFlash về 0, chờ 2 frame, màu phải về 1 (thường).
+    const zbF: SimZombie = { x: px, z: pz + 2.0, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+    this.sim.zombies.push(zbF);
+    const zbFIdx = this.sim.zombies.length - 1;
+    this.sim.zombieIndex.insert(zbFIdx, zbF.x, zbF.z);
+    const flashAt = (idx: number): number | null => {
+      let v: number | null = null;
+      this.h.scene.traverse((o) => {
+        const im = o as THREE.InstancedMesh;
+        if (!im.isInstancedMesh || !o.name.startsWith('dsanimal-zombie-') || !im.instanceColor) return;
+        const arr = im.instanceColor.array as Float32Array;
+        if (v === null) v = arr[idx * 3];
+      });
+      return v;
+    };
+    try {
+      zbF.hitFlash = 5;
+      await this.autotestFrames(2);
+      const cOn = flashAt(zbFIdx);
+      if (cOn === null) return fail('không đọc được instanceColor của mesh billboard zombie (flash check)');
+      if (Math.abs(cOn - 2.5) > 0.01) return fail(`zombie hitFlash>0 mà màu billboard ở slot là ${cOn} (mong đợi 2,5 = flash trắng)`);
+      zbF.hitFlash = 0;
+      await this.autotestFrames(2);
+      const cOff = flashAt(zbFIdx);
+      if (cOff === null || Math.abs(cOff - 1) > 0.01) return fail(`zombie hết flash mà màu billboard ở slot là ${cOff} (mong đợi 1 = thường)`);
+    } finally {
+      const i = this.sim.zombies.indexOf(zbF);
+      if (i >= 0) this.sim.zombies.splice(i, 1);
+    }
     // 4) Thỏ ngủ: chỉ giữ pose ngủ vào ban đêm (tick đánh thức khi trời
     // sáng) nên nhảy tới 23:00 rồi đặt state trực tiếp. Đặt thỏ ra 20m
     // trước (như hươu ở bước 1).
@@ -1455,7 +1505,7 @@ export class Autotest3D {
     if ((c['dsanimal-rabbit'] ?? 0) < 1) return fail(`thỏ đứng mà không thấy instance billboard rabbit nào (đếm được ${JSON.stringify(c)})`);
     if ((c['dsanimal-deer'] ?? 0) < 1) return fail(`hươu đứng mà không thấy instance billboard deer nào (đếm được ${JSON.stringify(c)})`);
     c = countDs();
-    return atOk(`?dsanimal=1: billboard thú/zombie hiện đúng pose — thỏ đứng ${c['dsanimal-rabbit'] ?? 0} / thỏ ngủ ${c['dsanimal-rabbitSleep'] ?? 0} / hươu đứng ${c['dsanimal-deer'] ?? 0} / hươu gặm cỏ ${c['dsanimal-deerGraze'] ?? 0} / zombie ${c['dsanimal-zombie'] ?? 0}; chém katana chết zombie billboard 1 HP ở 2m`);
+    return atOk(`?dsanimal=1: billboard thú/zombie hiện đúng pose — thỏ đứng ${c['dsanimal-rabbit'] ?? 0} / thỏ ngủ ${c['dsanimal-rabbitSleep'] ?? 0} / hươu đứng ${c['dsanimal-deer'] ?? 0} / hươu gặm cỏ ${c['dsanimal-deerGraze'] ?? 0} / zombie ${c['dsanimal-zombie'] ?? 0}; chém katana chết zombie billboard 1 HP ở 2m; flash trắng khi trúng đòn OK`);
   }
 
   async autotestTreefire(): Promise<AutotestOutcome> {
