@@ -137,7 +137,15 @@ assert(fireSrc.includes('vec3 vertV = mix(vec3(0.0, 1.0, 0.0), -fwdV, flatF)'), 
 assert(fireSrc.includes('mix(iscale.y, iscale.x, flatF)'), 'flat fire/smoke length must shrink from sprite height to sprite width (round top-down blob, no long streak)');
 assert(fireSrc.includes('flatF * (0.15 - ipos.y)'), 'flat fire/smoke must lift to y=0.15 (no z-fight with the ground/blob shadow)');
 assert(fireSrc.includes('(1.0 - flatF)'), 'fire sway must fade out as the quad flattens');
-assert(fireSrc.includes("'dstree-fire-flame-v2'") && fireSrc.includes("'dstree-fire-smoke-v2'"), 'fire program cache keys must be bumped to v2 (shader changed)');
+assert(fireSrc.includes("'dstree-fire-flame-v2'") && fireSrc.includes("'dstree-fire-smoke-v3'"), 'fire program cache keys must be bumped to v2/v3 (shader changed)');
+
+// ---------- 6b) Đợt 35 smokeflat — khói phẳng đậm hơn ----------
+// flatF truyền sang fragment qua varying vFlatF để nhân alpha khói khi
+// phẳng (x2.6 ở flatF=1) mà không đổi khói đứng ở góc thường (flatF=0).
+// Chỉ khói (không flicker) mới có varying — lửa dùng alphaTest.
+assert(fireSrc.includes('varying float vFlatF'), 'smoke shader must pass flatF to the fragment shader via varying vFlatF');
+assert(fireSrc.includes('diffuseColor.a *= (1.0 + 1.6 * vFlatF)'), 'flat smoke must boost alpha with flatF (x2.6 at flatF=1) so the top-down blob reads on bright and dark ground');
+assert(fireSrc.includes('vFlatF = flatF;'), 'smoke vertex shader must write flatF into vFlatF');
 
 // ---------- 7) Đăng ký check vào check_all ----------
 assert(checkAll.includes('check_treefire3d.mjs'), 'check_all.mjs must register check_treefire3d.mjs');

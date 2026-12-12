@@ -16,6 +16,11 @@
 // gian). depthTest: false + renderOrder (lửa 10, khói 9) giữ nguyên
 // — blob phẳng vẫn vẽ đè lên billboard cây như lửa đứng.
 //
+// Đợt 35 smokeflat — khói phẳng đậm hơn: flatF truyền sang fragment
+// qua varying vFlatF để nhân alpha khói khi phẳng (x2.6 ở flatF=1,
+// lõi gradient 0,55 -> gần đặc) mà không đổi khói đứng ở góc thường
+// (flatF=0). Chỉ khói, không chạm lửa (alphaTest).
+//
 // Phương án đã chốt (theo mắt nhìn): flame billboard TRỤ như cây
 // (cùng shader billboard quanh Y của dstree3d.ts, xoay theo camera,
 // sway + nhấp nháy trong shader, không tốn JS mỗi frame) + khói là
@@ -120,9 +125,32 @@ function makeFireBillboardMaterial(map: THREE.Texture, flicker: boolean): THREE.
   const mat = flicker
     ? new THREE.MeshBasicMaterial({ map, alphaTest: 0.5, depthTest: false })
     : new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.85, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
-  mat.customProgramCacheKey = () => (flicker ? 'dstree-fire-flame-v2' : 'dstree-fire-smoke-v2'); // đợt 33: thêm chế độ nằm phẳng khi camera dốc
+  // Đợt 35 smokeflat — khói phẳng đậm hơn: flatF (độ phẳng khi camera
+  // dốc, tính ở vertex) truyền sang fragment qua varying để nhân alpha
+  // khi phẳng (x2.6 ở flatF=1: lõi gradient 0,55 -> gần đặc) mà KHÔNG
+  // đổi khói đứng ở góc thường (flatF=0). Chỉ áp cho khói (lửa dùng
+  // alphaTest, không nhân alpha); màu RGB giữ nguyên để ban đêm blob
+  // xám vẫn sáng hơn nền đất tối (MeshBasicMaterial không ăn tint đêm).
+  mat.customProgramCacheKey = () => (flicker ? 'dstree-fire-flame-v2' : 'dstree-fire-smoke-v3'); // đợt 35: khói phẳng đậm hơn
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = { value: 0 };
+    if (!flicker) {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <common>',
+        '#include <common>\nvarying float vFlatF;',
+      );
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <common>',
+        '#include <common>\nvarying float vFlatF;',
+      );
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        [
+          '#include <map_fragment>',
+          'diffuseColor.a *= (1.0 + 1.6 * vFlatF);',
+        ].join('\n'),
+      );
+    }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uTime;')
       .replace(
@@ -172,6 +200,8 @@ function makeFireBillboardMaterial(map: THREE.Texture, flicker: boolean): THREE.
           'vec3 wp3 = ipos + rightV * (position.x * iscale.x * flick + sway) + vertV * (position.y * mix(iscale.y, iscale.x, flatF) * flick) + vec3(0.0, flatF * (0.15 - ipos.y), 0.0);',
           'vec4 mvPosition = viewMatrix * vec4(wp3, 1.0);',
           'gl_Position = projectionMatrix * mvPosition;',
+          // Đợt 35: chỉ khói mới khai varying vFlatF (lửa không có).
+          ...(flicker ? [] : ['vFlatF = flatF;']),
         ].join('\n'),
       );
     (mat.userData as { shader?: typeof shader }).shader = shader;
