@@ -281,7 +281,7 @@ assert(city.awnings.length >= 0.03 * n, `hoang-cau awnings ${city.awnings.length
 assert(AWNING_STRIPES === 5, `AWNING_STRIPES must be 5 (got ${AWNING_STRIPES})`);
 assert(citySrc.includes('for (let s = 0; s < AWNING_STRIPES; s++)'), 'cityMesh must loop AWNING_STRIPES strips for the awning sheet');
 assert(citySrc.includes('stripeCol'), 'cityMesh must color awning stripes alternately');
-assert(citySrc.includes('buildShopSignTextMesh(details.signs)'), 'cityMesh must build the shop-sign text mesh from plan signs');
+assert(citySrc.includes('buildShopSignTextMesh(details.signs.map('), 'cityMesh must build the shop-sign text mesh from plan signs (mapped: DS signs use the board-only text rect, đợt 37)');
 assert(citySrc.includes('streetSignsBuilt.group.add(shopSignText.mesh)'), 'cityMesh must add the text mesh to the street-signs group (+0 drawCallsEst)');
 assert(citySrc.includes('planShopFrontProps(details.signs, map)'), 'cityMesh must plan shop-front props from plan signs');
 // Cột điện: thân 0.14 (cũ 0.24 nhìn như phiến gỗ đổ ở cận cảnh).

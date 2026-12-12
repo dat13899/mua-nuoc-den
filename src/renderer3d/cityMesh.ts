@@ -20,6 +20,7 @@ import {
   dsDoorDecalSize,
   dsRailingDecalSize,
   dsSignDecalSize,
+  dsSignTextRect,
   dsWinDecalSize,
   DSHOUSE_DECAL_OFF,
   DSHOUSE_DOOR_DECAL_OFF,
@@ -373,6 +374,10 @@ export interface CitySign {
   /** Độ dài cạnh tường mặt tiền (m) — đợt 24: dải tầng trệt
    *  không vượt quá tường (dải căn giữa cửa, rộng <= cạnh). */
   edgeLen: number;
+  /** Đợt 37: nhà này có tường 2D không (DSHOUSE_ENABLED && h <= 15)
+   *  — quyết định chữ biển đặt theo khung 3D cũ hay theo tấm gỗ
+   *  của decal biển ai-v2 (xem dsSignTextRect). */
+  dsWall: boolean;
 }
 
 /** Đợt 26 bandall — dải tầng trệt: 1 dải / nhà (1 / cửa), không
@@ -1038,16 +1043,22 @@ export function planCityDetails(map: GameMap, power?: CityPowerOpts): CityDetail
     // Shop sign above the front door (ground floor). Đợt 25
     // signtypes: trường/chùa/cơ quan không treo biển
     // (shopKindForCat trả -1) — chỉ nhà buôn bán mới có biển.
+    // Đợt 37 việc 1: biển ai-v2 cao gấp đôi (422×325, thêm giá treo
+    // dây thừng) nên khung nâng 0,75m -> 1,0m cho decal vừa khít
+    // mà không bóp hẹp (giữ nguyên ảnh, không cắt giá treo); tâm
+    // biển vẫn y=3,05 nên đáy 2,55m vừa trên đỉnh cửa 2,5m, đỉnh
+    // 3,55m vẫn dưới hàng cửa tầng 1. Cap check_b1city3d là 1,0m.
     if (hash01(bIdx * 43 + 9) < 0.55 && shopKindForCat(b.cat, bIdx) >= 0) {
       signs.push({
         bIdx,
         x: door.mid.x, y: 3.05, z: door.mid.y,
         nx: door.nx, nz: door.ny, ux: door.ux, uz: door.uy,
         w: Math.min(CITY_DOOR_W + 1.2, Math.max(1.0, doors[doors.length - 1].edgeLen * 0.8)),
-        h: 0.75,
+        h: 1.0,
         color: SIGN_COLORS[Math.floor(hash01(bIdx * 47 + 4) * SIGN_COLORS.length)],
         cat: b.cat,
         edgeLen: doors[doors.length - 1].edgeLen,
+        dsWall: DSHOUSE_ENABLED && h <= DSHOUSE_MAX_H,
       });
     }
     // Sloped (gable) roof: rectangular low houses only; parapet is the
@@ -3570,7 +3581,14 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
   // Đợt 21 shopsigns — chữ biển cửa hàng: 1 mesh gộp duy nhất
   // ('shop-sign-text', atlas canvas), add vào group biển tên đường
   // sẵn có nên drawCallsEst +0 (không thêm child cho group thành phố).
-  const shopSignText = buildShopSignTextMesh(details.signs);
+  // Đợt 37: nhà tường 2D thì chữ chỉ đặt trên tấm gỗ của decal biển
+  // ai-v2 (dsSignTextRect), không đè lên dây treo; nhà cao >15m giữ
+  // khung 3D cũ nên chữ vẫn theo khung cũ.
+  const shopSignText = buildShopSignTextMesh(details.signs.map((s) => {
+    if (!s.dsWall) return s;
+    const t = dsSignTextRect(s.w, s.h);
+    return { ...s, w: t.w, h: t.h, y: s.y + t.dy };
+  }));
   streetSignsBuilt.group.add(shopSignText.mesh);
 
   return {
