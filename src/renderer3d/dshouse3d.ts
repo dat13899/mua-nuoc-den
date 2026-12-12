@@ -119,7 +119,12 @@ interface DsDecalDef {
  *  Đợt 31: cửa sổ là bản v2 tương phản cao (chớp xanh teal đậm +
  *  khung gỗ sáng hơn, xử lý từ dswall-win.png bằng PIL — xem
  *  ~/workspace/make-win-v2.py) để đọc được ở 40m; cùng canvas
- *  499×512 nên aspect không đổi. */
+ *  499×512 nên aspect không đổi.
+ *  Đợt 35: đã thử v3 (chớp đậm hơn + khung sáng hơn + kính tối
+ *  hơn + viền kem 3px — xem ~/workspace/make-win-v3.py) nhưng
+ *  mắt nhìn ở 40m không khác v2: cửa sổ chỉ ~18px cao, viền
+ *  <1px nên mọi cách tăng tương phản đều chìm trong downsample
+ *  — KẾT LUẬN giới hạn pixel, giữ v2, không đổi art. */
 export const DS_DECAL_DEFS: Record<DshouseDecalKind, DsDecalDef> = {
   win: { file: 'dswall-win-v2.png', aspect: 499 / 512 },
   door: { file: 'dswall-door.png', aspect: 433 / 512 },

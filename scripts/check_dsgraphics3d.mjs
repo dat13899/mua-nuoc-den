@@ -184,6 +184,9 @@ for (const f of DS_WALL_TILE_FILES) {
 }
 // Đợt 31: cửa sổ là bản v2 tương phản cao (chớp teal đậm + khung sáng),
 // cùng canvas 499×512 nên aspect không đổi.
+// Đợt 35: đã thử v3 (chớp đậm hơn + khung sáng hơn + kính tối hơn +
+// viền kem 3px) nhưng mắt nhìn ở 40m không khác v2 — giới hạn pixel
+// (cửa sổ ~18px cao), giữ v2, không đổi art.
 assert(DS_DECAL_DEFS.win.file === 'dswall-win-v2.png', "window decal must use the high-contrast v2 sprite (dswall-win-v2.png, đợt 31)");
 // Crop sẵn nhưng chưa map — ghi rõ trạng thái, không fail nếu sau này
 // có kind mới map thêm (chỉ pin là hiện tại KHÔNG được tham chiếu).
