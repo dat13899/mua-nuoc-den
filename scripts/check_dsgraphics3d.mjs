@@ -51,6 +51,7 @@ const {
 
 const dstreeSrc = readFileSync('src/renderer3d/dstree3d.ts', 'utf8');
 const dshouseSrc = readFileSync('src/renderer3d/dshouse3d.ts', 'utf8');
+const nightSrc = readFileSync('src/renderer3d/dsnight3d.ts', 'utf8');
 const citySrc = readFileSync('src/renderer3d/cityMesh.ts', 'utf8');
 const interiorSrc = readFileSync('src/renderer3d/interior3d.ts', 'utf8');
 const autotestSrc = readFileSync('src/renderer3d/autotest3d.ts', 'utf8');
@@ -282,7 +283,20 @@ assert(autotestSrc.includes('billboardTrees'), 'autotestStreetprops must count b
 assert(autotestSrc.includes("dswall-sign.png"), 'autotestStreetpolish must probe sign decal positions when DS is on (no 3D ground-floor bands in default mode)');
 assert(autotestSrc.includes('nearWallVert'), 'autotestBandall must probe facade-foot corners in the 2D wall meshes when DS is on (no 3D bands in default mode)');
 
-// ---------- 10) Đăng ký check vào check_all ----------
+// ---------- 10) Đợt 36 gradient tối dần về gốc cây ban đêm ----------
+// Gốc tối hơn ngọn như bóng đổ tự nhiên: patchDsNightShader truyền
+// vDsNightY = uv.y (0 chân → 1 ngọn, quad cây/nội thất đều translate
+// y∈[0,1]) rồi nhân thêm mix(1, 0,55, nightAmt·(1−uv.y)); ban ngày
+// nightAmt=0 nên không đổi. Áp chung cây + nội thất (cùng cơ chế,
+// không thêm draw call). Cache key bump theo: cây v5, nội thất v2.
+assert(nightSrc.includes('varying float vDsNightY'), 'dsnight patch must pass the vertical position to the fragment shader via varying vDsNightY');
+assert(nightSrc.includes('vDsNightY = uv.y;'), 'dsnight patch must set vDsNightY from uv.y (0 at the base, 1 at the top)');
+assert(nightSrc.includes('diffuseColor.rgb *= mix(1.0, 0.55, nightAmt * (1.0 - vDsNightY))'), 'night tint must darken toward the base (gradient root) so the base reads darker than the canopy at night');
+assert(nightSrc.includes('float nightAmt = 1.0 - uNightTint.x;'), 'night gradient amount must derive from the night tint (0 by day, so daytime is unchanged)');
+assert(dstreeSrc.includes("'dstree-billboard-v5'"), 'tree billboard program cache key must be bumped to v5 (night gradient added)');
+assert(dshouseSrc.includes("'dshouse-furn-billboard-v2'"), 'furniture billboard program cache key must be bumped to v2 (night gradient added)');
+
+// ---------- 11) Đăng ký check vào check_all ----------
 assert(checkAll.includes('check_dsgraphics3d.mjs'), 'check_all.mjs must register check_dsgraphics3d.mjs');
 
 console.log(`dsgraphics checks: ${checks} passed, ${failures} failed`);

@@ -170,7 +170,7 @@ function loadDstreeTextures(): void {
  */
 function makeBillboardMaterial(map: THREE.Texture): THREE.MeshBasicMaterial {
   const mat = new THREE.MeshBasicMaterial({ map, alphaTest: 0.5 });
-  mat.customProgramCacheKey = () => 'dstree-billboard-v4'; // đợt 34: cổng flatF 40–50m theo khoảng cách từng cây (xem comment trên)
+  mat.customProgramCacheKey = () => 'dstree-billboard-v5'; // đợt 36: gradient tối về gốc ban đêm qua dsnight (vDsNightY) — xem dsnight3d.ts
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = { value: 0 };
     // Đợt 30 dsnight: tint theo giờ (đêm về ~0,335 xám) — xem dsnight3d.ts.

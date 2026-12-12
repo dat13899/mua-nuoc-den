@@ -7,6 +7,17 @@
 // night-low.png, zoom-night-trees.png). Tường/decal dùng Lambert nên đã
 // theo sáng cảnh — KHÔNG động vào.
 //
+// Đợt 36 dspolish — gradient tối dần về gốc cây ban đêm: gốc tối hơn
+// ngọn như bóng đổ tự nhiên + ánh sáng đêm (đề xuất từ đợt 30, chưa làm).
+// patchDsNightShader truyền thêm vDsNightY = uv.y (0 ở chân, 1 ở ngọn —
+// quad cây/nội thất đều PlaneGeometry translate y∈[0,1]) rồi nhân thêm
+// mix(1, 0,55, nightAmt·(1−uv.y)): ban ngày nightAmt=0 → không đổi;
+// đêm (f=0,95, k≈0,335) gốc còn ×0,70 so với ngọn, tức gốc ≈0,235 độ
+// sáng ngày so với ngọn ≈0,335 — đọc được gốc tối hơn ngọn. Hoàng hôn
+// f=0,45 thì gốc ×0,86, rất nhẹ. Áp chung cho cây + nội thất billboard
+// (cùng cơ chế, không tốn thêm draw call); lửa/khói KHÔNG dùng patch này
+// nên không đổi. Cache key của dstree/dshouse phải bump theo (v5/v2).
+//
 // Cơ chế (1 chỗ duy nhất, dùng chung cho cây + nội thất): uniform vec3
 // uNightTint nhân vào diffuseColor trong fragment shader, giá trị nội
 // suy theo hệ số đêm f mà game đã có — main3d.applySkyLighting đẩy qua
@@ -47,16 +58,29 @@ export function setDsNightFactor(f: number): void {
 /** Móc uniform tint vào shader của 1 material billboard DS
  *  (MeshBasicMaterial, đã có map). Gọi trong onBeforeCompile, sau các
  *  replace khác. `#include <map_fragment>` chỉ xuất hiện 1 lần trong
- *  meshbasic frag (three r187) nên replace không nhầm chỗ. */
+ *  meshbasic frag (three r187) nên replace không nhầm chỗ.
+ *  Đợt 36: thêm varying vDsNightY = uv.y (0 chân → 1 ngọn) để nhân
+ *  gradient tối dần về gốc theo độ đêm (xem header). */
 export function patchDsNightShader(shader: {
   uniforms: Record<string, { value: unknown }>;
+  vertexShader: string;
   fragmentShader: string;
 }): void {
   shader.uniforms.uNightTint = { value: NIGHT_TINT };
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying float vDsNightY;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDsNightY = uv.y;');
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nuniform vec3 uNightTint;')
+    .replace('#include <common>', '#include <common>\nuniform vec3 uNightTint;\nvarying float vDsNightY;')
     .replace(
       '#include <map_fragment>',
-      '#include <map_fragment>\ndiffuseColor.rgb *= uNightTint;',
+      [
+        '#include <map_fragment>',
+        'diffuseColor.rgb *= uNightTint;',
+        // Đợt 36 gradient gốc: nightAmt = 0 ban ngày → không đổi; đêm
+        // ≈0,665 → gốc ×0,70 so với ngọn (gốc tối hơn như bóng đổ).
+        'float nightAmt = 1.0 - uNightTint.x;',
+        'diffuseColor.rgb *= mix(1.0, 0.55, nightAmt * (1.0 - vDsNightY));',
+      ].join('\n'),
     );
 }
