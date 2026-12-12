@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import type { GameMap } from '../mapData';
 import { insideAnyWater } from '../zombies';
 import { glowOpacity } from './carparts3d';
+import { DSCAR_ENABLED } from './dscar3d';
 import { registerInteract, type InteractCtx } from './interact3d';
 import { registerSaveFragment, type SaveCtx } from './save3d';
 
@@ -59,6 +60,10 @@ export interface Vehicle3D {
   trunk: TrunkItem[];
   /** Cụm khói hiện khi thân < 30 (hỏng nặng). */
   smoke: THREE.Group | null;
+  /** Đợt 42 dscar — màu thân xe (1 trong CAR_COLORS / BIKE_COLORS /
+   *  BICYCLE_COLORS theo kind): billboard DS tint theo màu này; xe
+   *  máy/xe đạp giữ mesh 3D nên màu đã nằm trong material. */
+  colorHex: number;
   /** Material cụm đèn pha (chỉ ô tô có — buildCarMesh) để
    *  refreshLights() tắt/mờ khi đèn hỏng (feat-carparts). */
   headlightGlow: THREE.MeshBasicMaterial | null;
@@ -626,8 +631,15 @@ export class Vehicle3DManager {
       const col = kind === 'car' ? CAR_COLORS[id % CAR_COLORS.length]
         : kind === 'motorbike' ? BIKE_COLORS[id % BIKE_COLORS.length]
         : BICYCLE_COLORS[id % BICYCLE_COLORS.length];
-      const built = kind === 'car' ? buildCarMesh(col) : null;
-      const group = built ? built.group : kind === 'motorbike' ? buildMotorbikeMesh(col) : buildBicycleMesh(col);
+      // Đợt 42 dscar — xe con vẽ bằng billboard 4 hướng (dscar3d.ts,
+      // main3d refreshDsCars): KHÔNG build thân/cabin/nóc/bánh/đèn 3D
+      // nữa (group trống, chỉ còn khói + position/rotation — tick lái
+      // vẫn cập nhật group như cũ, va chạm vẫn chặn bằng
+      // hitBuildingFast). Xe máy/xe đạp giữ mesh 3D cũ.
+      const built = kind === 'car' && !DSCAR_ENABLED ? buildCarMesh(col) : null;
+      const group = built ? built.group
+        : kind === 'car' ? new THREE.Group()
+        : kind === 'motorbike' ? buildMotorbikeMesh(col) : buildBicycleMesh(col);
       // Chỉ ô tô có cụm đèn pha phát sáng (xe máy/xe đạp: null).
       const headlightGlow = built ? built.glowMat : null;
       group.position.set(x, 0.14, z);
@@ -666,6 +678,7 @@ export class Vehicle3DManager {
           trunk: [],
           smoke,
           headlightGlow,
+          colorHex: col,
         });
         return true;
       }
@@ -699,6 +712,7 @@ export class Vehicle3DManager {
         trunk: [],
         smoke,
         headlightGlow,
+        colorHex: col,
       });
       this.refreshLights(this.vehicles[this.vehicles.length - 1]);
       return true;

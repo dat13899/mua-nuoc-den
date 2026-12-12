@@ -238,6 +238,7 @@ const CHECKS = [
   'check_dsgraphics3d.mjs',
   'check_treefire3d.mjs',
   'check_dsanimal3d.mjs',
+  'check_dscar3d.mjs',
 ];
 
 // Phase checks (GĐ1...) chạy đầu tiên như trước — lấy động theo tên.

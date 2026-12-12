@@ -14,6 +14,7 @@ import { insideAnyWater } from '../zombies';
 import { computeDoor, type DoorInfo } from '../interior';
 import { roofColorFor, wallColorFor } from '../render';
 import { createDstreeBillboards, DSTREE_ENABLED } from './dstree3d';
+import { DSCAR_ENABLED } from './dscar3d';
 import { setDsNightFactor } from './dsnight3d';
 import {
   createDshouseDecals,
@@ -3410,7 +3411,11 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
   // loot/lái): kích thước + bảng màu Y HỆT buildCarMesh (xe lái
   // được, vehicles3d.ts) qua PARKED_CAR_DIMS, vẽ bằng pushPropBox
   // vào mesh batched b2-streetprops có sẵn (+0 draw call).
-  for (const c of street.parkedCars) {
+  // Đợt 42 dscar — cờ bật thì xe đỗ vẽ bằng billboard 4 hướng
+  // (dscar3d.ts, main3d refreshDsParkedCars) nên BỎ vòng này khỏi
+  // mesh nướng; cờ tắt (?dscar=0) thì giữ hộp 3D cũ. Plan
+  // street.parkedCars KHÔNG đổi (loot cốp + autotest vẫn đọc).
+  if (!DSCAR_ENABLED) for (const c of street.parkedCars) {
     const [cr, cg, cb] = hexToRgb01(c.color);
     const px = -c.uz, pz = c.ux; // trục ngang xe (vuông góc đầu xe)
     const at = (along: number, across: number): [number, number] => [c.x + c.ux * along + px * across, c.z + c.uz * along + pz * across];

@@ -53,6 +53,8 @@ import { FIRE3D, applyDouse, fireCampfireWarnToast, fireHudText, fireMolotovToas
 import { nearestTree, registerTreeFireHourly, registerTreeFireSave, resolveLightningStrike, treeFireHudText, tryIgniteTree, type LightningFireHost, type TreeFire3D, type TreeFireHourlyHost, type TreeFireSaveHost } from './lightningfire3d';
 import { DSTREE_ENABLED } from './dstree3d';
 import { DSANIMAL_ENABLED, createDsAnimalBlobMesh, createDsAnimalMesh, createDsZombieMeshes, dsZombieDirFor, hideDsAnimalBlobInstance, hideDsAnimalInstance, hideDsZombieInstance, setDsAnimalBlobInstance, setDsAnimalInstance, setDsZombieFlash, setDsZombieInstance, type DsZombieMeshes } from './dsanimal3d';
+import { DSCAR_ENABLED, createDsCarBlobMesh, createDsCarMeshes, dsCarDirFor, hideDsCarBlobInstance, hideDsCarInstance, setDsCarBlobInstance, setDsCarInstance, type DsCarMeshes } from './dscar3d';
+import { PARKED_CAR_MAX } from './streetprops3d';
 import { createDstreeTreeFireGroup } from './dstreefire3d';
 import { SKILLBOOKS3D, SKILLBOOK_SKILL_NAMES, applyReadingSession, freshSkillBooks3d, isSkillBookId, readingBlocker, registerSkillBooksSave, skillBookDef, skillBookProgressLabel, type SkillBooksSave, type SkillBooksSaveHost } from './skillbooks3d';
 import { BOILWATER3D, registerBoilWaterInteracts, taintedDrinkPoison3D, type BoilWaterInteractHost } from './boilwater3d';
@@ -3143,6 +3145,84 @@ scene.add(zombieHeadMesh, zombieBodyMesh, zombieArmsMesh);
 // nguyên qua setZombieShadow (ghi vào headMesh, độc lập với thân/tay 3D).
 const dsZombieMeshes: DsZombieMeshes | null = createDsZombieMeshes(MAX_ZOMBIES);
 if (dsZombieMeshes) for (const m of Object.values(dsZombieMeshes)) scene.add(m);
+// Đợt 42 dscar — xe con 4 hướng billboard DS (mặc định BẬT,
+// ?dscar=0 → null, xe 3D cũ giữ nguyên): xe LÁI ĐƯỢC 4 mesh theo hướng
+// + 1 blob (slot = index trong vehicleMgr.vehicles, tối đa 32 xe —
+// spawnForMap tối đa 31 xe/quận) + xe ĐỖ 4 mesh + 1 blob (slot = index
+// trong cityResult.street.parkedCars, cap PARKED_CAR_MAX = 450).
+// Xe lái cập nhật mỗi frame (di chuyển + đổi hướng theo camera); xe đỗ
+// tĩnh nên ghi đủ 1 lần khi đổi quận + chỉ làm mới xe trong 160m quanh
+// camera mỗi frame (refreshDsParkedCars, xem dưới).
+const DS_CAR_MAX = 32;
+const dsCarMeshes: DsCarMeshes | null = createDsCarMeshes(DS_CAR_MAX, 'dscar');
+if (dsCarMeshes) for (const m of Object.values(dsCarMeshes)) scene.add(m);
+const dsCarBlobMesh: THREE.InstancedMesh | null = createDsCarBlobMesh(DS_CAR_MAX, 'dscar-blob');
+if (dsCarBlobMesh) scene.add(dsCarBlobMesh);
+const dsParkedCarMeshes: DsCarMeshes | null = createDsCarMeshes(PARKED_CAR_MAX, 'dscar-parked');
+if (dsParkedCarMeshes) for (const m of Object.values(dsParkedCarMeshes)) scene.add(m);
+const dsParkedCarBlobMesh: THREE.InstancedMesh | null = createDsCarBlobMesh(PARKED_CAR_MAX, 'dscar-parked-blob');
+if (dsParkedCarBlobMesh) scene.add(dsParkedCarBlobMesh);
+
+/**
+ * Đợt 42 dscar — ghi billboard xe LÁI ĐƯỢC mỗi frame (xe con kind
+ * 'car' theo slot = index vehicles; xe máy/xe đạp giữ mesh 3D nên
+ * giấu slot). Hướng theo camera (dsCarDirFor), màu theo v.colorHex,
+ * blob ellipse 1,05×2,1m xoay theo yaw. Chỉ chạy khi cờ bật.
+ */
+function refreshDsCars(): void {
+  if (!dsCarMeshes || !DSCAR_ENABLED) return;
+  const cam = camera.position;
+  const vs = vehicleMgr.vehicles;
+  for (let i = 0; i < DS_CAR_MAX; i++) {
+    const v = vs[i];
+    if (!v || v.kind !== 'car') {
+      hideDsCarInstance(dsCarMeshes, i);
+      if (dsCarBlobMesh) hideDsCarBlobInstance(dsCarBlobMesh, i);
+      continue;
+    }
+    setDsCarInstance(dsCarMeshes, i, dsCarDirFor(v.yaw, v.x, v.z, cam.x, cam.z), v.x, v.z, v.colorHex);
+    if (dsCarBlobMesh) setDsCarBlobInstance(dsCarBlobMesh, i, v.x, v.z, v.yaw, 1.05, 2.1);
+  }
+  for (const m of Object.values(dsCarMeshes)) {
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }
+  if (dsCarBlobMesh) dsCarBlobMesh.instanceMatrix.needsUpdate = true;
+}
+
+/**
+ * Đợt 42 dscar — ghi billboard xe ĐỖ. Xe đỗ tĩnh (vị trí/yaw/màu cố
+ * định theo plan quận) nên `updateAll=true` ghi đủ 1 lần khi đổi quận;
+ * mỗi frame chỉ làm mới xe trong 160m quanh camera (hướng texture đổi
+ * theo camera — xe xa giữ hướng cũ, ở xa vài pixel không phân biệt
+ * được). Slot = index trong street.parkedCars; slot thừa giấu.
+ */
+function refreshDsParkedCars(updateAll: boolean): void {
+  if (!dsParkedCarMeshes || !DSCAR_ENABLED) return;
+  const cars = cityResult?.street.parkedCars ?? [];
+  const cam = camera.position;
+  const NEAR_SQ = 160 * 160;
+  for (let i = 0; i < PARKED_CAR_MAX; i++) {
+    const c = cars[i];
+    if (!c) {
+      hideDsCarInstance(dsParkedCarMeshes, i);
+      if (dsParkedCarBlobMesh) hideDsCarBlobInstance(dsParkedCarBlobMesh, i);
+      continue;
+    }
+    if (!updateAll) {
+      const dx = c.x - cam.x, dz = c.z - cam.z;
+      if (dx * dx + dz * dz > NEAR_SQ) continue;
+    }
+    const yaw = Math.atan2(c.ux, c.uz);
+    setDsCarInstance(dsParkedCarMeshes, i, dsCarDirFor(yaw, c.x, c.z, cam.x, cam.z), c.x, c.z, c.color);
+    if (dsParkedCarBlobMesh) setDsCarBlobInstance(dsParkedCarBlobMesh, i, c.x, c.z, yaw, 1.05, 2.1);
+  }
+  for (const m of Object.values(dsParkedCarMeshes)) {
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }
+  if (dsParkedCarBlobMesh) dsParkedCarBlobMesh.instanceMatrix.needsUpdate = true;
+}
 // Đợt 39 — xác zombie 2D (user duyệt 14:25 2026-12-12): 1 mesh billboard
 // cho xác LỤC ĐƯỢC (cap 128/quận — store không có cap riêng, 128 là
 // mức hào phóng; quá cap thì xác thừa không có visual nhưng vẫn lục
@@ -12923,6 +13003,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   zombieSim.spawnInitial();
 
   vehicleMgr.spawnForMap(map, player.x, player.z, (x, z) => hitBuildingFast(map, x, z));
+  // Đợt 42 dscar — xe đỗ tĩnh: ghi đủ billboard 1 lần khi đổi quận
+  // (xe lái được ghi mỗi frame ở tick, không cần gọi ở đây).
+  refreshDsParkedCars(true);
   // loop6-animals: rabbit count follows the game day (5 + 1 per
   // erosion stage); stored animals for the zone are restored by
   // restoreAnimals below, after the save merge.
@@ -15062,6 +15145,10 @@ function animate(): void {
     // di chuyển (không theo cờ dirty O1b của mesh 3D): upload luôn khi
     // cờ bật (256 instance × 4 mesh hướng, prototype chấp nhận được).
     if (dsZombieMeshes) for (const m of Object.values(dsZombieMeshes)) m.instanceMatrix.needsUpdate = true;
+    // Đợt 42 dscar — billboard xe lái được (di chuyển + đổi hướng theo
+    // camera) + xe đỗ gần camera, cập nhật mỗi frame.
+    refreshDsCars();
+    refreshDsParkedCars(false);
 
     // S9: meta-population tick 1 lần/giây (dematerialize xa,
     // materialize gần, đánh dấu cell vừa thấy) — không chạy khi
