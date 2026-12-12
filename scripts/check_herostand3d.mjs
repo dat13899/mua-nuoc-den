@@ -53,9 +53,9 @@ check('zombie: setZombieShadow dẹt quả cầu đầu thành đĩa (scale 1,7 
   && main3d.includes('dummy.position.set(x, 0.036 * s + 0.012, z)'), '');
 check('zombie: hideZombieSlot giấu luôn instance bóng',
   main3d.includes('setZombiePart(zombieHeadMesh, ZOMBIE_SHADOW_OFFSET + i, 0, -50, 0, 0, 0, 0, 0.01)'), '');
-check('zombie: nhánh xác nằm + nhánh sống đều ghi bóng + màu bóng tối',
-  (main3d.match(/setZombieShadow\(i, zb\.x, zb\.z, zb\.scale\);/g) ?? []).length === 2
-  && (main3d.match(/zombieHeadMesh\.setColorAt\(ZOMBIE_SHADOW_OFFSET \+ i, Z_SHADOW\);/g) ?? []).length === 2
+check('zombie: nhánh xác nằm + 2 nhánh sống (DS billboard + mesh 3D) đều ghi bóng + màu bóng tối',
+  (main3d.match(/setZombieShadow\(i, zb\.x, zb\.z, zb\.scale\);/g) ?? []).length === 3
+  && (main3d.match(/zombieHeadMesh\.setColorAt\(ZOMBIE_SHADOW_OFFSET \+ i, Z_SHADOW\);/g) ?? []).length === 3
   && main3d.includes('const Z_SHADOW = new THREE.Color(0x111111);'), '');
 
 // --- 2. Màu zombie: walker đậm + áo đa dạng --------------------------------
