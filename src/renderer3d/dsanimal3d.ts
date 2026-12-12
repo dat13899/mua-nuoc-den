@@ -2,8 +2,9 @@
 // làm mẫu test tạm — art cuối vẽ lại bằng tay/Aseprite sau, KHÔNG dán
 // art AI vào game làm bản cuối (quy tắc art đứng; lệnh user 2026-12-12
 // cho phép đưa ảnh đã duyệt vào game làm prototype).
-// PROTOTYPE — thú hoang + zombie 2D billboard kiểu Don't Starve, sau cờ
-// mới `?dsanimal=1`, MẶC ĐỊNH TẮT (game mặc định không đổi).
+// PROTOTYPE — thú hoang + zombie 2D billboard kiểu Don't Starve,
+// Đợt 41: MẶC ĐỊNH BẬT (opt-out `?dsanimal=0`), như cây/nhà DS
+// mặc định bật từ đợt 35.
 // Billboard TRỤ (xoay quanh Y, hướng về camera) như cây dstree3d.ts —
 // CHƯA làm 8 hướng. Kết luận facing xem báo cáo đợt 37 việc 2.
 //
@@ -80,11 +81,11 @@
 import * as THREE from 'three';
 import { patchDsNightShader } from './dsnight3d';
 
-/** PROTOTYPE đợt 37: thú/zombie 2D chỉ bật khi `?dsanimal=1` (opt-in,
- *  mặc định TẮT — game mặc định không đổi). Trong node (check) luôn false. */
+/** Đợt 41: thú/zombie 2D MẶC ĐỊNH BẬT (opt-out `?dsanimal=0`,
+ *  như cây/nhà DS). Trong node (check) luôn false. */
 export const DSANIMAL_ENABLED: boolean =
   typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('dsanimal') === '1';
+  new URLSearchParams(window.location.search).get('dsanimal') !== '0';
 
 /** Chiều cao billboard (m) theo mẫu — xem header. */
 export const DS_ANIMAL_HEIGHT = {

@@ -3136,8 +3136,8 @@ zombieHeadMesh.castShadow = true;
 zombieBodyMesh.castShadow = true;
 zombieArmsMesh.castShadow = true;
 scene.add(zombieHeadMesh, zombieBodyMesh, zombieArmsMesh);
-// Đợt 37 dsanimal — billboard zombie 2D kiểu DS thay 3 mesh zombie khi
-// ?dsanimal=1 (mặc định TẮT → null, zombie 3D cũ giữ nguyên). Đợt 38:
+// Đợt 37 dsanimal — billboard zombie 2D kiểu DS thay 3 mesh zombie
+// (đợt 41: mặc định BẬT, ?dsanimal=0 → null, zombie 3D cũ giữ nguyên). Đợt 38:
 // 4 mesh riêng theo hướng (trước/sau/trái/phải — InstancedMesh chỉ có
 // 1 map, +4 draw call khi bật thay vì +1). Blob shadow dưới chân giữ
 // nguyên qua setZombieShadow (ghi vào headMesh, độc lập với thân/tay 3D).
