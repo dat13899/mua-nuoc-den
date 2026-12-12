@@ -37,6 +37,7 @@ const {
   SHOP_MOTORBIKE_OFFSET, SHOP_STALL_OFFSET, SHOP_POT_OFFSET,
   MOTORBIKE_COLORS, STALL_CANOPY_COLORS,
   shopHash01, shopKindFor, shopKindForCat, shopSignTextColor,
+  DS_BOARD_TEXT_COLOR,
   drawShopSignFace, buildShopSignTextMesh, planShopFrontProps,
   planCityDetails, buildCity3D, hash01, AWNING_COLORS, AWNING_STRIPES, SIGN_COLORS,
   pointInPoly, polyBBox, insideAnyWater,
@@ -112,6 +113,11 @@ assert(JSON.stringify(shopSignTextColor([0.78, 0.16, 0.12])) === JSON.stringify(
 assert(JSON.stringify(shopSignTextColor([0.12, 0.32, 0.62])) === JSON.stringify([1, 1, 1]), 'blue backing -> white text');
 assert(JSON.stringify(shopSignTextColor([0.92, 0.72, 0.10])) === JSON.stringify([0.3, 0.1, 0.08]), 'yellow backing -> dark-red text');
 assert(JSON.stringify(shopSignTextColor([0.94, 0.93, 0.88])) === JSON.stringify([0.3, 0.1, 0.08]), 'white backing -> dark-red text');
+
+// ---------- 4b) DS_BOARD_TEXT_COLOR (đợt 38 dspolish): chữ kem ấm trên tấm gỗ DS ----------
+// Tấm gỗ nâu sẫm (mean RGB đo từ dswall-sign.png 91,85,73, lum ~0,092):
+// chữ đỏ sẫm [0.3,0.1,0.08] chỉ ~1,35:1, kem ấm [1,0.95,0.85] ~6,7:1.
+assert(JSON.stringify(DS_BOARD_TEXT_COLOR) === JSON.stringify([1, 0.95, 0.85]), `DS_BOARD_TEXT_COLOR must be warm cream [1, 0.95, 0.85] (got ${JSON.stringify(DS_BOARD_TEXT_COLOR)})`);
 
 // ---------- 5) drawShopSignFace với stub ctx (như streetsigns) ----------
 function stubCtx() {
@@ -194,6 +200,21 @@ assert(city.awnings.length >= 0.03 * n, `hoang-cau awnings ${city.awnings.length
   assert(mat.depthWrite === false, 'text material must not write depth');
   assert(mat.side === 2, 'text material must be DoubleSide');
   assert(mat.vertexColors === true, 'text material must use vertexColors (tint per sign)');
+}
+
+// 6c) Biển trên tấm gỗ DS (đợt 38 dspolish): dsBoard=true -> chữ kem
+//     ấm cho MỌI biển, kể cả nền vàng/trắng vốn là chữ đỏ sẫm —
+//     nền thật lúc đó là gỗ nâu (lum ~0,092), đỏ sẫm chỉ ~1,35:1.
+{
+  const sample = city.signs.filter((s) => shopSignTextColor(s.color)[0] === 0.3).slice(0, 20);
+  assert(sample.length > 0, 'need dark-red-text signs in hoang-cau to pin the DS board override');
+  const { mesh, quads } = buildShopSignTextMesh(sample.map((s) => ({ ...s, dsBoard: true })));
+  assert(quads === sample.length, `dsBoard text quads ${quads} must equal sample ${sample.length}`);
+  const col = mesh.geometry.getAttribute('color');
+  for (let v = 0; v < col.count; v++) {
+    assert(Math.abs(col.getX(v) - 1) < 1e-6 && Math.abs(col.getY(v) - 0.95) < 1e-6 && Math.abs(col.getZ(v) - 0.85) < 1e-6,
+      `dsBoard sign vert ${v}: text color (${col.getX(v)},${col.getY(v)},${col.getZ(v)}) must be cream DS_BOARD_TEXT_COLOR`);
+  }
 }
 
 // 6b) Props mặt phố: deterministic, đúng cap, không trong nhà/nước,
@@ -282,6 +303,7 @@ assert(AWNING_STRIPES === 5, `AWNING_STRIPES must be 5 (got ${AWNING_STRIPES})`)
 assert(citySrc.includes('for (let s = 0; s < AWNING_STRIPES; s++)'), 'cityMesh must loop AWNING_STRIPES strips for the awning sheet');
 assert(citySrc.includes('stripeCol'), 'cityMesh must color awning stripes alternately');
 assert(citySrc.includes('buildShopSignTextMesh(details.signs.map('), 'cityMesh must build the shop-sign text mesh from plan signs (mapped: DS signs use the board-only text rect, đợt 37)');
+assert(citySrc.includes('dsBoard: true'), 'cityMesh must mark DS-wall signs dsBoard:true so the text uses the cream board color (đợt 38)');
 assert(citySrc.includes('streetSignsBuilt.group.add(shopSignText.mesh)'), 'cityMesh must add the text mesh to the street-signs group (+0 drawCallsEst)');
 assert(citySrc.includes('planShopFrontProps(details.signs, map)'), 'cityMesh must plan shop-front props from plan signs');
 // Cột điện: thân 0.14 (cũ 0.24 nhìn như phiến gỗ đổ ở cận cảnh).

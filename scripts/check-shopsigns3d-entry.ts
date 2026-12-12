@@ -21,6 +21,7 @@ export {
   shopKindFor,
   shopKindForCat,
   shopSignTextColor,
+  DS_BOARD_TEXT_COLOR,
   drawShopSignFace,
   makeShopSignAtlas,
   buildShopSignTextMesh,

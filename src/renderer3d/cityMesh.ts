@@ -3587,7 +3587,9 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
   const shopSignText = buildShopSignTextMesh(details.signs.map((s) => {
     if (!s.dsWall) return s;
     const t = dsSignTextRect(s.w, s.h);
-    return { ...s, w: t.w, h: t.h, y: s.y + t.dy };
+    // Đợt 38 dspolish: chữ trên tấm gỗ DS dùng màu kem ấm
+    // (DS_BOARD_TEXT_COLOR) thay vì màu theo nền SIGN_COLORS cũ.
+    return { ...s, w: t.w, h: t.h, y: s.y + t.dy, dsBoard: true };
   }));
   streetSignsBuilt.group.add(shopSignText.mesh);
 
