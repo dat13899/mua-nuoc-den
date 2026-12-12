@@ -39,6 +39,8 @@ const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
 // --- 1. HTML: 2 pane + chrome ------------------------------------------------
 check('CSS: block riêng có marker UI đợt 1', html.includes('/* UI đợt 1 — inventory 2-pane kiểu Zomboid */'), '');
 check('CSS: .inv2-modal rộng 2 pane + flex-column để list cuộn trong card', html.includes('.inv2-modal { width: min(980px, 94vw); max-height: 88vh; display: flex; flex-direction: column; }'), '');
+check('CSS đợt 37 dspolish: modal-card + barter/vehicle/inv2 có dvh fallback sau vh (audit đợt 35 HUD §5/modal §8 — mobile thanh công cụ động thì vh vượt chiều cao nhìn thấy)', html.includes('.modal-card { max-height: 82dvh; }') && html.includes('#modal-barter .modal-card, #modal-vehicle .modal-card { max-height: 88dvh; }') && html.includes('.inv2-modal { max-height: 88dvh; }') && html.includes('@media (max-width: 720px) { .inv2-modal { max-height: 92dvh; } }'), '');
+check('CSS đợt 37 dspolish: dvh đứng SAU vh gốc (không sửa dòng vh — pin barter/trunk/inv2pane còn nguyên)', html.indexOf('.modal-card { max-height: 82dvh; }') > html.indexOf('#modal-vehicle .modal-card { max-height: 88vh; }'), '');
 check('CSS: .inv2-panes flex ngang', html.includes('.inv2-panes { display: flex; gap: 12px;'), '');
 check('CSS: list cuộn trong card (weight + Lấy tất cả luôn thấy)', html.includes('.inv2-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }'), '');
 check('CSS: nút trong pane không vỡ chữ ở màn hẹp', html.includes('.inv2-pane .sm-btn { white-space: nowrap; }'), '');

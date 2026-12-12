@@ -144,7 +144,7 @@ assert(fireSrc.includes('(1.0 - flatF)'), 'fire sway must fade out as the quad f
 // smoothstep(40, 50, |toCamFull|): chỉ phẳng khi lửa đủ xa camera,
 // zoom gần giữ billboard đứng. Cache key bump v3 (shader đổi).
 assert(fireSrc.includes('flatF *= smoothstep(40.0, 50.0, length(toCamFull))'), 'fire/smoke flatF must be distance-gated (smoothstep(40, 50, |toCamFull|)) so near fire stays standing instead of flattening at a steep angle');
-assert(fireSrc.includes("'dstree-fire-flame-v3'") && fireSrc.includes("'dstree-fire-smoke-v4'"), 'fire program cache keys must be flame v3 (unchanged) and smoke v4 (distance boost added in đợt 36)');
+assert(fireSrc.includes("'dstree-fire-flame-v3'") && fireSrc.includes("'dstree-fire-smoke-v5'"), 'fire program cache keys must be flame v3 (unchanged) and smoke v5 (size grow added in đợt 37)');
 
 // ---------- 6c) Đợt 35 smokeflat — khói phẳng đậm hơn ----------
 // flatF truyền sang fragment qua varying vFlatF để nhân alpha khói khi
@@ -163,7 +163,18 @@ assert(fireSrc.includes('varying float vDistF'), 'smoke shader must pass a dista
 assert(fireSrc.includes('vDistF = smoothstep(60.0, 150.0, length(toCamFull))'), 'smoke distance factor must ramp 60→150m so near smoke is unchanged and far smoke gets bolder');
 assert(fireSrc.includes('diffuseColor.a *= (1.0 + 1.6 * vFlatF) * (1.0 + 1.8 * vDistF)'), 'far smoke must boost alpha with distance on top of the flat boost');
 assert(fireSrc.includes('diffuseColor.rgb *= (1.0 - 0.25 * vDistF)'), 'far smoke must darken slightly with distance for contrast against bright ground/sky');
-assert(fireSrc.includes("'dstree-fire-smoke-v4'"), 'smoke program cache key must be bumped to v4 (distance boost added)');
+assert(fireSrc.includes("'dstree-fire-smoke-v5'"), 'smoke program cache key must be bumped to v5 (size grow added in đợt 37)');
+
+// ---------- 6e) Đợt 37 smokegrow — khói xa TO HƠN, không chỉ đậm hơn ----------
+// Alpha đã bão hòa ×2,8 ở dist ≥150m (đợt 36) nên ở d200 sprite 3×7m
+// chỉ còn vài pixel — tăng alpha nữa vô ích (giới hạn pixel), phải
+// tăng diện tích phủ: growF = 1 + 0,7·smoothstep(60, 150, dist) nhân
+// vào cả 2 offset billboard trong wp3 (khói xa ≥150m to ×1,7:
+// 3×7m → 5,1×11,9m; blob phẳng 3m → 5,1m). Khói gần (<60m) growF=1
+// không đổi; lửa giữ growF=1.0 (không chạm). Cache key khói v4 → v5.
+assert(fireSrc.includes('float growF = 1.0 + 0.7 * smoothstep(60.0, 150.0, length(toCamFull))'), 'far smoke must grow with distance (growF = 1 + 0.7 * smoothstep(60, 150, dist), ~1.7x at 150m+) so it covers more pixels at d200 instead of only getting more opaque');
+assert(fireSrc.includes('float growF = 1.0;'), 'flame must keep growF = 1.0 (only smoke grows with distance)');
+assert(fireSrc.includes(') * growF + vertV * (') && fireSrc.includes(') * growF + vec3(0.0, flatF * (0.15 - ipos.y), 0.0)'), 'growF must scale both billboard offsets (width + height) in wp3, anchored at the sprite base');
 
 // ---------- 7) Đăng ký check vào check_all ----------
 assert(checkAll.includes('check_treefire3d.mjs'), 'check_all.mjs must register check_treefire3d.mjs');
