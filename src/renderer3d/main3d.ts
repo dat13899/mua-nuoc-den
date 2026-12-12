@@ -52,6 +52,7 @@ import { FUEL3D, defaultTankFor, fuelStationsForZone, registerFuelInteracts, reg
 import { FIRE3D, applyDouse, fireCampfireWarnToast, fireHudText, fireMolotovToast, findHouseFire, isHouseBurnt, registerFireHourly, registerFireInteracts, registerFireSave, tryIgniteHouse, type FireHourlyHost, type FireInteractHost, type FireSaveHost, type HouseFire3D, type HouseFireStage } from './fire3d';
 import { nearestTree, registerTreeFireHourly, registerTreeFireSave, resolveLightningStrike, treeFireHudText, tryIgniteTree, type LightningFireHost, type TreeFire3D, type TreeFireHourlyHost, type TreeFireSaveHost } from './lightningfire3d';
 import { DSTREE_ENABLED } from './dstree3d';
+import { DSANIMAL_ENABLED, createDsAnimalMesh, hideDsAnimalInstance, setDsAnimalInstance } from './dsanimal3d';
 import { createDstreeTreeFireGroup } from './dstreefire3d';
 import { SKILLBOOKS3D, SKILLBOOK_SKILL_NAMES, applyReadingSession, freshSkillBooks3d, isSkillBookId, readingBlocker, registerSkillBooksSave, skillBookDef, skillBookProgressLabel, type SkillBooksSave, type SkillBooksSaveHost } from './skillbooks3d';
 import { BOILWATER3D, registerBoilWaterInteracts, taintedDrinkPoison3D, type BoilWaterInteractHost } from './boilwater3d';
@@ -3135,6 +3136,16 @@ zombieHeadMesh.castShadow = true;
 zombieBodyMesh.castShadow = true;
 zombieArmsMesh.castShadow = true;
 scene.add(zombieHeadMesh, zombieBodyMesh, zombieArmsMesh);
+// Đợt 37 dsanimal — billboard zombie 2D kiểu DS thay 3 mesh zombie khi
+// ?dsanimal=1 (mặc định TẮT → null, zombie 3D cũ giữ nguyên; +1 draw
+// call khi bật). Xác zombie + zombie chôn vẫn dùng mesh 3D cũ (xem vòng
+// zombie trong animate). Blob shadow dưới chân giữ nguyên qua
+// setZombieShadow (ghi vào headMesh, độc lập với thân/tay 3D).
+const dsZombieMesh = createDsAnimalMesh('zombie', MAX_ZOMBIES);
+if (dsZombieMesh) scene.add(dsZombieMesh);
+// Trạng thái slot zombie khi đang vẽ bằng billboard DS (3D đã giấu):
+// ZSLOT_DS = 4 — slot đã giấu 3D 1 lần, các frame sau chỉ ghi matrix DS.
+const ZSLOT_DS = 4;
 // O1b: trạng thái render từng slot zombie — 0 = chưa ghi lần nào
 // (mesh mới tạo có matrix identity ở gốc, frame đầu phải ghi hết;
 // Uint8Array khởi tạo toàn 0 nên không cần constant riêng), 1 = đang
@@ -14844,6 +14855,8 @@ function animate(): void {
         // Slot trống: giấu 1 lần rồi các frame sau bỏ qua.
         if (zombieSlotState[i] !== ZSLOT_HIDDEN) {
           hideZombieSlot(i);
+          // Đợt 37 dsanimal — giấu luôn billboard DS của slot này.
+          if (dsZombieMesh) hideDsAnimalInstance(dsZombieMesh, i);
           zombieSlotState[i] = ZSLOT_HIDDEN;
           zombieMatricesDirty = true;
         }
@@ -14859,6 +14872,8 @@ function animate(): void {
           // O1b: giấu 1 lần rồi bỏ qua (buried không đổi lại false).
           if (zombieSlotState[i] !== ZSLOT_HIDDEN) {
             hideZombieSlot(i);
+            // Đợt 37 dsanimal — giấu luôn billboard DS của slot này.
+            if (dsZombieMesh) hideDsAnimalInstance(dsZombieMesh, i);
             zombieSlotState[i] = ZSLOT_HIDDEN;
             zombieMatricesDirty = true;
           }
@@ -14867,6 +14882,9 @@ function animate(): void {
         // Xác nằm: thân + đầu + tay nằm ngang cạnh nhau. Tư thế tĩnh
         // (x/z/phase/scale không đổi sau khi chết) nên chỉ ghi 1 lần.
         if (zombieSlotState[i] !== ZSLOT_CORPSE) {
+          // Đợt 37 dsanimal — xác zombie giữ mesh 3D cũ (không có art
+          // xác 2D): giấu billboard DS của slot này rồi ghi xác 3D.
+          if (dsZombieMesh) hideDsAnimalInstance(dsZombieMesh, i);
           setZombiePart(zombieBodyMesh, i, zb.x, 0.22, zb.z, Math.PI / 2, zb.phase, 0, zb.scale);
           setZombiePart(zombieHeadMesh, i, zb.x + Math.sin(zb.phase) * 0.9, 0.22, zb.z + Math.cos(zb.phase) * 0.9, Math.PI / 2, zb.phase, 0, zb.scale);
           setZombiePart(zombieArmsMesh, i, zb.x - Math.sin(zb.phase) * 0.9, 0.22, zb.z - Math.cos(zb.phase) * 0.9, Math.PI / 2, zb.phase, 0, zb.scale);
@@ -14917,6 +14935,8 @@ function animate(): void {
         // O1b: giấu 1 lần rồi bỏ qua; lại gần thì nhánh else ghi lại.
         if (zombieSlotState[i] !== ZSLOT_HIDDEN) {
           hideZombieSlot(i);
+          // Đợt 37 dsanimal — giấu luôn billboard DS của slot này.
+          if (dsZombieMesh) hideDsAnimalInstance(dsZombieMesh, i);
           zombieSlotState[i] = ZSLOT_HIDDEN;
           zombieMatricesDirty = true;
         }
@@ -14925,25 +14945,42 @@ function animate(): void {
         const bob = Math.abs(Math.sin((debugFlags.freezeZombies ? 0 : elapsed * 5) + zb.phase)) * 0.12;
         const stepSwing = Math.sin((debugFlags.freezeZombies ? 0 : elapsed * 5) + zb.phase) * 0.1;
         const fwdX = Math.sin(yaw), fwdZ = Math.cos(yaw);
-        // Đợt 21 herostand: đầu giữ màu kind (da zombie), thân + tay
-        // mặc màu áo riêng theo zb.phase — zombie không còn toàn xanh.
-        const col = zb.hitFlash > 0 ? Z_FLASH : Z_COLORS[zb.kind];
-        const shirtCol = zb.hitFlash > 0 ? Z_FLASH : Z_SHIRTS[Math.abs(Math.floor(zb.phase)) % Z_SHIRTS.length];
-        // Thân khom về trước (nghiêng 0.22 rad) + nhún theo bước.
-        setZombiePart(zombieBodyMesh, i, zb.x, (0.78 * zb.scale) + bob, zb.z, 0.22, yaw, 0, zb.scale);
-        // Đầu hơi chúi về trước theo thân.
-        setZombiePart(zombieHeadMesh, i, zb.x + fwdX * 0.14 * zb.scale, (1.42 * zb.scale) + bob, zb.z + fwdZ * 0.14 * zb.scale, 0.35, yaw, 0, zb.scale);
-        // 2 tay giơ thẳng về phía trước, lắc nhẹ theo bước.
-        setZombiePart(zombieArmsMesh, i, zb.x + fwdX * 0.48 * zb.scale, (1.02 * zb.scale) + bob * 0.5 + stepSwing * 0.3, zb.z + fwdZ * 0.48 * zb.scale, 0, yaw, 0, zb.scale);
-        zombieHeadMesh.setColorAt(i, col);
-        zombieBodyMesh.setColorAt(i, shirtCol);
-        zombieArmsMesh.setColorAt(i, shirtCol);
-        // Blob shadow dưới chân, cập nhật mỗi frame theo zombie.
-        setZombieShadow(i, zb.x, zb.z, zb.scale);
-        zombieHeadMesh.setColorAt(ZOMBIE_SHADOW_OFFSET + i, Z_SHADOW);
-        zombieSlotState[i] = ZSLOT_VISIBLE;
-        zombieMatricesDirty = true;
-        zombieColorsDirty = true;
+        if (DSANIMAL_ENABLED && dsZombieMesh) {
+          // Đợt 37 dsanimal — zombie sống vẽ bằng billboard 2D: giấu 3
+          // mesh 3D 1 lần (state ZSLOT_DS), mỗi frame chỉ ghi matrix DS
+          // + blob shadow dưới chân. Xác vẫn mesh 3D (nhánh corpse
+          // trên). Nhược prototype: không có flash trắng khi trúng đòn
+          // (màu kind/áo + flash chỉ đổi ở mesh 3D cũ) — xem báo cáo.
+          if (zombieSlotState[i] !== ZSLOT_DS) {
+            hideZombieSlot(i);
+          }
+          setDsAnimalInstance(dsZombieMesh, i, 'zombie', zb.x, zb.z, bob, 1.8 * zb.scale);
+          setZombieShadow(i, zb.x, zb.z, zb.scale);
+          zombieHeadMesh.setColorAt(ZOMBIE_SHADOW_OFFSET + i, Z_SHADOW);
+          zombieSlotState[i] = ZSLOT_DS;
+          zombieMatricesDirty = true;
+          zombieColorsDirty = true;
+        } else {
+          // Đợt 21 herostand: đầu giữ màu kind (da zombie), thân + tay
+          // mặc màu áo riêng theo zb.phase — zombie không còn toàn xanh.
+          const col = zb.hitFlash > 0 ? Z_FLASH : Z_COLORS[zb.kind];
+          const shirtCol = zb.hitFlash > 0 ? Z_FLASH : Z_SHIRTS[Math.abs(Math.floor(zb.phase)) % Z_SHIRTS.length];
+          // Thân khom về trước (nghiêng 0.22 rad) + nhún theo bước.
+          setZombiePart(zombieBodyMesh, i, zb.x, (0.78 * zb.scale) + bob, zb.z, 0.22, yaw, 0, zb.scale);
+          // Đầu hơi chúi về trước theo thân.
+          setZombiePart(zombieHeadMesh, i, zb.x + fwdX * 0.14 * zb.scale, (1.42 * zb.scale) + bob, zb.z + fwdZ * 0.14 * zb.scale, 0.35, yaw, 0, zb.scale);
+          // 2 tay giơ thẳng về phía trước, lắc nhẹ theo bước.
+          setZombiePart(zombieArmsMesh, i, zb.x + fwdX * 0.48 * zb.scale, (1.02 * zb.scale) + bob * 0.5 + stepSwing * 0.3, zb.z + fwdZ * 0.48 * zb.scale, 0, yaw, 0, zb.scale);
+          zombieHeadMesh.setColorAt(i, col);
+          zombieBodyMesh.setColorAt(i, shirtCol);
+          zombieArmsMesh.setColorAt(i, shirtCol);
+          // Blob shadow dưới chân, cập nhật mỗi frame theo zombie.
+          setZombieShadow(i, zb.x, zb.z, zb.scale);
+          zombieHeadMesh.setColorAt(ZOMBIE_SHADOW_OFFSET + i, Z_SHADOW);
+          zombieSlotState[i] = ZSLOT_VISIBLE;
+          zombieMatricesDirty = true;
+          zombieColorsDirty = true;
+        }
       }
     }
     // O1b: chỉ upload buffer khi thực sự có matrix/color đổi trong frame.
@@ -14957,6 +14994,10 @@ function animate(): void {
       if (zombieBodyMesh.instanceColor) zombieBodyMesh.instanceColor.needsUpdate = true;
       if (zombieArmsMesh.instanceColor) zombieArmsMesh.instanceColor.needsUpdate = true;
     }
+    // Đợt 37 dsanimal — matrix billboard zombie đổi mỗi frame khi zombie
+    // di chuyển (không theo cờ dirty O1b của mesh 3D): upload luôn khi
+    // cờ bật (256 instance, prototype chấp nhận được).
+    if (dsZombieMesh) dsZombieMesh.instanceMatrix.needsUpdate = true;
 
     // S9: meta-population tick 1 lần/giây (dematerialize xa,
     // materialize gần, đánh dấu cell vừa thấy) — không chạy khi
