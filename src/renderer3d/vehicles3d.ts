@@ -15,6 +15,7 @@ import type { GameMap } from '../mapData';
 import { insideAnyWater } from '../zombies';
 import { glowOpacity } from './carparts3d';
 import { DSCAR_ENABLED } from './dscar3d';
+import { DSMOTORBIKE_ENABLED } from './dsmotorbike3d';
 import { registerInteract, type InteractCtx } from './interact3d';
 import { registerSaveFragment, type SaveCtx } from './save3d';
 
@@ -60,9 +61,10 @@ export interface Vehicle3D {
   trunk: TrunkItem[];
   /** Cụm khói hiện khi thân < 30 (hỏng nặng). */
   smoke: THREE.Group | null;
-  /** Đợt 42 dscar — màu thân xe (1 trong CAR_COLORS / BIKE_COLORS /
-   *  BICYCLE_COLORS theo kind): billboard DS tint theo màu này; xe
-   *  máy/xe đạp giữ mesh 3D nên màu đã nằm trong material. */
+  /** Đợt 42 dscar / đợt 43 dsmotorbike — màu thân xe (1 trong
+   *  CAR_COLORS / BIKE_COLORS / BICYCLE_COLORS theo kind): billboard
+   *  DS tint theo màu này; xe đạp giữ mesh 3D nên màu đã nằm trong
+   *  material. */
   colorHex: number;
   /** Material cụm đèn pha (chỉ ô tô có — buildCarMesh) để
    *  refreshLights() tắt/mờ khi đèn hỏng (feat-carparts). */
@@ -635,11 +637,13 @@ export class Vehicle3DManager {
       // main3d refreshDsCars): KHÔNG build thân/cabin/nóc/bánh/đèn 3D
       // nữa (group trống, chỉ còn khói + position/rotation — tick lái
       // vẫn cập nhật group như cũ, va chạm vẫn chặn bằng
-      // hitBuildingFast). Xe máy/xe đạp giữ mesh 3D cũ.
+      // hitBuildingFast). Đợt 43 dsmotorbike — xe máy cũng vậy
+      // (dsmotorbike3d.ts, main3d refreshDsMotorbikes): KHÔNG build
+      // khung/yên/tay lái/bánh 3D nữa. Xe đạp giữ mesh 3D cũ.
       const built = kind === 'car' && !DSCAR_ENABLED ? buildCarMesh(col) : null;
       const group = built ? built.group
         : kind === 'car' ? new THREE.Group()
-        : kind === 'motorbike' ? buildMotorbikeMesh(col) : buildBicycleMesh(col);
+        : kind === 'motorbike' ? (DSMOTORBIKE_ENABLED ? new THREE.Group() : buildMotorbikeMesh(col)) : buildBicycleMesh(col);
       // Chỉ ô tô có cụm đèn pha phát sáng (xe máy/xe đạp: null).
       const headlightGlow = built ? built.glowMat : null;
       group.position.set(x, 0.14, z);
