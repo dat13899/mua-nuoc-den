@@ -1363,6 +1363,14 @@ export class Autotest3D {
         const d = Math.hypot(dx, dz) || 1;
         rabbit.x = px + (dx / d) * 5; rabbit.z = pz + (dz / d) * 5;
         rabbit.state = 'sleep'; rabbit.sleepT = 600;
+        // Đợt 39 — ban đêm: hươu thứ hai ngủ (deerSleep) để chụp kiểm
+        // mắt pose ngủ; ban ngày tick đánh thức thú ngủ nên không xếp
+        // ngủ ban ngày được (animals3d: !isNight → tỉnh). Dời hươu
+        // lại gần người chơi (9,4m) ĐỒNG BỘ với đặt pose ngủ (không
+        // tick ở giữa) nên hươu không kịp bỏ chạy lúc thức ở 9,4m;
+        // lúc ngủ bán kính dọa còn 8m (người) / 6m (zombie) — 9,4m
+        // và 11,6m (cách zbNear) đều ngoài.
+        if (deer2) { deer2.x = px - 8; deer2.z = pz + 5; deer2.state = 'sleep'; deer2.sleepT = 600; }
       } else {
         rabbit.x = px - 8.5; rabbit.z = pz - 8.5;
         rabbit.tx = rabbit.x; rabbit.tz = rabbit.z; rabbit.retarget = 600;
@@ -1372,6 +1380,7 @@ export class Autotest3D {
       if ((ce['dsanimal-deerGraze'] ?? 0) < 1) return fail(`xếp hươu gặm cỏ mà không thấy billboard deerGraze (đếm được ${JSON.stringify(ce)})`);
       if ((ce['dsanimal-zombie'] ?? 0) < 1) return fail(`xếp zombie gần mà không thấy billboard zombie (đếm được ${JSON.stringify(ce)})`);
       if (eye === 'night' && (ce['dsanimal-rabbitSleep'] ?? 0) < 1) return fail(`xếp thỏ ngủ (23:00) mà không thấy billboard rabbitSleep (đếm được ${JSON.stringify(ce)})`);
+      if (eye === 'night' && deer2 && (ce['dsanimal-deerSleep'] ?? 0) < 1) return fail(`xếp hươu ngủ (23:00) mà không thấy billboard deerSleep (đếm được ${JSON.stringify(ce)})`);
       if (eye === 'day' && (ce['dsanimal-rabbit'] ?? 0) < 1) return fail(`xếp thỏ đứng mà không thấy billboard rabbit (đếm được ${JSON.stringify(ce)})`);
       if (eye === 'day' && deer2 && (ce['dsanimal-deer'] ?? 0) < 1) return fail(`xếp hươu đứng mà không thấy billboard deer (đếm được ${JSON.stringify(ce)})`);
       // 4 zombie ở 4 hướng chính cách người chơi 2,5m (để 1 ảnh chụp
@@ -1415,8 +1424,29 @@ export class Autotest3D {
       }
       document.body.dataset.dsanimalDiag = diag.join(' | ');
       delete document.body.dataset.dsanimalReady;
+      // Đợt 39 — xác sau 240s chờ chụp: zombie đã chém chết trước đó
+      // để lại xác lục được (billboard zombieCorpse — xác hết hạn sau
+      // 3 ngày game nên vẫn còn); giết thêm thỏ + hươu để có xác thú
+      // chụp kiểm mắt — dời 2 con lại gần người chơi trước khi giết
+      // (xác ở 4m, chụp được cả ở cự ly chơi lẫn dí sát; xác ở 20m
+      // như vị trí cũ thì quá nhỏ trong ảnh). Dời + giết đồng bộ
+      // trong 1 block (không await ở giữa) để thú không kịp bỏ chạy
+      // vì zombie đóng băng ở gần.
       ce = countDs();
-      return atOk(`?dsanimal=1&eyeshot=${eye}: billboard thỏ ${eye === 'night' ? 'ngủ' : 'đứng'} ${ce[eye === 'night' ? 'dsanimal-rabbitSleep' : 'dsanimal-rabbit'] ?? 0} / hươu gặm cỏ ${ce['dsanimal-deerGraze'] ?? 0} / zombie ${ce['dsanimal-zombie'] ?? 0}${eye === 'day' ? ` (trước ${ce['dsanimal-zombie-front'] ?? 0} / sau ${ce['dsanimal-zombie-back'] ?? 0} / trái ${ce['dsanimal-zombie-left'] ?? 0} / phải ${ce['dsanimal-zombie-right'] ?? 0})` : ''}; chém katana chết zombie billboard 1 HP ở 2m`);
+      if ((ce['dsanimal-zombieCorpse'] ?? 0) < 1) return fail(`đã chém chết zombie billboard mà không thấy billboard xác zombie nào (đếm được ${JSON.stringify(ce)})`);
+      rabbit.x = px + 4; rabbit.z = pz + 1;
+      deer.x = px - 4; deer.z = pz + 1;
+      const rabbitDeadEye = this.sim.worldMgr.hitAnimalNear(rabbit.x, rabbit.z, 0.1, 999);
+      const deerDeadEye = this.sim.worldMgr.hitAnimalNear(deer.x, deer.z, 0.1, 999);
+      await this.autotestFrames(3);
+      ce = countDs();
+      if (rabbitDeadEye !== 'rabbit' || (ce['dsanimal-rabbitCorpse'] ?? 0) < 1) return fail(`giết thỏ mà không thấy billboard xác thỏ (trả về ${rabbitDeadEye}, đếm được ${JSON.stringify(ce)})`);
+      if (deerDeadEye !== 'deer' || (ce['dsanimal-deerCorpse'] ?? 0) < 1) return fail(`giết hươu mà không thấy billboard xác hươu (trả về ${deerDeadEye}, đếm được ${JSON.stringify(ce)})`);
+      // Vị trí xác + hươu ngủ cho driver chụp (dataset, đọc sau khi
+      // marker này xuất hiện — lúc đó test đã PASS, xác còn nguyên).
+      document.body.dataset.dsanimalCorpse = JSON.stringify({ zombieCorpse: [px, pz + 2], rabbitCorpse: [px + 4, pz + 1], deerCorpse: [px - 4, pz + 1], deerSleep: eye === 'night' && deer2 ? [deer2.x, deer2.z] : null });
+      ce = countDs();
+      return atOk(`?dsanimal=1&eyeshot=${eye}: billboard thỏ ${eye === 'night' ? 'ngủ' : 'đứng'} ${ce[eye === 'night' ? 'dsanimal-rabbitSleep' : 'dsanimal-rabbit'] ?? 0} / hươu gặm cỏ ${ce['dsanimal-deerGraze'] ?? 0} / zombie ${ce['dsanimal-zombie'] ?? 0}${eye === 'day' ? ` (trước ${ce['dsanimal-zombie-front'] ?? 0} / sau ${ce['dsanimal-zombie-back'] ?? 0} / trái ${ce['dsanimal-zombie-left'] ?? 0} / phải ${ce['dsanimal-zombie-right'] ?? 0})` : ''}; chém katana chết zombie billboard 1 HP ở 2m; xác zombie ${ce['dsanimal-zombieCorpse'] ?? 0} / xác thỏ ${ce['dsanimal-rabbitCorpse'] ?? 0} / xác hươu ${ce['dsanimal-deerCorpse'] ?? 0}${eye === 'night' ? ` / hươu ngủ ${ce['dsanimal-deerSleep'] ?? 0}` : ''}`);
     }
     // 1) Hươu gặm cỏ ban ngày: đặt state trực tiếp (bỏ qua roll cỏ),
     // tick giữ nguyên graze cho tới khi hết grazeT (25s thật). Đặt hươu
@@ -1452,6 +1482,13 @@ export class Autotest3D {
       const i = this.sim.zombies.indexOf(zb);
       if (i >= 0) this.sim.zombies.splice(i, 1);
     }
+    // 3a) Đợt 39 — zombie chết để lại xác LỤC ĐƯỢC vẽ bằng billboard
+    // xác zombie 2D (onZombieKilled → addCorpseForZombie →
+    // refreshCorpseVisuals ghi billboard đồng bộ; xác ở (px, pz+2)
+    // trước mặt người chơi).
+    await this.autotestFrames(3);
+    c = countDs();
+    if ((c['dsanimal-zombieCorpse'] ?? 0) < 1) return fail(`chém chết zombie mà không thấy billboard xác zombie nào (đếm được ${JSON.stringify(c)})`);
     // 3b) Đợt 38 — flash trắng khi zombie trúng đòn: zombie 70 HP ở
     // 2,0m trước mặt, đặt hitFlash=5 trực tiếp (bỏ qua timing đòn
     // 0,14s — đường combat→hitFlash là code cũ không đổi), chờ 2 frame
@@ -1492,9 +1529,19 @@ export class Autotest3D {
     rabbit.x = px + 20; rabbit.z = pz;
     rabbit.state = 'sleep';
     rabbit.sleepT = 300;
+    // Đợt 39 — hươu ngủ vẽ bằng billboard deerSleep (ban đêm, sleepT
+    // đủ dài; hươu con ngủ nếu có thì dùng texture hươu thu nhỏ 0,52m
+    // — chỉ đặt, không assert riêng: hươu con đi theo mẹ nên pose
+    // không chắc chắn).
+    deer.x = px + 20; deer.z = pz;
+    deer.state = 'sleep';
+    deer.sleepT = 300;
+    const fawn = live('fawn')[0];
+    if (fawn) { fawn.state = 'sleep'; fawn.sleepT = 300; }
     await this.autotestFrames(3);
     c = countDs();
     if ((c['dsanimal-rabbitSleep'] ?? 0) < 1) return fail(`thỏ đang ngủ (23:00) mà không thấy instance billboard rabbitSleep nào (đếm được ${JSON.stringify(c)})`);
+    if ((c['dsanimal-deerSleep'] ?? 0) < 1) return fail(`hươu đang ngủ (23:00) mà không thấy instance billboard deerSleep nào (đếm được ${JSON.stringify(c)})`);
     // 5) Thỏ đứng / hươu đứng vẫn có billboard (thỏ ngủ + hươu gặm cỏ đã
     // chiếm 1 slot mỗi loại; cần thêm 1 con đứng mỗi loại).
     const rabbit2 = live('rabbit').find((a) => a !== rabbit);
@@ -1504,8 +1551,21 @@ export class Autotest3D {
     c = countDs();
     if ((c['dsanimal-rabbit'] ?? 0) < 1) return fail(`thỏ đứng mà không thấy instance billboard rabbit nào (đếm được ${JSON.stringify(c)})`);
     if ((c['dsanimal-deer'] ?? 0) < 1) return fail(`hươu đứng mà không thấy instance billboard deer nào (đếm được ${JSON.stringify(c)})`);
+    // 6) Đợt 39 — xác thú vẽ bằng billboard theo loài: giết 1 thỏ + 1
+    // hươu bằng hitAnimalNear (đường chết thật trong game — xác hiện
+    // chỗ con vật ngã; [E] lóc thịt như cũ). Bắn 0,1m quanh đúng tọa
+    // độ con vật (con vật ở tâm, khoảng cách 0) để không chạm hươu
+    // con đi theo mẹ gần đó.
+    const rabbitDead = this.sim.worldMgr.hitAnimalNear(rabbit.x, rabbit.z, 0.1, 999);
+    await this.autotestFrames(3);
     c = countDs();
-    return atOk(`?dsanimal=1: billboard thú/zombie hiện đúng pose — thỏ đứng ${c['dsanimal-rabbit'] ?? 0} / thỏ ngủ ${c['dsanimal-rabbitSleep'] ?? 0} / hươu đứng ${c['dsanimal-deer'] ?? 0} / hươu gặm cỏ ${c['dsanimal-deerGraze'] ?? 0} / zombie ${c['dsanimal-zombie'] ?? 0}; chém katana chết zombie billboard 1 HP ở 2m; flash trắng khi trúng đòn OK`);
+    if (rabbitDead !== 'rabbit' || (c['dsanimal-rabbitCorpse'] ?? 0) < 1) return fail(`giết thỏ bằng hitAnimalNear mà không thấy billboard xác thỏ nào (trả về ${rabbitDead}, đếm được ${JSON.stringify(c)})`);
+    const deerDead = this.sim.worldMgr.hitAnimalNear(deer.x, deer.z, 0.1, 999);
+    await this.autotestFrames(3);
+    c = countDs();
+    if (deerDead !== 'deer' || (c['dsanimal-deerCorpse'] ?? 0) < 1) return fail(`giết hươu bằng hitAnimalNear mà không thấy billboard xác hươu nào (trả về ${deerDead}, đếm được ${JSON.stringify(c)})`);
+    c = countDs();
+    return atOk(`?dsanimal=1: billboard thú/zombie hiện đúng pose — thỏ đứng ${c['dsanimal-rabbit'] ?? 0} / thỏ ngủ ${c['dsanimal-rabbitSleep'] ?? 0} / hươu đứng ${c['dsanimal-deer'] ?? 0} / hươu gặm cỏ ${c['dsanimal-deerGraze'] ?? 0} / hươu ngủ ${c['dsanimal-deerSleep'] ?? 0} / xác thỏ ${c['dsanimal-rabbitCorpse'] ?? 0} / xác hươu ${c['dsanimal-deerCorpse'] ?? 0} / xác zombie ${c['dsanimal-zombieCorpse'] ?? 0} / zombie ${c['dsanimal-zombie'] ?? 0}; chém katana chết zombie billboard 1 HP ở 2m; flash trắng khi trúng đòn OK`);
   }
 
   async autotestTreefire(): Promise<AutotestOutcome> {

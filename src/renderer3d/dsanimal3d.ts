@@ -41,9 +41,22 @@
 // Blob shadow cho thú DS (thú DS đợt 37 chưa có — mesh 3D bị giấu nên
 // mất cả bóng thật): 1 InstancedMesh đĩa tròn chung cho mọi thú billboard
 // (xem createDsAnimalBlobMesh), caller ghi theo slot thú sống.
-// Hươu/hươu con NGỦ không có art riêng: giữ mesh 3D cũ (roll π/2) cho
-// pose ngủ — xem world3d.ts. Xác thú giữ mesh 3D cũ. Xác zombie giữ
-// mesh 3D cũ (nằm ngang) — xem main3d.ts.
+// Đợt 39 việc duy nhất — hươu NGỦ + XÁC thú/zombie 2D (user duyệt hết
+// 14:25 2026-12-12, "Duyệt hết, đưa vào game luôn đi"): hươu ngủ thay
+// nhánh 3D roll π/2 ở world3d.ts; xác thú theo c.kind ở vòng carcass
+// (hươu con dùng texture hươu thu nhỏ 0,55× như hươu con đứng); xác
+// zombie lục được thay hộp+cầu ở main3d.ts (refreshCorpseVisuals) +
+// xác slot chưa chôn (ZSLOT_CORPSE) cũng vẽ billboard cho nhất quán DS.
+// 4 texture mới đã tách nền PIL + bleed mép bằng
+// scripts/ds-texture-process.py (chạy lại trên file repo: 0 pixel đổi —
+// process-sleep.py đợt 38 đã solidify y hệt; số trắng-ria còn lại là
+// màu art thật: răng trắng / mắt nhạt / lông bụng kem — composite nền
+// tối đã nhìn bằng mắt, không quầng trắng): hươu ngủ whiteF 582 /
+// whiteVis 197; xác hươu 275 / 116; xác thỏ 1210 / 314 (kém nhất,
+// phần lớn là lông bụng kem + răng trắng); xác zombie 395 / 366
+// (chủ yếu răng trắng trong art, chỉ 4 pixel ở ria ngoài).
+// Blob shadow dưới xác/ngủ: dùng chung dsAnimalBlobMesh (world3d) +
+// blob riêng cho xác zombie lục được (main3d) — khỏi "lơ lửng".
 //
 // Chiều cao (mét, khớp bounding box 3D cũ — xem world3d.ts):
 // - thỏ đứng 0,55 (silhouette cũ: đỉnh tai ~0,58); thỏ ngủ 0,32 (nằm
@@ -51,6 +64,14 @@
 //   1,27 — art vẽ sừng/cổ dài kiểu DS nên lấy 1,50 cho khỏi lùn, mắt
 //   kiểm chứng); hươu gặm cỏ 1,05 (lưng ~1,0); hươu con 0,80;
 //   zombie 1,80 (thân 3D cũ ~1,75).
+// - Đợt 39: hươu ngủ 0,95 (nằm cuộn, art cao ~thân + sừng dựng — sừng
+//   vẫn dựng trong khi đầu gác đất, đã duyệt, chỉ gượng nếu soi kỹ);
+//   xác hươu 0,60 (thân nằm + vũng máu, hộp xác 3D cũ dài 1,7m thì
+//   billboard rộng 0,60×1,913 ≈ 1,15m — hơi ngắn hơn hộp cũ nhưng
+//   khớp art, mắt kiểm chứng); xác thỏ 0,25 (hộp xác 3D cũ ~0,3m);
+//   xác zombie 0,65 (hộp xác lục được cũ 1,7×0,6m thì billboard rộng
+//   0,65×2,322 ≈ 1,51m — hơi ngắn hơn hộp cũ nhưng khớp art).
+//   Hươu con ngủ/xác dùng texture hươu thu nhỏ 0,55× (0,52m / 0,33m).
 //
 // Node-safe: như dstree3d.ts — không chạm window/document/TextureLoader
 // ở top-level; texture chỉ load trong createDsAnimalMesh (chỉ chạy trong
@@ -71,8 +92,12 @@ export const DS_ANIMAL_HEIGHT = {
   rabbitSleep: 0.32,
   deer: 1.5,
   deerGraze: 1.05,
+  deerSleep: 0.95,
+  deerCorpse: 0.6,
+  rabbitCorpse: 0.25,
   fawn: 0.8,
   zombie: 1.8,
+  zombieCorpse: 0.65,
 } as const;
 
 /** Tỉ lệ rộng/cao đo từ PNG đã xử lý (bbox alpha>30, xem
@@ -83,8 +108,12 @@ export const DS_ANIMAL_ASPECT = {
   rabbitSleep: 1.147,
   deer: 0.464,
   deerGraze: 1.374,
+  deerSleep: 1.14,
+  deerCorpse: 1.913,
+  rabbitCorpse: 1.279,
   fawn: 0.464, // hươu con dùng texture hươu đứng
   zombie: 0.513,
+  zombieCorpse: 2.322,
 } as const;
 
 export type DsAnimalKey = keyof typeof DS_ANIMAL_HEIGHT;
@@ -144,8 +173,12 @@ const DS_ANIMAL_FILE: Record<DsAnimalKey, string> = {
   rabbitSleep: 'dsanimal-rabbit-sleep.png',
   deer: 'dsanimal-deer.png',
   deerGraze: 'dsanimal-deer-graze.png',
+  deerSleep: 'dsanimal-deer-sleep.png',
+  deerCorpse: 'dsanimal-deer-corpse.png',
+  rabbitCorpse: 'dsanimal-rabbit-corpse.png',
   fawn: 'dsanimal-deer.png',
   zombie: 'dsanimal-zombie.png',
+  zombieCorpse: 'dsanimal-zombie-corpse.png',
 };
 
 const texByKey = new Map<string, THREE.Texture>();
