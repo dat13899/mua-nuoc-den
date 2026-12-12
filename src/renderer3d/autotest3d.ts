@@ -38,7 +38,7 @@ import type { City3DBuildResult } from './cityMesh';
 import { buildingColors3D, CITY_BAND_H, CITY_BAND_OFF, CURB_H, hash01, LAMP_GLOW_VERTS, LIT_COLORS_3D, LIT_WINDOW_VERTS, PHOENIX_RED, planCityDetails, planStreetDetails, ROAD_DROP } from './cityMesh';
 import { DSTREE_ENABLED } from './dstree3d';
 import { DSTREE_FIRE_FILE, DSTREE_FIRE_FLAME_H } from './dstreefire3d';
-import { DSHOUSE_ENABLED, DS_FURN_SPRITE_KINDS } from './dshouse3d';
+import { DSHOUSE_ENABLED, DSHOUSE_DECAL_OFF, DS_FURN_SPRITE_KINDS } from './dshouse3d';
 import { PARKED_CAR_OFFSET } from './streetprops3d';
 import { SHOP_TYPES, SHOP_SIGNLESS_CATS, planShopFrontProps, shopKindForCat } from './shopsigns3d';
 import { planStreetSigns, streetSignAtlasLayout } from './streetsigns3d';
@@ -607,6 +607,15 @@ export type AutotestOutcome = { ok: boolean; detail: string };
 const atOk = (detail = ''): AutotestOutcome => ({ ok: true, detail });
 const atFail = (detail: string): AutotestOutcome => ({ ok: false, detail });
 
+/** Đợt 35 dsdefault — trần drawCallsEst cho group thành phố Hoàng Cầu
+ *  (= số child của group, cityMesh.ts). DS bật mặc định: +3 child so
+ *  với 23 cũ (3 mesh tường biến thể + 1 group decal + 1 group billboard
+ *  cây, trừ 2 mesh cây 3D thân + tán không còn build). Đo thật bằng
+ *  autotest nightwindows không cờ trên nhánh feat-dsdefault35:
+ *  drawCallsEst 26. Mọi test pin trần này dùng chung const để khỏi
+ *  lệch nhau. */
+const CITY_DRAW_CALLS_CAP = 26;
+
 const AUTOTEST_FORAGE_ITEMS = ['berries', 'mushroom', 'mushroom_toxic', 'herbs', 'lemongrass', 'branch', 'stone', 'worm'] as const;
 
 export class Autotest3D {
@@ -1128,10 +1137,11 @@ export class Autotest3D {
 
   async autotestDsgraphics(): Promise<AutotestOutcome> {
     // Đợt 30: hệ đồ họa lai 2D kiểu Don't Starve — cờ đọc lúc boot nên
-    // test này rẽ nhánh theo cờ có mặt trong URL: boot có cờ thì assert
-    // đồ 2D xuất hiện, boot không cờ thì assert game mặc định không đổi
-    // (không có mesh DS nào trong scene). Chạy 2 lần: 1 lần
-    // ?dstree=1&dshouse=1, 1 lần không cờ.
+    // test này rẽ nhánh theo cờ: DS BẬT MẶC ĐỊNH từ đợt 35 (không cờ
+    // vẫn assert đồ 2D xuất hiện), chỉ opt-out ?dstree=0&dshouse=0
+    // mới assert không có mesh DS nào (về look 3D cũ). Chạy 2 lần:
+    // 1 lần không cờ, 1 lần ?dstree=0&dshouse=0 (chạy ?dstree=1&
+    // dshouse=1 vẫn qua nhánh bật như trước).
     // Đợt 31 việc 3: đếm decal theo từng loại (win/door/railing/sign)
     // để khóa việc lan can + biển đã xác nhận bằng mắt — một loại bị
     // rớt khỏi decalSpots là test đỏ ngay thay vì chỉ đếm tổng.
@@ -1171,40 +1181,50 @@ export class Autotest3D {
       return { billboards, wall, wallSrcs, decals, furn, kinds };
     };
     if (!DSTREE_ENABLED && !DSHOUSE_ENABLED) {
-      // Nhánh mặc định: cờ tắt, scene không được có mesh DS nào.
+      // Nhánh opt-out (?dstree=0&dshouse=0): về look 3D cũ, scene
+      // không được có mesh DS nào.
       const c = countDs();
-      if (c.billboards > 0) return atFail(`không cờ mà vẫn có ${c.billboards} billboard cây trong scene`);
-      if (c.wall > 0 || c.decals > 0) return atFail(`không cờ mà vẫn có tường/decal 2D trong scene (tường ${c.wall}, decal ${c.decals})`);
-      if (c.furn > 0) return atFail(`không cờ mà vẫn có ${c.furn} sprite nội thất trong scene`);
-      return atOk('không cờ: game mặc định không đổi (không có billboard cây / tường / decal / sprite nội thất 2D)');
+      if (c.billboards > 0) return atFail(`opt-out mà vẫn có ${c.billboards} billboard cây trong scene`);
+      if (c.wall > 0 || c.decals > 0) return atFail(`opt-out mà vẫn có tường/decal 2D trong scene (tường ${c.wall}, decal ${c.decals})`);
+      if (c.furn > 0) return atFail(`opt-out mà vẫn có ${c.furn} sprite nội thất trong scene`);
+      return atOk('opt-out ?dstree=0&dshouse=0: về look 3D cũ (không có billboard cây / tường / decal / sprite nội thất 2D)');
     }
-    // Nhánh có cờ: từng hệ bật phải xuất hiện trong scene thật.
+    // Nhãn cho kết quả: chạy với ?dstree=1/?dshouse=1 thì ghi cờ,
+    // không cờ thì ghi mặc định (DS bật mặc định từ đợt 35).
+    const onLabel = (() => {
+      const q = new URLSearchParams(window.location.search);
+      const parts: string[] = [];
+      if (q.get('dstree') === '1') parts.push('?dstree=1');
+      if (q.get('dshouse') === '1') parts.push('?dshouse=1');
+      return parts.length > 0 ? parts.join('&') : 'mặc định (không cờ)';
+    })();
+    // Nhánh DS bật (mặc định hoặc có cờ): từng hệ bật phải xuất hiện trong scene thật.
     const c = countDs();
     if (DSTREE_ENABLED && c.billboards === 0) {
-      return atFail('bật ?dstree=1 mà không thấy billboard cây nào (group dstree-billboards rỗng/vắng)');
+      return atFail('DS bật mà không thấy billboard cây nào (group dstree-billboards rỗng/vắng)');
     }
     if (DSHOUSE_ENABLED && c.wall === 0) {
-      return atFail('bật ?dshouse=1 mà không thấy mesh tường 2D nào (map dswall-tile vắng)');
+      return atFail('DS bật mà không thấy mesh tường 2D nào (map dswall-tile vắng)');
     }
     // Đợt 31: 3 biến thể tile xen kẽ — phải có đúng 3 mesh tường với
     // 3 texture khác nhau (không thì xen kẽ hỏng, về lại 1 tile).
     if (DSHOUSE_ENABLED && c.wall !== 3) {
-      return atFail(`bật ?dshouse=1 mà chỉ có ${c.wall} mesh tường 2D (đợt 31 cần đúng 3, 1/biến thể tile)`);
+      return atFail(`DS bật mà chỉ có ${c.wall} mesh tường 2D (đợt 31 cần đúng 3, 1/biến thể tile)`);
     }
     if (DSHOUSE_ENABLED && c.wallSrcs.size !== 3) {
-      return atFail(`bật ?dshouse=1 mà chỉ có ${c.wallSrcs.size} texture tường khác nhau (đợt 31 cần đúng 3 tile)`);
+      return atFail(`DS bật mà chỉ có ${c.wallSrcs.size} texture tường khác nhau (đợt 31 cần đúng 3 tile)`);
     }
     if (DSHOUSE_ENABLED && c.decals === 0) {
-      return atFail('bật ?dshouse=1 mà không thấy decal tường nào (cửa sổ/cửa/lan can/biển vắng)');
+      return atFail('DS bật mà không thấy decal tường nào (cửa sổ/cửa/lan can/biển vắng)');
     }
     if (DSHOUSE_ENABLED) {
       // Đợt 31 việc 3: từng loại decal phải có mặt — lan can + biển đã
       // xác nhận bằng mắt ở nhà bIdx 61 Hoàng Cầu (mặt tiền cửa/biển/
       // lan can cùng tường, biển y 3.05, lan can y 4.23).
-      if (c.kinds.win === 0) return atFail('bật ?dshouse=1 mà không thấy decal cửa sổ nào (dswall-win vắng)');
-      if (c.kinds.door === 0) return atFail('bật ?dshouse=1 mà không thấy decal cửa nào (dswall-door vắng)');
-      if (c.kinds.railing === 0) return atFail('bật ?dshouse=1 mà không thấy decal lan can nào (dswall-railing vắng)');
-      if (c.kinds.sign === 0) return atFail('bật ?dshouse=1 mà không thấy decal biển nào (dswall-sign vắng)');
+      if (c.kinds.win === 0) return atFail('DS bật mà không thấy decal cửa sổ nào (dswall-win vắng)');
+      if (c.kinds.door === 0) return atFail('DS bật mà không thấy decal cửa nào (dswall-door vắng)');
+      if (c.kinds.railing === 0) return atFail('DS bật mà không thấy decal lan can nào (dswall-railing vắng)');
+      if (c.kinds.sign === 0) return atFail('DS bật mà không thấy decal biển nào (dswall-sign vắng)');
     }
     if (DSHOUSE_ENABLED) {
       // Sprite nội thất: vào nhà có đồ đã có sprite (tv/table/stove/
@@ -1227,17 +1247,18 @@ export class Autotest3D {
       act.group.traverse((o) => {
         if ((o as unknown as { userData?: { dsSprite?: boolean } }).userData?.dsSprite) sprites++;
       });
-      if (sprites === 0) return atFail('bật ?dshouse=1 mà vào nhà không thấy sprite nội thất nào (userData.dsSprite vắng)');
-      return atOk(`?dstree=1&?dshouse=1: ${c.billboards} billboard cây + tường 2D + ${c.decals} decal (cửa sổ ${c.kinds.win} / cửa ${c.kinds.door} / lan can ${c.kinds.railing} / biển ${c.kinds.sign}) + ${sprites} sprite nội thất trong nhà`);
+      if (sprites === 0) return atFail('DS bật mà vào nhà không thấy sprite nội thất nào (userData.dsSprite vắng)');
+      return atOk(`${onLabel}: ${c.billboards} billboard cây + tường 2D + ${c.decals} decal (cửa sổ ${c.kinds.win} / cửa ${c.kinds.door} / lan can ${c.kinds.railing} / biển ${c.kinds.sign}) + ${sprites} sprite nội thất trong nhà`);
     }
-    return atOk(`?dstree=1: ${c.billboards} billboard cây trong scene`);
+    return atOk(`${onLabel}: ${c.billboards} billboard cây trong scene`);
   }
 
   async autotestTreefire(): Promise<AutotestOutcome> {
     // Đợt 31: cây cháy 2D — đốt 1 cây thật bằng hook igniteTreeFire,
-    // rồi rẽ nhánh theo cờ ?dstree=1 (boot có cờ thì visual lửa phải
-    // là sprite billboard dstree-fire, boot không cờ thì không có
-    // group lửa 2D nào — game mặc định giữ cone 3D cũ). Cuối test tua
+    // rồi rẽ nhánh theo cờ dstree (DS bật mặc định từ đợt 35 thì
+    // visual lửa phải là sprite billboard dstree-fire, opt-out
+    // ?dstree=0 thì không có group lửa 2D nào — giữ cone 3D cũ).
+    // Cuối test tua
     // 3h game: cây cháy hết 3h thì tắt hẳn (LIGHTNINGFIRE3D).
     if (!this.sim.currentMap) return atFail('không có map đang load');
     const trees = planCityDetails(this.sim.currentMap).trees;
@@ -1272,19 +1293,19 @@ export class Autotest3D {
       }
     });
     if (DSTREE_ENABLED) {
-      if (dsGroups === 0) return atFail('bật ?dstree=1 mà cây cháy không có group lửa 2D nào (userData.dsTreeFire vắng — vẫn cone 3D cũ?)');
-      if (flames === 0) return atFail('bật ?dstree=1 mà không thấy sprite lửa dstree-fire nào trên cây cháy');
+      if (dsGroups === 0) return atFail('DS bật mà cây cháy không có group lửa 2D nào (userData.dsTreeFire vắng — vẫn cone 3D cũ?)');
+      if (flames === 0) return atFail('DS bật mà không thấy sprite lửa dstree-fire nào trên cây cháy');
       if (Math.abs(flameH - DSTREE_FIRE_FLAME_H) > 0.01) return atFail(`sprite lửa cao ${flameH}m, mong đợi ${DSTREE_FIRE_FLAME_H}m (khớp cone 3D cũ)`);
       if (!flamePosOk) return atFail(`sprite lửa ở (${flamePos.x.toFixed(1)}, ${flamePos.z.toFixed(1)}) thay vì tại cây cháy (${t.x.toFixed(1)}, ${t.z.toFixed(1)}) — billboard bỏ qua modelMatrix?`);
     } else {
-      if (dsGroups > 0 || flames > 0) return atFail(`không cờ mà vẫn có ${dsGroups} group lửa 2D / ${flames} sprite lửa trên cây cháy`);
+      if (dsGroups > 0 || flames > 0) return atFail(`opt-out ?dstree=0 mà vẫn có ${dsGroups} group lửa 2D / ${flames} sprite lửa trên cây cháy`);
     }
     // Cây cháy 3 giờ game rồi tắt hẳn (treeBurnHours).
     this.h.debug.advanceClockNatural(180);
     if (this.h.treeFireCount() !== 0) return atFail(`tua 3h mà cây vẫn cháy (treeFireCount = ${this.h.treeFireCount()}, mong đợi 0)`);
     return atOk(DSTREE_ENABLED
-      ? `?dstree=1: cây cháy hiện sprite lửa 2D dstree-fire cao ${DSTREE_FIRE_FLAME_H}m + tắt hẳn sau 3h game`
-      : 'không cờ: cây cháy giữ visual 3D cũ (không có group lửa 2D) + tắt hẳn sau 3h game');
+      ? `${new URLSearchParams(window.location.search).get('dstree') === '1' ? '?dstree=1' : 'mặc định (không cờ)'}: cây cháy hiện sprite lửa 2D dstree-fire cao ${DSTREE_FIRE_FLAME_H}m + tắt hẳn sau 3h game`
+      : 'opt-out ?dstree=0: cây cháy giữ visual 3D cũ (không có group lửa 2D) + tắt hẳn sau 3h game');
   }
 
   async autotestBicycle(): Promise<AutotestOutcome> {
@@ -9650,11 +9671,28 @@ export class Autotest3D {
     }
     // 4) Trong scene: cây vỉa hè đã gộp vào 2 InstancedMesh cây,
     // xe đỗ đã vẽ vào mesh batched b2-streetprops, +0 draw call.
+    // Đợt 35 dsdefault: DS bật thì không còn 2 mesh thân/tán 3D —
+    // cây là billboard trong group dstree-billboards (5 mẫu
+    // PlaneGeometry, tổng instance = số cây) + 1 mesh bóng blob
+    // CircleGeometry (count = số cây).
     const kept = this.h.cityResult.trees.filter((t) => t.source === 'street').length;
     if (kept < 500) return atFail(`buildCity3D chỉ giữ ${kept} cây vỉa hè (< 500)`);
     let streetMesh: THREE.Mesh | null = null;
     let treeMeshCount = 0;
+    let billboardTrees = 0;
+    let blobCount = 0;
     this.h.cityResult.group.traverse((o) => {
+      // Group billboard PHẢI đếm trước khi return mesh — Group không
+      // có isMesh nên return sớm ở dưới sẽ bỏ qua nó (bug lần đầu).
+      if (o.name === 'dstree-billboards') {
+        o.traverse((c) => {
+          const bim = c as unknown as THREE.InstancedMesh;
+          if (!bim.isInstancedMesh) return;
+          if (bim.geometry.type === 'PlaneGeometry') billboardTrees += bim.count;
+          else if (bim.geometry.type === 'CircleGeometry') blobCount = bim.count;
+        });
+        return;
+      }
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       if (mesh.name === 'b2-streetprops') streetMesh = mesh;
@@ -9667,8 +9705,11 @@ export class Autotest3D {
     const sm: THREE.Mesh = streetMesh;
     const streetVerts = (sm.geometry.getAttribute('position') as THREE.BufferAttribute).count;
     if (streetVerts <= 0) return atFail('mesh đồ đường phố rỗng (thiếu xe đỗ / lan can / đèn)');
-    if (treeMeshCount !== 2) return atFail(`phải có đúng 2 InstancedMesh cây (got ${treeMeshCount})`);
-    if (this.h.cityResult.stats.drawCallsEst > 23) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
+    if (DSTREE_ENABLED) {
+      if (billboardTrees !== this.h.cityResult.trees.length) return atFail(`DS bật mà billboard cây chỉ có ${billboardTrees} instance (mong đợi ${this.h.cityResult.trees.length} cây)`);
+      if (blobCount !== this.h.cityResult.trees.length) return atFail(`DS bật mà bóng blob chỉ có ${blobCount} instance (mong đợi ${this.h.cityResult.trees.length} cây)`);
+    } else if (treeMeshCount !== 2) return atFail(`phải có đúng 2 InstancedMesh cây (got ${treeMeshCount})`);
+    if (this.h.cityResult.stats.drawCallsEst > CITY_DRAW_CALLS_CAP) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > ${CITY_DRAW_CALLS_CAP}`);
     // Showcase kiểm mắt: dịch tới sau 1 xe đỗ trên đường chính,
     // quay mặt dọc phố để thấy cây + xe đỗ 2 phía, giữ khung 60s
     // (ban ngày, god mode + freezeZombies của fresh start).
@@ -9863,9 +9904,9 @@ export class Autotest3D {
     if (props1.length > 0 && !propsMesh1) return atFail('tầng trên có đồ nhỏ mà không có mesh interior-props');
     if (props1.length === 0 && propsMesh1) return atFail('tầng trên trống mà vẫn có mesh interior-props');
     // 7) Draw calls quận không tăng (đồ nhỏ + ván gộp chung, mesh quận y hệt).
-    // Trần HC 23 (trước streetlife là 21; đợt 16 streetlife +2/quận:
+    // Trần HC 26 (đợt 35 dsdefault: 23 cũ +3 DS; trước streetlife là 21; đợt 16 streetlife +2/quận:
     // 1 InstancedMesh bóng đèn + 1 LineSegments dây điện).
-    if (this.h.cityResult.stats.drawCallsEst > 23) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
+    if (this.h.cityResult.stats.drawCallsEst > CITY_DRAW_CALLS_CAP) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > ${CITY_DRAW_CALLS_CAP}`);
     // Đóng lại 2 ván để pha C của showcase thấy ván chắn (đã gỡ tạm ở bước 6).
     this.sim.interiorMgr.windowBarricades.set(bIdx, 2);
     this.sim.interiorMgr.refreshNearbyDoors(map, this.sim.player.x, this.sim.player.z, this.h.nearbyBuildingIds(this.sim.player.x, this.sim.player.z, 2), true);
@@ -9960,7 +10001,7 @@ export class Autotest3D {
     const wm: THREE.LineSegments = wireMesh;
     if (lm.count !== street.trafficLights.length * 3) return atFail(`traffic-lamps có ${lm.count} instance, mong đợi ${street.trafficLights.length * 3}`);
     if ((wm.geometry.getAttribute('position') as THREE.BufferAttribute).count !== street.powerWires.length * 6) return atFail(`power-wires có ${(wm.geometry.getAttribute('position') as THREE.BufferAttribute).count} đỉnh, mong đợi ${street.powerWires.length * 6}`);
-    if (this.h.cityResult.stats.drawCallsEst > 23) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
+    if (this.h.cityResult.stats.drawCallsEst > CITY_DRAW_CALLS_CAP) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > ${CITY_DRAW_CALLS_CAP}`);
     // 4) Đèn đổi màu theo phút game: đặt gameMinutes giữa pha xanh
     // rồi giữa pha đỏ (ghi trực tiếp state, không debugSetTime để
     // khỏi tick y tế), đọc màu bóng thật — đối chiếu với phase tính
@@ -10906,18 +10947,22 @@ export class Autotest3D {
     const { wall } = buildingColors3D(this.sim.currentMap.buildings[0], 0);
     if (Math.max(...wall) < 0.8 || wall[0] - wall[2] < 0.1) return atFail(`tường nhà đầu tiên không sáng/ấm (${wall.map((c) => c.toFixed(2)).join(',')})`);
     // Stucco texture trên building mesh + ngân sách draw call.
-    const candidates: THREE.Mesh[] = [];
+    // Đợt 35 dsdefault: tìm đúng mesh theo tên 'building-mesh' —
+    // heuristic "mesh Lambert lớn nhất" vỡ khi DS bật (tường nhà
+    // ≤15m rời khỏi bldGeo sang 3 wall mesh, mesh lớn nhất giờ có
+    // thể là tường/đường/nước không có stucco map).
+    let bldMesh: THREE.Mesh | null = null;
     this.h.cityResult.group.traverse((o) => {
-      const mm = o as THREE.Mesh;
-      if (mm.isMesh && mm.material && (mm.material as THREE.MeshLambertMaterial).isMeshLambertMaterial) candidates.push(mm);
+      if (o.name === 'building-mesh') bldMesh = o as THREE.Mesh;
     });
-    candidates.sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count);
-    const bldMesh = candidates[0] ?? null;
     if (!bldMesh) return atFail('không tìm thấy building mesh trong scene');
-    const mat = bldMesh.material as THREE.MeshLambertMaterial;
+    // TS không thấy phép gán trong closure traverse nên phải giữ lại
+    // vào biến cục bộ (như autotestStreets).
+    const bm: THREE.Mesh = bldMesh;
+    const mat = bm.material as THREE.MeshLambertMaterial;
     if (!mat.map) return atFail('building mesh thiếu stucco texture (material.map null)');
-    if (!bldMesh.geometry.attributes.uv) return atFail('building mesh thiếu uv attribute cho stucco');
-    if (this.h.cityResult.stats.drawCallsEst > 23) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
+    if (!bm.geometry.attributes.uv) return atFail('building mesh thiếu uv attribute cho stucco');
+    if (this.h.cityResult.stats.drawCallsEst > CITY_DRAW_CALLS_CAP) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > ${CITY_DRAW_CALLS_CAP}`);
     return atOk(`ban công ${plan.balconies.length}, mái hiên ${plan.awnings.length}, biển ${plan.signs.length}, parapet ${plan.parapets.length}, mái dốc ${plan.slopedRoofs.length}, khối mái ${plan.roofBoxes.length} (bồn ${tanks}, HVAC ${hvacs}), ACES bật, stucco có map, tris=${this.h.cityResult.stats.triangles} drawCalls=${this.h.cityResult.stats.drawCallsEst}`);
   }
   // B2 streets: lòng đường thụt + bó vỉa 17cm + lan can hồ + phượng đỏ +
@@ -10985,7 +11030,7 @@ export class Autotest3D {
     if (bins < 1) return atFail('không có thùng rác nào');
     if (cabinets < 1) return atFail('không có tủ điện nào');
     // 4) Ngân sách draw call: B2 chỉ được +1 (trần 21).
-    if (this.h.cityResult.stats.drawCallsEst > 23) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
+    if (this.h.cityResult.stats.drawCallsEst > CITY_DRAW_CALLS_CAP) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > ${CITY_DRAW_CALLS_CAP}`);
     return atOk(`đường thụt ${ROAD_DROP}m (lớn ${plan.roadY.major}/thường ${plan.roadY.minor}/lối ${plan.roadY.path}), bó vỉa ${plan.curbs.length} dải cao 17cm (đỉnh mesh ${curbMaxY.toFixed(2)}), lan can ${plan.railings.length} đoạn, vạch ${plan.crosswalks.length}, phượng đỏ ${redTrees}/${lakeTrees.length} cây hồ, đèn ${lamps} / ghế ${benches} / thùng ${bins} / tủ ${cabinets} / rào ${barriers}, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
   }
 
@@ -11023,7 +11068,7 @@ export class Autotest3D {
     await this.autotestFrames(2);
     if (lm.visible) return atFail('ban ngày mà lit mesh vẫn hiện (đèn phải tắt hẳn)');
     // 3) Ngân sách draw call: loop12-lights không được thêm draw call nào.
-    if (this.h.cityResult.stats.drawCallsEst > 23) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
+    if (this.h.cityResult.stats.drawCallsEst > CITY_DRAW_CALLS_CAP) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > ${CITY_DRAW_CALLS_CAP}`);
     // Khôi phục ánh sáng theo giờ hiện tại (test đã đổi day/night).
     this.h.applySkyLighting(this.h.debug.debugModeForHour(Math.floor(this.h.state.gameMinutes / 60)));
     return atOk(`đèn ${lamps} cột (vệt r=2.2m + quầng đầu đèn, ${LAMP_GLOW_VERTS} verts/cột, chỉ sáng ban đêm), drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
@@ -11088,7 +11133,7 @@ export class Autotest3D {
     const gen = planCityDetails(map, { powerOut: true, poweredBuildings: new Set([bIdx]) });
     if (gen.litWindows.length === 0 || !gen.litWindows.every((w) => w.bIdx === bIdx)) return atFail(`máy phát cấp điện mà nhà ${bIdx} không giữ cửa sáng (được ${gen.litWindows.length} cửa)`);
     // 5) Ngân sách draw call: nightwindows không được thêm draw call nào.
-    if (this.h.cityResult.stats.drawCallsEst > 23) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
+    if (this.h.cityResult.stats.drawCallsEst > CITY_DRAW_CALLS_CAP) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > ${CITY_DRAW_CALLS_CAP}`);
     // Khôi phục ánh sáng theo giờ hiện tại (test đã đổi day/night).
     this.h.applySkyLighting(this.h.debug.debugModeForHour(Math.floor(this.h.state.gameMinutes / 60)));
     return atOk(`cửa sáng ${plan.litWindows.length}/${plan.windows.length} (${(frac * 100).toFixed(0)}%, ${withLit.size} nhà, ấm ${(warmShare * 100).toFixed(0)}%), ô sáng + quầng 12 đỉnh/cửa gộp chung lit mesh, đêm sáng/ngày tắt, cắt điện tắt trừ máy phát, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
@@ -12263,7 +12308,7 @@ export class Autotest3D {
       }
     }
     if (poolsIn < 2) return atFail(`chỉ ${poolsIn} vũng đèn lọt khung đêm 4 hướng (cần >= 2)`);
-    if (this.h.cityResult.stats.drawCallsEst > 23) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
+    if (this.h.cityResult.stats.drawCallsEst > CITY_DRAW_CALLS_CAP) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > ${CITY_DRAW_CALLS_CAP}`);
     // Khôi phục: góc camera + ánh sáng theo giờ hiện tại.
     this.h.cam.theta = theta0;
     this.h.applySkyLighting(this.h.debug.debugModeForHour(Math.floor(this.h.state.gameMinutes / 60)));
@@ -12735,38 +12780,69 @@ export class Autotest3D {
     await this.autotestFrames(3);
     // 4) Đo geometry dải thật: 3 biển gần người chơi, 4 góc mỗi biển
     // (y=0 và y=2,9, offset 0,01) phải có đỉnh trong mesh nhà.
-    let bldMesh: THREE.Mesh | null = null;
-    this.h.cityResult.group.traverse((o) => {
-      const mesh = o as THREE.Mesh;
-      if (mesh.isMesh && mesh.geometry?.attributes?.position) {
-        if (!bldMesh || mesh.geometry.attributes.position.count > bldMesh.geometry.attributes.position.count) bldMesh = mesh;
-      }
-    });
-    if (!bldMesh) return atFail('không tìm thấy mesh nhà trong group');
-    const bm: THREE.Mesh = bldMesh;
-    const pos = bm.geometry.attributes.position.array as Float32Array;
-    const nearVert = (x: number, y: number, z: number): boolean => {
-      for (let i = 0; i < pos.length / 3; i++) {
-        if (Math.abs(pos[i * 3] - x) < 0.02 && Math.abs(pos[i * 3 + 1] - y) < 0.02 && Math.abs(pos[i * 3 + 2] - z) < 0.02) return true;
-      }
-      return false;
-    };
+    // Đợt 35 dsdefault: DS bật thì không còn dải 3D (texture vữa phủ
+    // cả chân tường, cityMesh bỏ pushWallQuad dải khi wall2dOn) — đo
+    // thay bằng decal biển: 3 biển gần nhất phải có decal đúng vị
+    // trí thật trong mesh decal (vị trí biển + pháp tuyến x 0,05m).
     const closeSigns = [...city.signs].sort((a, b) =>
       Math.hypot(a.x - this.sim.player.x, a.z - this.sim.player.z)
       - Math.hypot(b.x - this.sim.player.x, b.z - this.sim.player.z)).slice(0, 3);
     let bandProbes = 0, bandHits = 0;
-    for (const s of closeSigns) {
-      const bandW = Math.min(s.edgeLen, Math.max(s.w + 1.0, 3.0));
-      for (const side of [-1, 1]) {
-        const cx = s.x + s.ux * (side * bandW / 2) + s.nx * CITY_BAND_OFF;
-        const cz = s.z + s.uz * (side * bandW / 2) + s.nz * CITY_BAND_OFF;
-        bandProbes += 2;
-        if (nearVert(cx, 0, cz)) bandHits++;
-        if (nearVert(cx, CITY_BAND_H, cz)) bandHits++;
+    if (DSHOUSE_ENABLED) {
+      let signMesh: THREE.InstancedMesh | null = null;
+      this.h.cityResult.group.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        const mat = (mesh as unknown as { material?: { map?: { image?: { src?: string } } } }).material;
+        if (mesh.isMesh && typeof mat?.map?.image?.src === 'string' && mat.map.image.src.includes('dswall-sign.png')) {
+          signMesh = mesh as unknown as THREE.InstancedMesh;
+        }
+      });
+      if (!signMesh) return atFail('DS bật mà không tìm thấy mesh decal biển nào (dswall-sign vắng)');
+      const sm: THREE.InstancedMesh = signMesh;
+      const arr = sm.instanceMatrix.array as Float32Array;
+      const nearDecal = (x: number, y: number, z: number): boolean => {
+        for (let i = 0; i < sm.count; i++) {
+          if (Math.abs(arr[i * 16 + 12] - x) < 0.1 && Math.abs(arr[i * 16 + 13] - y) < 0.1 && Math.abs(arr[i * 16 + 14] - z) < 0.1) return true;
+        }
+        return false;
+      };
+      for (const s of closeSigns) {
+        bandProbes++;
+        if (nearDecal(s.x + s.nx * DSHOUSE_DECAL_OFF, s.y, s.z + s.nz * DSHOUSE_DECAL_OFF)) bandHits++;
       }
-    }
-    if (bandHits !== bandProbes) {
-      return atFail(`góc dải trong mesh nhà ${bandHits}/${bandProbes} (3 biển gần nhất x 4 góc)`);
+      if (bandHits !== bandProbes) {
+        return atFail(`decal biển đúng vị trí thật ${bandHits}/${bandProbes} (3 biển gần nhất)`);
+      }
+    } else {
+      let bldMesh: THREE.Mesh | null = null;
+      this.h.cityResult.group.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (mesh.isMesh && mesh.geometry?.attributes?.position) {
+          if (!bldMesh || mesh.geometry.attributes.position.count > bldMesh.geometry.attributes.position.count) bldMesh = mesh;
+        }
+      });
+      if (!bldMesh) return atFail('không tìm thấy mesh nhà trong group');
+      const bm: THREE.Mesh = bldMesh;
+      const pos = bm.geometry.attributes.position.array as Float32Array;
+      const nearVert = (x: number, y: number, z: number): boolean => {
+        for (let i = 0; i < pos.length / 3; i++) {
+          if (Math.abs(pos[i * 3] - x) < 0.02 && Math.abs(pos[i * 3 + 1] - y) < 0.02 && Math.abs(pos[i * 3 + 2] - z) < 0.02) return true;
+        }
+        return false;
+      };
+      for (const s of closeSigns) {
+        const bandW = Math.min(s.edgeLen, Math.max(s.w + 1.0, 3.0));
+        for (const side of [-1, 1]) {
+          const cx = s.x + s.ux * (side * bandW / 2) + s.nx * CITY_BAND_OFF;
+          const cz = s.z + s.uz * (side * bandW / 2) + s.nz * CITY_BAND_OFF;
+          bandProbes += 2;
+          if (nearVert(cx, 0, cz)) bandHits++;
+          if (nearVert(cx, CITY_BAND_H, cz)) bandHits++;
+        }
+      }
+      if (bandHits !== bandProbes) {
+        return atFail(`góc dải trong mesh nhà ${bandHits}/${bandProbes} (3 biển gần nhất x 4 góc)`);
+      }
     }
     // 5) Dải + biển lọt khung ở góc phố ngày (đọc được ở góc chơi).
     const W = window.innerWidth, H = window.innerHeight;
@@ -12836,9 +12912,9 @@ export class Autotest3D {
     if (poolMax < 3.0 || poolMax > 3.4) {
       return atFail(`đĩa vũng r=${poolMax.toFixed(2)}m (mong đợi 3.0–3.4m)`);
     }
-    // 7) Ngân sách draw call không tăng (HC 23).
-    if (this.h.cityResult.stats.drawCallsEst > 23) {
-      return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
+    // 7) Ngân sách draw call không tăng (HC 26, CITY_DRAW_CALLS_CAP).
+    if (this.h.cityResult.stats.drawCallsEst > CITY_DRAW_CALLS_CAP) {
+      return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > ${CITY_DRAW_CALLS_CAP}`);
     }
     // Khôi phục ánh sáng theo giờ hiện tại; GIỮ camera ở góc phố
     // (nhìn thẳng dải + biển) để driver chụp đối chiếu sau test.
@@ -12848,7 +12924,9 @@ export class Autotest3D {
     this.h.cam.phi = 1.15;
     this.h.cam.theta = Math.atan2(near.nx, near.nz);
     this.h.applySkyLighting(this.h.debug.debugModeForHour(Math.floor(this.h.state.gameMinutes / 60)));
-    return atOk(`dải ${sf.bands}/${city.doors.length} nhà trong mesh nhà (góc đo ${bandHits}/${bandProbes}), biển hospital theo loại nhà + không biển school/religious/government, đêm không nón (đĩa vũng r=${poolMax.toFixed(1)}m), drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
+    return atOk(DSHOUSE_ENABLED
+      ? `dải ${sf.bands}/${city.doors.length} nhà (plan), decal biển ${bandHits}/${bandProbes} đúng vị trí thật, biển hospital theo loại nhà + không biển school/religious/government, đêm không nón (đĩa vũng r=${poolMax.toFixed(1)}m), drawCalls ${this.h.cityResult.stats.drawCallsEst}`
+      : `dải ${sf.bands}/${city.doors.length} nhà trong mesh nhà (góc đo ${bandHits}/${bandProbes}), biển hospital theo loại nhà + không biển school/religious/government, đêm không nón (đĩa vũng r=${poolMax.toFixed(1)}m), drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
   }
 
   /** Đợt 25 signtypes (việc 4/4): bỏ biển trên trường/chùa/cơ quan.
@@ -12932,7 +13010,7 @@ export class Autotest3D {
    *  đợt 25 signtypes), ngày 12:00, TRƯỚC khi assert (driver chụp
    *  ảnh cuối test dùng khung này; trên master cũ assert sẽ đỏ
    *  nhưng khung hình vẫn là mặt tiền trường); dải lọt khung ở
-   *  góc phố ngày; drawCalls không tăng (HC 23). */
+   *  góc phố ngày; drawCalls không tăng (HC 26, CITY_DRAW_CALLS_CAP). */
   async autotestBandall(): Promise<AutotestOutcome> {
     const map = this.sim.currentMap;
     if (!map) return atFail('không có map đang load');
@@ -12968,22 +13046,11 @@ export class Autotest3D {
     // 3) Đo geometry dải thật: 3 nhà KHÔNG biển gần người chơi,
     // 4 góc mỗi nhà (y=0 và y=2,9, offset 0,01) phải có đỉnh trong
     // mesh nhà (mẫu autotestStreetpolish bước 4).
-    let bldMesh: THREE.Mesh | null = null;
-    this.h.cityResult.group.traverse((o) => {
-      const mesh = o as THREE.Mesh;
-      if (mesh.isMesh && mesh.geometry?.attributes?.position) {
-        if (!bldMesh || mesh.geometry.attributes.position.count > bldMesh.geometry.attributes.position.count) bldMesh = mesh;
-      }
-    });
-    if (!bldMesh) return atFail('không tìm thấy mesh nhà trong group');
-    const bm: THREE.Mesh = bldMesh;
-    const pos = bm.geometry.attributes.position.array as Float32Array;
-    const nearVert = (x: number, y: number, z: number): boolean => {
-      for (let i = 0; i < pos.length / 3; i++) {
-        if (Math.abs(pos[i * 3] - x) < 0.02 && Math.abs(pos[i * 3 + 1] - y) < 0.02 && Math.abs(pos[i * 3 + 2] - z) < 0.02) return true;
-      }
-      return false;
-    };
+    // Đợt 35 dsdefault: DS bật thì không còn dải 3D (texture vữa phủ
+    // cả chân tường) — đo thay bằng góc chân mặt tiền (y=0) của 3 nhà
+    // trong mesh tường 2D (nhà >15m giữ tường 3D trong mesh nhà):
+    // góc mặt tiền = tâm dải ± dọc tường x edgeLen/2, đúng đỉnh quad
+    // tường mà cityMesh đẩy theo từng cạnh ring.
     const signIdx = new Set(city.signs.map((s) => s.bIdx));
     const closeBands = [...city.bands]
       .filter((b) => !signIdx.has(b.bIdx))
@@ -12992,18 +13059,67 @@ export class Autotest3D {
         - Math.hypot(b.x - this.sim.player.x, b.z - this.sim.player.z)).slice(0, 3);
     if (closeBands.length < 3) return atFail(`chỉ ${closeBands.length}/3 nhà không biển gần người chơi`);
     let bandProbes = 0, bandHits = 0;
-    for (const b of closeBands) {
-      const bandW = Math.min(b.edgeLen, Math.max(b.w + 1.0, 3.0));
-      for (const side of [-1, 1]) {
-        const cx = b.x + b.ux * (side * bandW / 2) + b.nx * CITY_BAND_OFF;
-        const cz = b.z + b.uz * (side * bandW / 2) + b.nz * CITY_BAND_OFF;
-        bandProbes += 2;
-        if (nearVert(cx, 0, cz)) bandHits++;
-        if (nearVert(cx, CITY_BAND_H, cz)) bandHits++;
+    if (DSHOUSE_ENABLED) {
+      const wallPos: Float32Array[] = [];
+      this.h.cityResult.group.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh || !mesh.geometry?.attributes?.position) return;
+        const mat = (mesh as unknown as { material?: { map?: { image?: { src?: string } } } }).material;
+        const src = mat?.map?.image?.src;
+        if ((typeof src === 'string' && src.includes('dswall-tile')) || o.name === 'building-mesh') {
+          wallPos.push(mesh.geometry.attributes.position.array as Float32Array);
+        }
+      });
+      if (wallPos.length === 0) return atFail('DS bật mà không tìm thấy mesh tường 2D nào (dswall-tile vắng)');
+      const nearWallVert = (x: number, y: number, z: number): boolean => {
+        for (const pos of wallPos) {
+          for (let i = 0; i < pos.length / 3; i++) {
+            if (Math.abs(pos[i * 3] - x) < 0.02 && Math.abs(pos[i * 3 + 1] - y) < 0.02 && Math.abs(pos[i * 3 + 2] - z) < 0.02) return true;
+          }
+        }
+        return false;
+      };
+      for (const b of closeBands) {
+        for (const side of [-1, 1]) {
+          const cx = b.x + b.ux * (side * b.edgeLen / 2);
+          const cz = b.z + b.uz * (side * b.edgeLen / 2);
+          bandProbes++;
+          if (nearWallVert(cx, 0, cz)) bandHits++;
+        }
       }
-    }
-    if (bandHits !== bandProbes) {
-      return atFail(`góc dải nhà không biển trong mesh nhà ${bandHits}/${bandProbes} (3 nhà gần nhất x 4 góc)`);
+      if (bandHits !== bandProbes) {
+        return atFail(`góc chân mặt tiền trong mesh tường 2D ${bandHits}/${bandProbes} (3 nhà không biển gần nhất x 2 góc)`);
+      }
+    } else {
+      let bldMesh: THREE.Mesh | null = null;
+      this.h.cityResult.group.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (mesh.isMesh && mesh.geometry?.attributes?.position) {
+          if (!bldMesh || mesh.geometry.attributes.position.count > bldMesh.geometry.attributes.position.count) bldMesh = mesh;
+        }
+      });
+      if (!bldMesh) return atFail('không tìm thấy mesh nhà trong group');
+      const bm: THREE.Mesh = bldMesh;
+      const pos = bm.geometry.attributes.position.array as Float32Array;
+      const nearVert = (x: number, y: number, z: number): boolean => {
+        for (let i = 0; i < pos.length / 3; i++) {
+          if (Math.abs(pos[i * 3] - x) < 0.02 && Math.abs(pos[i * 3 + 1] - y) < 0.02 && Math.abs(pos[i * 3 + 2] - z) < 0.02) return true;
+        }
+        return false;
+      };
+      for (const b of closeBands) {
+        const bandW = Math.min(b.edgeLen, Math.max(b.w + 1.0, 3.0));
+        for (const side of [-1, 1]) {
+          const cx = b.x + b.ux * (side * bandW / 2) + b.nx * CITY_BAND_OFF;
+          const cz = b.z + b.uz * (side * bandW / 2) + b.nz * CITY_BAND_OFF;
+          bandProbes += 2;
+          if (nearVert(cx, 0, cz)) bandHits++;
+          if (nearVert(cx, CITY_BAND_H, cz)) bandHits++;
+        }
+      }
+      if (bandHits !== bandProbes) {
+        return atFail(`góc dải nhà không biển trong mesh nhà ${bandHits}/${bandProbes} (3 nhà gần nhất x 4 góc)`);
+      }
     }
     // 4) Dải lọt khung ở góc phố ngày (đọc được ở góc chơi).
     const W = window.innerWidth, H = window.innerHeight;
@@ -13029,11 +13145,13 @@ export class Autotest3D {
     if (!bandIn) {
       return atFail('dải trường 562 không lọt khung ngày');
     }
-    // 5) Ngân sách draw call không tăng (HC 23).
-    if (this.h.cityResult.stats.drawCallsEst > 23) {
-      return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
+    // 5) Ngân sách draw call không tăng (HC 26, CITY_DRAW_CALLS_CAP).
+    if (this.h.cityResult.stats.drawCallsEst > CITY_DRAW_CALLS_CAP) {
+      return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > ${CITY_DRAW_CALLS_CAP}`);
     }
-    return atOk(`dải ${sf.bands}/${city.doors.length} nhà (góc đo ${bandHits}/${bandProbes}), nhà không biển 562 có dải, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
+    return atOk(DSHOUSE_ENABLED
+      ? `dải ${sf.bands}/${city.doors.length} nhà (plan), góc chân mặt tiền ${bandHits}/${bandProbes} trong mesh tường 2D, nhà không biển 562 có tường 2D, drawCalls ${this.h.cityResult.stats.drawCallsEst}`
+      : `dải ${sf.bands}/${city.doors.length} nhà (góc đo ${bandHits}/${bandProbes}), nhà không biển 562 có dải, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
   }
 
   /** Đợt 27 computedoor (việc 1/4): sửa `computeDoor` lệch nhà lõm.
@@ -13043,7 +13161,7 @@ export class Autotest3D {
    *  (760.0, -668.1)) ngày 12:00 TRƯỚC khi assert (driver chụp ảnh
    *  cuối test dùng khung này; trên master cũ assert sẽ đỏ nhưng khung
    *  hình vẫn là mặt tiền nhà); cửa + dải + biển phải đọc được ở góc
-   *  phố ngày; drawCalls không tăng (HC 23). */
+   *  phố ngày; drawCalls không tăng (HC 26, CITY_DRAW_CALLS_CAP). */
   async autotestComputedoor(): Promise<AutotestOutcome> {
     // Chạy ở Hoàng Cầu (nhà showcase 179 chỉ có ở HC); phiên gom
     // nhiều test có thể đang ở quận khác thì teleport về trước.
@@ -13091,9 +13209,9 @@ export class Autotest3D {
     if (Math.abs(door179.nx - 0.96) > 0.01 || Math.abs(door179.nz - 0.27) > 0.01) {
       return atFail(`cửa nhà 179 pháp tuyến (${door179.nx.toFixed(2)}, ${door179.nz.toFixed(2)}) (cần ~(0.96, 0.27))`);
     }
-    // 4) Ngân sách draw call không tăng (HC 23).
-    if (this.h.cityResult.stats.drawCallsEst > 23) {
-      return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
+    // 4) Ngân sách draw call không tăng (HC 26, CITY_DRAW_CALLS_CAP).
+    if (this.h.cityResult.stats.drawCallsEst > CITY_DRAW_CALLS_CAP) {
+      return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > ${CITY_DRAW_CALLS_CAP}`);
     }
     return atOk(`cửa ${city.doors.length}/${city.doors.length} hướng ra ngoài, nhà 179 pháp tuyến (${door179.nx.toFixed(2)}, ${door179.nz.toFixed(2)}), drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
   }
@@ -14590,7 +14708,7 @@ export class Autotest3D {
     const sm: THREE.Mesh = streetMesh;
     const streetVerts = (sm.geometry.getAttribute('position') as THREE.BufferAttribute).count;
     if (streetVerts <= 0) return atFail('mesh đồ đường phố rỗng (thiếu xe máy / sạp / chậu)');
-    if (cr.stats.drawCallsEst > 23) return atFail(`drawCallsEst ${cr.stats.drawCallsEst} > 23`);
+    if (cr.stats.drawCallsEst > CITY_DRAW_CALLS_CAP) return atFail(`drawCallsEst ${cr.stats.drawCallsEst} > ${CITY_DRAW_CALLS_CAP}`);
     // Showcase kiểm mắt: dịch tới trước 1 cửa hàng có cả sạp lẫn xe
     // máy, quay mặt vào biển để thấy chữ + mái hiên sọc + props,
     // giữ khung 60s (ban ngày, god mode + freezeZombies của fresh start).

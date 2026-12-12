@@ -1,8 +1,9 @@
 // PLACEHOLDER (đợt 30): toàn bộ texture cây dưới đây là ẢNH AI làm mẫu test tạm — art cuối vẽ lại bằng tay/Aseprite sau, KHÔNG dán art AI vào game làm bản cuối.
-// PROTOTYPE — cây 2D billboard kiểu Don't Starve (?dstree=1).
+// PROTOTYPE — cây 2D billboard kiểu Don't Starve (mặc định BẬT từ
+// đợt 35, user lệnh 2026-12-12: vào là thấy đồ họa mới; ?dstree=0
+// mới tắt, về cây 3D cũ).
 // Thành phố vẫn 3D; chỉ cây được thay bằng sprite 2D luôn xoay quanh
 // trục Y để hướng về camera (billboard TRỤ, đúng kiểu Don't Starve).
-// Mặc định TẮT — game không đổi gì khi không có ?dstree=1.
 //
 // Sprite hiện tại là ẢNH AI làm MẪU test (xem ~/workspace/pilot-previews/
 // dstree/): nền trắng đã tách thành alpha bằng PIL, KHÔNG phải art cuối.
@@ -32,10 +33,11 @@
 import * as THREE from 'three';
 import { patchDsNightShader } from './dsnight3d';
 
-/** Bật bằng ?dstree=1 lúc boot. Trong node (check) luôn false. */
+/** BẬT MẶC ĐỊNH (đợt 35): cây 2D luôn bật, chỉ tắt khi ?dstree=0
+ *  (opt-out, về cây 3D cũ). Trong node (check) luôn false. */
 export const DSTREE_ENABLED: boolean =
   typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('dstree') === '1';
+  new URLSearchParams(window.location.search).get('dstree') !== '0';
 
 /**
  * Chiều cao cây 3D hiện tại ở scale 1 (cityMesh.ts mục 7): thân cao 2,6m,

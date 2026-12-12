@@ -1,8 +1,9 @@
 // PLACEHOLDER (đợt 31): texture lửa dưới đây là ẢNH AI làm mẫu test tạm — art cuối vẽ lại bằng tay/Aseprite sau, KHÔNG dán art AI vào game làm bản cuối.
-// Cây cháy 2D kiểu Don't Starve (?dstree=1) — thay visual lửa cây 3D
-// cũ (cone cam + cột khói trụ trong main3d.ts) bằng sprite 2D khi cờ
-// cây 2D bật, để cây cháy khớp cây billboard (không còn mesh 3D lạc
-// lõng giữa rừng billboard). Mặc định TẮT — cờ tắt thì game y như cũ.
+// Cây cháy 2D kiểu Don't Starve (mặc định BẬT từ đợt 35, cùng cờ
+// dstree: ?dstree=0 mới tắt) — thay visual lửa cây 3D cũ (cone cam +
+// cột khói trụ trong main3d.ts) bằng sprite 2D khi cờ cây 2D bật, để
+// cây cháy khớp cây billboard (không còn mesh 3D lạc lõng giữa rừng
+// billboard). Opt-out thì game y như cũ.
 //
 // Đợt 35 firegate — cổng flatF theo khoảng cách (copy treemapnear
 // đợt 34 của dstree3d.ts): lửa GẦN ở góc dốc không còn nằm bẹp
@@ -45,10 +46,12 @@
 
 import * as THREE from 'three';
 
-/** Bật bằng ?dstree=1 lúc boot (cùng cờ với cây billboard). Trong node (check) luôn false. */
+/** BẬT MẶC ĐỊNH (đợt 35, cùng cờ với cây billboard): lửa cây 2D luôn
+ *  bật, chỉ tắt khi ?dstree=0 (về cone + cột khói 3D cũ). Trong node
+ *  (check) luôn false. */
 export const DSTREE_FIRE_ENABLED: boolean =
   typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('dstree') === '1';
+  new URLSearchParams(window.location.search).get('dstree') !== '0';
 
 /** Chiều cao sprite lửa (m) — khớp cone lửa 3D cũ (đỉnh ≈3,8m). */
 export const DSTREE_FIRE_FLAME_H = 3.6;

@@ -1,10 +1,11 @@
 // check_dsgraphics3d.mjs — đợt 30 việc 1/4: gộp hệ đồ họa lai 2D kiểu
 // Don't Starve (cây billboard + tường/decal + nội thất sprite) vào
-// master sau cờ, mặc định TẮT.
-// - ?dstree=1: 5 mẫu cây billboard trụ (lá rộng 40% / phượng 20% /
+// master sau cờ; đợt 35 đổi thành mặc định BẬT (?dstree=0/?dshouse=0
+// mới tắt, về look 3D cũ).
+// - Mặc định bật: 5 mẫu cây billboard trụ (lá rộng 40% / phượng 20% /
 //   cau 15% / thông 15% / đa 10%), sway ±0,05 rad, bóng blob, chìm gốc
 //   tắt mặc định (?sink=1 mới bật chìm −0,25m).
-// - ?dshouse=1: texture vữa vàng nổi khối seamless lát mặt hộp nhà thật
+// - Mặc định bật: texture vữa vàng nổi khối seamless lát mặt hộp nhà thật
 //   (h ≤ 15m) + decal phẳng cửa sổ/cửa/lan can/biển đặt đúng vị trí thật
 //   + nội thất TV/bàn/bếp/kệ thành sprite billboard trụ.
 //   Đợt 31: 3 tile tường xen kẽ theo hash nhà (đỡ lộ lặp) + cửa sổ
@@ -12,8 +13,8 @@
 // - PLACEHOLDER: toàn bộ texture là ảnh AI làm mẫu test tạm — art cuối
 //   vẽ lại bằng tay/Aseprite sau (ghi ở đầu dstree3d.ts / dshouse3d.ts
 //   và README); check này chỉ pin wiring + kích thước, không pin art.
-// Pure-logic self-check (node, no browser): cờ mặc định tắt (bundle
-// node), hàm tạo tồn tại, texture được tham chiếu + file tồn tại,
+// Pure-logic self-check (node, no browser): cờ mặc định BẬT ở trình
+// duyệt (bundle node không có window nên vẫn false), hàm tạo tồn tại,
 // kích thước decal/sprite theo đồ thật, decal đặt đúng vị trí thật.
 // Run: node scripts/check_dsgraphics3d.mjs
 // Fail-on-old (tĩnh, không cần Playwright): FAILS on master 75d38754
@@ -56,15 +57,17 @@ const autotestSrc = readFileSync('src/renderer3d/autotest3d.ts', 'utf8');
 const expectedSrc = readFileSync('scripts/check_autotest3d.mjs', 'utf8');
 const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
 
-// ---------- 1) Cờ tồn tại và MẶC ĐỊNH TẮT ----------
-// Trong node (không có window) cả 3 cờ đều false — game không đổi gì
-// khi boot không cờ; cờ chỉ bật khi URL có đúng giá trị '1'.
-assert(DSTREE_ENABLED === false, 'DSTREE_ENABLED must be false in node (default off, no ?dstree=1)');
-assert(DSHOUSE_ENABLED === false, 'DSHOUSE_ENABLED must be false in node (default off, no ?dshouse=1)');
+// ---------- 1) Cờ tồn tại và MẶC ĐỊNH BẬT (đợt 35) ----------
+// Trong node (không có window) cả 3 cờ đều false; ở trình duyệt cây +
+// nhà 2D BẬT mặc định, chỉ tắt khi URL có ?dstree=0 / ?dshouse=0
+// (opt-out, về look 3D cũ). ?sink=1 giữ nguyên opt-in (chìm gốc tắt
+// mặc định theo quyết cũ của user).
+assert(DSTREE_ENABLED === false, 'DSTREE_ENABLED must be false in node (no window; browser default is ON unless ?dstree=0)');
+assert(DSHOUSE_ENABLED === false, 'DSHOUSE_ENABLED must be false in node (no window; browser default is ON unless ?dshouse=0)');
 assert(DSTREE_SINK_ENABLED === false, 'DSTREE_SINK_ENABLED must be false in node (default no sink, no ?sink=1)');
-assert(dstreeSrc.includes("get('dstree') === '1'"), "dstree flag must read exactly get('dstree') === '1'");
-assert(dshouseSrc.includes("get('dshouse') === '1'"), "dshouse flag must read exactly get('dshouse') === '1'");
-assert(dstreeSrc.includes("get('sink') === '1'"), "sink flag must read exactly get('sink') === '1'");
+assert(dstreeSrc.includes("get('dstree') !== '0'"), "dstree flag must read exactly get('dstree') !== '0' (default ON, opt-out with ?dstree=0)");
+assert(dshouseSrc.includes("get('dshouse') !== '0'"), "dshouse flag must read exactly get('dshouse') !== '0' (default ON, opt-out with ?dshouse=0)");
+assert(dstreeSrc.includes("get('sink') === '1'"), "sink flag must read exactly get('sink') === '1' (opt-in, unchanged)");
 // Placeholder phải ghi rõ ở đầu file + README (art AI chỉ là mẫu test).
 assert(dstreeSrc.startsWith('// PLACEHOLDER'), 'dstree3d.ts must start with the PLACEHOLDER note (AI art is a temp sample)');
 assert(dshouseSrc.startsWith('// PLACEHOLDER'), 'dshouse3d.ts must start with the PLACEHOLDER note (AI art is a temp sample)');
@@ -111,7 +114,7 @@ assert(citySrc.includes('dsWallTileVariant(bIdx)'), 'cityMesh must pick the wall
 assert(citySrc.includes('wallBuilders[wallVariant]'), 'cityMesh must route each 2D wall into its variant builder (wallBuilders[wallVariant])');
 assert(citySrc.includes('const wall2dOn = DSHOUSE_ENABLED && h <= DSHOUSE_MAX_H'), '2D wall must be gated on DSHOUSE_ENABLED and house height (wall2dOn)');
 assert(citySrc.includes('} else if (treeSpots.length > 0) {'), 'cityMesh must keep the 3D tree branch when ?dstree is off');
-assert(citySrc.includes('CylinderGeometry(0.22, 0.34, 2.6, 5)'), '3D tree trunk geometry must still exist (default-off path)');
+assert(citySrc.includes('CylinderGeometry(0.22, 0.34, 2.6, 5)'), '3D tree trunk geometry must still exist (opt-out path)');
 assert(interiorSrc.includes('DSHOUSE_ENABLED') && interiorSrc.includes('createDsFurnSprite'), 'interior3d must gate furniture sprites on DSHOUSE_ENABLED and call createDsFurnSprite');
 assert(interiorSrc.includes('DS_FURN_SPRITE_KINDS.has(f.kind)'), 'interior3d must only sprite furniture kinds that have a sprite (others stay 3D)');
 
@@ -248,9 +251,38 @@ assert(autotestSrc.includes('kinds.win') && autotestSrc.includes('kinds.door'),
   'autotestDsgraphics must count window + door decals separately');
 assert(autotestSrc.includes('không thấy decal lan can nào'), 'autotestDsgraphics must fail when no railing decal is in the scene');
 assert(autotestSrc.includes('không thấy decal biển nào'), 'autotestDsgraphics must fail when no sign decal is in the scene');
+// Đợt 35 dsdefault: mặc định bật — autotest phải có nhánh opt-out
+// (?dstree=0&dshouse=0 -> không mesh DS) và nhãn "mặc định (không cờ)"
+// cho lần chạy không cờ (nhánh bật assert DS xuất hiện).
+assert(autotestSrc.includes('opt-out'), "autotestDsgraphics must have an opt-out branch (?dstree=0&dshouse=0 -> no DS meshes, back to the old 3D look)");
+assert(autotestSrc.includes('mặc định (không cờ)'), "autotestDsgraphics must label the no-flag run as 'mặc định (không cờ)' (DS is on by default since đợt 35)");
+assert(autotestSrc.includes('DS bật mà không thấy billboard'), 'autotestDsgraphics must fail when DS is on (default or flagged) but no tree billboards are in the scene');
 assert(expectedSrc.includes("'dsgraphics'"), "EXPECTED_AUTOTESTS must list 'dsgraphics'");
 
-// ---------- 8) Đăng ký check vào check_all ----------
+// ---------- 8) Trần drawCallsEst (đợt 35 dsdefault) ----------
+// DS bật mặc định thêm child vào group thành phố nên trần cũ 23 đỏ:
+// 23 + 3 = 3 mesh tường biến thể + 1 group decal + 1 group billboard
+// cây − 2 mesh cây 3D (thân + tán) không còn build. Số đo thật bằng
+// autotest nightwindows không cờ trên nhánh feat-dsdefault35 (fail cũ
+// in "drawCallsEst 26 > 23"). Mọi test pin trần này phải dùng chung
+// const để khỏi lệch nhau.
+assert(autotestSrc.includes('const CITY_DRAW_CALLS_CAP = 26'), 'drawCallsEst cap must be the shared const CITY_DRAW_CALLS_CAP = 26 (measured by nightwindows with no flags: 23 + 3 DS children − 2 3D tree meshes)');
+assert(!autotestSrc.includes('drawCallsEst > 23'), 'no autotest may still pin the old drawCallsEst cap 23 (DS is on by default now)');
+assert(autotestSrc.includes('drawCallsEst > CITY_DRAW_CALLS_CAP'), 'capped autotests must compare drawCallsEst against CITY_DRAW_CALLS_CAP');
+
+// ---------- 9) Test city/streetprops/streetpolish/bandall theo DS mặc định ----------
+// DS bật mặc định đổi cả scene mà các test cũ pin theo look 3D:
+// - bldMesh mất tường nhà ≤15m (sang 3 wall mesh) nên heuristic "mesh
+//   Lambert lớn nhất = building mesh" vỡ (city) + dải 3D không còn
+//   được build (streetpolish/bandall đo góc dải) + không còn 2 mesh
+//   thân/tán cây 3D (streetprops đếm InstancedMesh cây).
+assert(citySrc.includes("bldMesh.name = 'building-mesh'"), "cityMesh must name the building mesh 'building-mesh' (autotestCity finds it by name — the largest-Lambert heuristic breaks once DS walls leave bldGeo)");
+assert(autotestSrc.includes("o.name === 'building-mesh'"), "autotestCity must find the building mesh by name 'building-mesh'");
+assert(autotestSrc.includes('billboardTrees'), 'autotestStreetprops must count billboard tree instances when DS is on (no 2 InstancedMesh trunks/canopies in default mode)');
+assert(autotestSrc.includes("dswall-sign.png"), 'autotestStreetpolish must probe sign decal positions when DS is on (no 3D ground-floor bands in default mode)');
+assert(autotestSrc.includes('nearWallVert'), 'autotestBandall must probe facade-foot corners in the 2D wall meshes when DS is on (no 3D bands in default mode)');
+
+// ---------- 10) Đăng ký check vào check_all ----------
 assert(checkAll.includes('check_dsgraphics3d.mjs'), 'check_all.mjs must register check_dsgraphics3d.mjs');
 
 console.log(`dsgraphics checks: ${checks} passed, ${failures} failed`);
