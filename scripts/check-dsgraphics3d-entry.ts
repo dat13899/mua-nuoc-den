@@ -16,5 +16,6 @@ export {
   DS_WALL_TILE_FILES,
   dsWallTileVariant,
   dsWinDecalSize, dsDoorDecalSize, dsRailingDecalSize, dsSignDecalSize,
+  dsSignTextRect,
   dsFurnSpriteSize,
 } from '../src/renderer3d/dshouse3d';

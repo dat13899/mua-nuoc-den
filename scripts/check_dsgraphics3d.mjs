@@ -46,6 +46,7 @@ const {
   DS_DECAL_DEFS, DS_FURN_SPRITES,
   DS_WALL_TILE_FILES, dsWallTileVariant,
   dsWinDecalSize, dsDoorDecalSize, dsRailingDecalSize, dsSignDecalSize,
+  dsSignTextRect,
   dsFurnSpriteSize,
 } = m;
 
@@ -208,7 +209,12 @@ for (const f of ['dsfurn-bonsai.png', 'dsfurn-pans.png', 'dsfurn-sofa.png']) {
   const r = dsRailingDecalSize(2.0);
   assert(approx(r.w, 2.0) && r.h === 0.9, 'railing decal must span the real balcony width and be 0.9m tall (old 3D railing height)');
   const s = dsSignDecalSize(1.0, 0.5);
-  assert(approx(s.w, 1.0) && approx(s.h, 1.0 / (422 / 153)), 'sign decal must fit inside the old sign frame keeping the image aspect (width-bound here)');
+  assert(approx(s.h, 0.5) && approx(s.w, 0.5 * (422 / 325)), 'sign decal must fit inside the old sign frame keeping the image aspect (height-bound here — new 422x325 sign with rope bracket, đợt 37)');
+  // Đợt 37: chữ biển DS chỉ đặt trên tấm gỗ (dưới giá treo dây thừng),
+  // không đè lên dây — khung chữ thấp hơn decal và tâm hạ xuống.
+  const st = dsSignTextRect(2.4, 1.0);
+  assert(approx(st.h, dsSignDecalSize(2.4, 1.0).h * (1 - 90 / 325)) && st.dy < 0 && approx(st.w, 2.4),
+    'DS sign text rect must cover only the wooden board (height = 72% of decal, centre shifted down, width = old frame)');
   const tv = dsFurnSpriteSize('tv', { w: 1.2, h: 0.5 }, 0.86);
   assert(tv.h === 0.86 && approx(tv.w, 0.86 * 384 / 512), 'TV sprite must be as tall as the real TV (0.86m)');
   const sh = dsFurnSpriteSize('shelf', { w: 0.5, h: 1.5 }, 1.8);
@@ -228,6 +234,8 @@ assert(citySrc.includes('dsRailingDecalSize(bc.w)'), 'railing decal size must de
 assert(citySrc.includes('x: bc.x + bc.nx * bc.depth, y: bc.y + 0.45'), 'railing decal must sit on the outer edge of the real balcony slab');
 assert(citySrc.includes("kind: 'sign', x: sg.x, y: sg.y, z: sg.z"), 'sign decal must use the real sign position (sg.x/y/z)');
 assert(citySrc.includes('dsSignDecalSize(sg.w, sg.h)'), 'sign decal size must derive from the real sign size (sg.w/sg.h)');
+// Đợt 37: chữ biển DS đặt theo tấm gỗ của decal biển mới (không đè dây treo).
+assert(citySrc.includes('dsSignTextRect(s.w, s.h)'), 'DS shop-sign text must use the board-only rect (dsSignTextRect) so text does not overlap the rope bracket');
 // Decal hướng theo pháp tuyến ngoài tường thật (nx/nz) + hướng dọc tường
 // thật (ux/uz) — không đặt theo hướng cố định.
 assert(citySrc.includes('ux: win.ux, uz: win.uz, nx: win.nx, nz: win.nz'), 'window decal must use the real wall normal + along-wall direction');

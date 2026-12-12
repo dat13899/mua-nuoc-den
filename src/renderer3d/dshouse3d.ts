@@ -119,7 +119,7 @@ interface DsDecalDef {
 }
 
 /** Sprite chi tiết tường (đo từ PNG đã trim): cửa sổ 499×512,
- *  cửa 433×512, lan can 499×166, biển 422×153.
+ *  cửa 433×512, lan can 640×168, biển 422×325.
  *  Đợt 31: cửa sổ là bản v2 tương phản cao (chớp xanh teal đậm +
  *  khung gỗ sáng hơn, xử lý từ dswall-win.png bằng PIL — xem
  *  ~/workspace/make-win-v2.py) để đọc được ở 40m; cùng canvas
@@ -128,12 +128,19 @@ interface DsDecalDef {
  *  hơn + viền kem 3px — xem ~/workspace/make-win-v3.py) nhưng
  *  mắt nhìn ở 40m không khác v2: cửa sổ chỉ ~18px cao, viền
  *  <1px nên mọi cách tăng tương phản đều chìm trong downsample
- *  — KẾT LUẬN giới hạn pixel, giữ v2, không đổi art. */
+ *  — KẾT LUẬN giới hạn pixel, giữ v2, không đổi art.
+ *  Đợt 37 việc 1: lan can + biển là bản ai-v2 đã duyệt (nền trong
+ *  thật, hết dải vàng đục của bản cũ); biển cao gấp đôi (422×325,
+ *  thêm giá treo dây thừng trên tấm gỗ) nên aspect 422/325 và
+ *  khung biển trong cityMesh nâng 0,75m -> 1,0m cho đủ chỗ —
+ *  giữ nguyên ảnh, không cắt giá treo (ít phá tỉ lệ nhất).
+ *  Lan can mới rộng hơn (640×168) nhưng dsRailingDecalSize vẫn
+ *  kéo theo rộng ban công + cao 0,9m nên aspect chỉ để ghi chú. */
 export const DS_DECAL_DEFS: Record<DshouseDecalKind, DsDecalDef> = {
   win: { file: 'dswall-win-v2.png', aspect: 499 / 512 },
   door: { file: 'dswall-door.png', aspect: 433 / 512 },
-  railing: { file: 'dswall-railing.png', aspect: 499 / 166 },
-  sign: { file: 'dswall-sign.png', aspect: 422 / 153 },
+  railing: { file: 'dswall-railing.png', aspect: 640 / 168 },
+  sign: { file: 'dswall-sign.png', aspect: 422 / 325 },
 };
 
 /** Cửa sổ: cao = cao cửa thật (1,25m), rộng = cao × aspect — cánh
@@ -159,6 +166,21 @@ export function dsRailingDecalSize(balconyW: number): { w: number; h: number } {
 export function dsSignDecalSize(sgW: number, sgH: number): { w: number; h: number } {
   const h = Math.min(sgH, sgW / DS_DECAL_DEFS.sign.aspect);
   return { w: h * DS_DECAL_DEFS.sign.aspect, h };
+}
+
+/** Biển ai-v2 (đợt 37): giá treo dây thừng chiếm ~28% chiều cao trên
+ *  của ảnh (đo từ alpha: hàng 0..~90/325 chỉ có thanh treo + dây,
+ *  tấm gỗ bắt đầu ~y=90), tấm gỗ chiếm ~72% dưới. Chữ biển trong
+ *  DS mode chỉ đặt trên tấm gỗ để không đè lên dây treo. */
+export const DS_SIGN_BOARD_TOP_FRAC = 90 / 325;
+
+/** Khung chữ biển DS: rộng = khung biển cũ (giữ cỡ chữ như cũ —
+ *  tên dài nhất "CƠM BÌNH DÂN" ~45% mặt biển nên vẫn nằm gọn trên
+ *  tấm gỗ 1,30m), cao = 72% decal (phần tấm gỗ), tâm hạ xuống giữa
+ *  tấm gỗ (dy âm). */
+export function dsSignTextRect(sgW: number, sgH: number): { w: number; h: number; dy: number } {
+  const d = dsSignDecalSize(sgW, sgH);
+  return { w: sgW, h: d.h * (1 - DS_SIGN_BOARD_TOP_FRAC), dy: (-d.h * DS_SIGN_BOARD_TOP_FRAC) / 2 };
 }
 
 export interface DshouseDecalSpot {
