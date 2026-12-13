@@ -39,7 +39,7 @@ import { buildingColors3D, CITY_BAND_H, CITY_BAND_OFF, CURB_H, hash01, LAMP_GLOW
 import { DSTREE_ENABLED } from './dstree3d';
 import { DSANIMAL_ENABLED, DS_ANIMAL_ASPECT, DS_ANIMAL_HEIGHT, DS_ZOMBIE_ASPECT } from './dsanimal3d';
 import { DSCAR_ENABLED } from './dscar3d';
-import { DSTRUCK_ENABLED } from './dstruck3d';
+import { DSTRUCK_ENABLED, dsTruckBoxFor, type DsTruckBox } from './dstruck3d';
 import { DSMOTORBIKE_ENABLED } from './dsmotorbike3d';
 import { DSTREE_FIRE_FILE, DSTREE_FIRE_FLAME_H } from './dstreefire3d';
 import { DSHOUSE_ENABLED, DSHOUSE_DECAL_OFF, DS_FURN_SPRITE_KINDS } from './dshouse3d';
@@ -2184,10 +2184,14 @@ export class Autotest3D {
   async autotestDstruck(): Promise<AutotestOutcome> {
     // Đợt 45 dstruck: xe tải ĐỖ trang trí 4 hướng billboard kiểu DS
     // (hệ riêng dstruck3d.ts, cờ riêng ?dstruck=0, bảng màu xe đỗ
-    // PARKED_TRUCK_COLORS). Runner đã fresh-start trước khi gọi (god
-    // + đóng băng zombie bật). Đếm instance billboard ĐANG HIỆN theo
-    // tên mesh (slot giấu y = -50). Xe đỗ tĩnh: vị trí/số lượng/màu
-    // lấy từ plan street.parkedTrucks. KHÔNG có mesh 3D cũ nên
+    // PARKED_TRUCK_COLORS). Đợt BIẾN THỂ THÙNG: 3 bộ mesh theo biến
+    // thể thùng (closed/tarp/white, dsTruckBoxFor theo vị trí —
+    // closed tint tk.color, tarp/white tint trắng); đếm cộng cả 3
+    // bộ × 4 hướng, tint + hướng kiểm trong đúng mesh biến thể của
+    // slot. Runner đã fresh-start trước khi gọi (god + đóng băng
+    // zombie bật). Đếm instance billboard ĐANG HIỆN theo tên mesh
+    // (slot giấu y = -50). Xe đỗ tĩnh: vị trí/số lượng/màu lấy từ
+    // plan street.parkedTrucks. KHÔNG có mesh 3D cũ nên
     // ?dstruck=0 nghĩa là xe tải đỗ biến mất hẳn (không fallback).
     const h = this.h;
     const fail = (msg: string): AutotestOutcome => { if (h.drivingVehicle) h.toggleVehicle(); h.closeAllModals(); return atFail(msg); };
@@ -2203,10 +2207,13 @@ export class Autotest3D {
         }
         counts[o.name] = (counts[o.name] ?? 0) + n;
       });
-      // Tổng chỉ cộng 4 mesh hướng (blob dstruck-parked-blob không
-      // tính — như dscar-parked).
-      counts['dstruck'] = ['front', 'back', 'left', 'right']
-        .reduce((a, d) => a + (counts[`dstruck-parked-${d}`] ?? 0), 0);
+      // Tổng chỉ cộng 12 mesh hướng (3 biến thể × 4 hướng; blob
+      // dstruck-parked-blob không tính — như dscar-parked).
+      // 'dstruckdrive-*' không bắt đầu bằng 'dstruck-' nên xe lái
+      // không đếm nhầm vào đây.
+      counts['dstruck'] = (['closed', 'tarp', 'white'] as const)
+        .reduce((a, b) => a + ['front', 'back', 'left', 'right']
+          .reduce((a2, d) => a2 + (counts[`dstruck-parked-${b}-${d}`] ?? 0), 0), 0);
       return counts;
     };
     // Slot i có đang hiện ở mesh tên `name` không (đọc matrix y).
@@ -2230,6 +2237,21 @@ export class Autotest3D {
       });
       return pos;
     };
+    // Slot i có đang hiện ở mesh biến thể `box` + hướng `dir` không.
+    const slotVisibleBox = (box: DsTruckBox, dir: string, i: number): boolean =>
+      slotVisible(`dstruck-parked-${box}-${dir}`, i);
+    // Slot i có đang hiện ở hướng `dir` không (ở đúng 1 trong 3 mesh
+    // biến thể của hướng đó — mỗi xe chỉ ghi vào 1 bộ mesh).
+    const slotVisibleAnyBox = (dir: string, i: number): boolean =>
+      (['closed', 'tarp', 'white'] as const).some((b) => slotVisibleBox(b, dir, i));
+    // Vị trí (x, z) của slot i ở hướng `dir` (tìm trong 3 mesh biến thể).
+    const slotPosAnyBox = (dir: string, i: number): [number, number] | null => {
+      for (const b of ['closed', 'tarp', 'white'] as const) {
+        if (!slotVisibleBox(b, dir, i)) continue;
+        return slotPos(`dstruck-parked-${b}-${dir}`, i);
+      }
+      return null;
+    };
     if (!DSTRUCK_ENABLED) {
       const c = countDs();
       const total = Object.values(c).reduce((a, b) => a + b, 0);
@@ -2246,42 +2268,90 @@ export class Autotest3D {
     if (parked.length < 10) return fail(`xe tải đỗ trong plan chỉ có ${parked.length} (< 10)`);
     let c = countDs();
     if ((c['dstruck'] ?? 0) !== parked.length) return fail(`billboard xe tải đỗ ${c['dstruck'] ?? 0} ≠ plan ${parked.length} (${JSON.stringify(c)})`);
-    // (2) Tint: instanceColor slot của 1 xe tải đỗ == đúng màu plan
-    // (tk.color — 1 trong 6 màu PARKED_TRUCK_COLORS của xe đỗ).
+    // (2) Tint: instanceColor slot của 1 xe tải đỗ == đúng màu plan.
+    // Slot 0 chỉ hiện ở đúng 1 trong 12 mesh (biến thể × hướng) —
+    // tìm mesh đó rồi đọc màu: thùng kín xám → tk.color (1 trong 6
+    // màu PARKED_TRUCK_COLORS), bạt/trắng → trắng 0xffffff (giữ
+    // đúng màu vẽ). Biến thể của slot 0 lấy từ dsTruckBoxFor.
     const truck0 = parked[0];
+    const box0 = dsTruckBoxFor(truck0.x, truck0.z);
+    const expColor = box0 === 'closed' ? truck0.color : 0xffffff;
     let tintOk = false;
     let tintGot = '';
+    let tintMesh = '';
     this.h.scene.traverse((o) => {
       const im = o as THREE.InstancedMesh;
-      if (!im.isInstancedMesh || o.name !== 'dstruck-parked-front' || !im.instanceColor) return;
-      const a = im.instanceColor.array as Float32Array;
-      const exp = new THREE.Color(truck0.color);
-      tintGot = `[${a[0].toFixed(3)}, ${a[1].toFixed(3)}, ${a[2].toFixed(3)}]`;
-      tintOk = Math.abs(a[0] - exp.r) < 0.02
-        && Math.abs(a[1] - exp.g) < 0.02
-        && Math.abs(a[2] - exp.b) < 0.02;
+      if (!im.isInstancedMesh || !o.name.startsWith('dstruck-parked-') || o.name.endsWith('-blob') || !im.instanceColor) return;
+      const a = (im.instanceMatrix.array as Float32Array)[13];
+      if (a <= -10) return; // slot 0 giấu ở mesh này
+      const ca = im.instanceColor.array as Float32Array;
+      const exp = new THREE.Color(expColor);
+      tintGot = `[${ca[0].toFixed(3)}, ${ca[1].toFixed(3)}, ${ca[2].toFixed(3)}]`;
+      tintMesh = o.name;
+      tintOk = Math.abs(ca[0] - exp.r) < 0.02
+        && Math.abs(ca[1] - exp.g) < 0.02
+        && Math.abs(ca[2] - exp.b) < 0.02;
     });
-    if (!tintOk) return fail(`tint xe tải đỗ sai: slot 0 instanceColor ${tintGot}, mong ~${new THREE.Color(truck0.color).getHexString()} (#${truck0.color.toString(16)})`);
+    if (!tintOk) return fail(`tint xe tải đỗ sai: slot 0 (${box0}) instanceColor ${tintGot} ở ${tintMesh || 'không mesh nào'}, mong ~${new THREE.Color(expColor).getHexString()} (#${expColor.toString(16)})`);
+    // (2b) Phân bổ biến thể thùng: đếm plan theo dsTruckBoxFor —
+    // đủ 3 loại, tối thiểu an toàn trên 36 xe HC (closed ≥ 10,
+    // tarp ≥ 5, white ≥ 3); billboard hiện theo biến thể khớp plan.
+    const boxPlan: Record<DsTruckBox, number> = { closed: 0, tarp: 0, white: 0 };
+    for (const tk of parked) boxPlan[dsTruckBoxFor(tk.x, tk.z)]++;
+    if (boxPlan.closed < 10 || boxPlan.tarp < 5 || boxPlan.white < 3) return fail(`phân bổ biến thể thùng plan thiếu: closed=${boxPlan.closed} tarp=${boxPlan.tarp} white=${boxPlan.white} (cần ≥10/≥5/≥3 trên ${parked.length} xe)`);
+    const boxSeen: Record<DsTruckBox, number> = { closed: 0, tarp: 0, white: 0 };
+    for (const b of ['closed', 'tarp', 'white'] as const) {
+      boxSeen[b] = ['front', 'back', 'left', 'right'].reduce((a, d) => a + (c[`dstruck-parked-${b}-${d}`] ?? 0), 0);
+    }
+    if (boxSeen.closed !== boxPlan.closed || boxSeen.tarp !== boxPlan.tarp || boxSeen.white !== boxPlan.white) return fail(`billboard theo biến thể ${JSON.stringify(boxSeen)} ≠ plan ${JSON.stringify(boxPlan)}`);
     // Đường tắt chụp mắt (?eyeshot=day|night, chỉ chạy tay qua
     // Playwright): bỏ qua bước 3 (đã chứng minh ở chạy thường),
-    // xếp 1 xe tải đỗ profile phải gần người chơi + zoom dí sát rồi
-    // chờ script chụp 240s (như dscar/dsmotorbike eyeshot).
+    // xếp 3 xe tải đỗ mẫu gần người chơi — mỗi xe 1 biến thể thùng
+    // (closed/tarp/white) — rồi chờ script chụp 240s (như
+    // dscar/dsmotorbike eyeshot). Tìm vị trí gần bằng cách quét
+    // offset cho tới khi dsTruckBoxFor ra đúng biến thể cần (hash
+    // theo mét nên trong vòng vài mét luôn có đủ 3 loại). Xe mẫu
+    // bạt/trắng đặt tint trắng, xe xám đặt màu xanh 0x3b6ea5 như cũ.
     if (eye === 'day' || eye === 'night') {
       if (eye === 'night') h.debug.debugSetTime(23);
-      // Xe mẫu đặt SÁT người chơi (4m): vị trí tây-bắc của người
-      // chơi, từ camera mặc định xe hiện ở phía trên người chơi
-      // (không bị nhân vật che), không dính pill prompt phía dưới.
-      // Yaw DỌC ĐƯỜNG (lấy từ xe con khởi đầu — đậu trên đường rộng
-      // gần spawn). Màu xanh dương trong bảng màu đỗ (0x3b6ea5) để
-      // art đọc rõ (xe đỗ có khi là màu đen 0x2c3e50 — tint đúng đã
-      // chứng minh bằng số ở autotest thường, đây chỉ là sắp xếp
-      // chụp). dist 24 (thay vì 17 như xe máy) để xe dài 6,5m lọt
+      // Xe mẫu đặt SÁT người chơi: vị trí tây-bắc của người chơi,
+      // từ camera mặc định xe hiện ở phía trên người chơi (không bị
+      // nhân vật che), không dính pill prompt phía dưới. Yaw DỌC
+      // ĐƯỜNG (lấy từ xe con khởi đầu — đậu trên đường rộng gần
+      // spawn). dist 24 (thay vì 17 như xe máy) để xe dài 6,5m lọt
       // khung khi dí sát.
       const anchorCar = this.h.vehicleMgr.vehicles.find((vv) => vv.kind === 'car');
-      truck0.x = px - 3.5; truck0.z = pz - 2;
-      truck0.ux = anchorCar ? Math.sin(anchorCar.yaw) : 0;
-      truck0.uz = anchorCar ? Math.cos(anchorCar.yaw) : 1;
-      truck0.color = 0x3b6ea5;
+      const ux = anchorCar ? Math.sin(anchorCar.yaw) : 0;
+      const uz = anchorCar ? Math.cos(anchorCar.yaw) : 1;
+      // Quét vòng vuông quanh (bx, bz) (r ≤ 6m) tới khi hash ra
+      // đúng biến thể cần; 3 điểm gốc cách nhau ~9m nên xe mẫu
+      // không đè nhau.
+      const findSpotForBox = (box: DsTruckBox, bx: number, bz: number): [number, number] => {
+        for (let r = 0; r <= 6; r++) {
+          for (let dx = -r; dx <= r; dx++) {
+            for (const dz of [-r, r]) {
+              if (dsTruckBoxFor(bx + dx, bz + dz) === box) return [bx + dx, bz + dz];
+            }
+          }
+        }
+        return [bx, bz];
+      };
+      const sampleBase: Record<DsTruckBox, [number, number]> = {
+        closed: [px - 3.5, pz - 2],
+        tarp: [px + 6, pz - 2],
+        white: [px + 1, pz + 7],
+      };
+      const samplePos: Record<DsTruckBox, [number, number]> = { closed: [0, 0], tarp: [0, 0], white: [0, 0] };
+      const samples = [parked[0], parked[1], parked[2]];
+      if (!samples[1] || !samples[2]) return fail(`cần ≥ 3 xe tải đỗ trong plan để chụp 3 biến thể (chỉ có ${parked.length})`);
+      (['closed', 'tarp', 'white'] as const).forEach((box, k) => {
+        const tk = samples[k];
+        const [sx, sz] = findSpotForBox(box, sampleBase[box][0], sampleBase[box][1]);
+        tk.x = sx; tk.z = sz;
+        tk.ux = ux; tk.uz = uz;
+        tk.color = box === 'closed' ? 0x3b6ea5 : 0xffffff;
+        samplePos[box] = [sx, sz];
+      });
       h.cam.dist = 24;
       await this.autotestFrames(3);
       document.body.dataset.dstruckReady = '1';
@@ -2289,14 +2359,14 @@ export class Autotest3D {
       for (let k = 0; k < 4; k++) {
         await this.autotestSleep(30000);
         const cc = countDs();
-        diag.push(`t+${(k + 1) * 30}s truck=(${truck0.x.toFixed(1)},${truck0.z.toFixed(1)}) pl=(${this.sim.player.x.toFixed(1)},${this.sim.player.z.toFixed(1)}) dsTruck=${cc['dstruck'] ?? 0}`);
+        diag.push(`t+${(k + 1) * 30}s closed=(${samplePos.closed[0].toFixed(1)},${samplePos.closed[1].toFixed(1)}) tarp=(${samplePos.tarp[0].toFixed(1)},${samplePos.tarp[1].toFixed(1)}) white=(${samplePos.white[0].toFixed(1)},${samplePos.white[1].toFixed(1)}) pl=(${this.sim.player.x.toFixed(1)},${this.sim.player.z.toFixed(1)}) dsTruck=${cc['dstruck'] ?? 0}`);
       }
       document.body.dataset.dstruckDiag = diag.join(' | ');
       delete document.body.dataset.dstruckReady;
       const ce = countDs();
       if ((ce['dstruck'] ?? 0) !== parked.length) return fail(`sau 240s chờ chụp, billboard xe tải đỗ ${ce['dstruck'] ?? 0} ≠ plan ${parked.length}`);
-      document.body.dataset.dstruckShot = JSON.stringify({ truck: [truck0.x, truck0.z], player: [px, pz] });
-      return atOk(`eyeshot=${eye}: xe tải đỗ billboard ${ce['dstruck'] ?? 0}/${parked.length}, tint #${truck0.color.toString(16)} OK, xe mẫu ở (${truck0.x.toFixed(1)}, ${truck0.z.toFixed(1)})`);
+      document.body.dataset.dstruckShot = JSON.stringify({ closed: samplePos.closed, tarp: samplePos.tarp, white: samplePos.white, player: [px, pz] });
+      return atOk(`eyeshot=${eye}: xe tải đỗ billboard ${ce['dstruck'] ?? 0}/${parked.length}, 3 biến thể closed/tarp/white ở (${samplePos.closed[0].toFixed(1)}, ${samplePos.closed[1].toFixed(1)}) / (${samplePos.tarp[0].toFixed(1)}, ${samplePos.tarp[1].toFixed(1)}) / (${samplePos.white[0].toFixed(1)}, ${samplePos.white[1].toFixed(1)})`);
     }
     // (3) 4 hướng: đặt 1 xe tải đỗ gần người chơi, yaw = 0 (đầu hướng
     // +Z), xoay camera 4 góc qua h.cam.theta — slot phải hiện đúng
@@ -2310,9 +2380,9 @@ export class Autotest3D {
       this.h.cam.theta = theta;
       await this.autotestFrames(3);
       for (const d of ['front', 'back', 'left', 'right']) {
-        if (slotVisible(`dstruck-parked-${d}`, 0)) dirSeen[d] = true;
+        if (slotVisibleAnyBox(d, 0)) dirSeen[d] = true;
       }
-      if (!slotVisible(`dstruck-parked-${dir}`, 0)) return fail(`camera theta=${theta.toFixed(2)} mà slot xe tải đỗ không hiện ở mesh dstruck-parked-${dir} (đang hiện: ${['front', 'back', 'left', 'right'].filter((d) => slotVisible(`dstruck-parked-${d}`, 0)).join(',') || 'không mesh nào'})`);
+      if (!slotVisibleAnyBox(dir, 0)) return fail(`camera theta=${theta.toFixed(2)} mà slot xe tải đỗ không hiện ở mesh dstruck-parked-*-${dir} (đang hiện: ${['front', 'back', 'left', 'right'].filter((d) => slotVisibleAnyBox(d, 0)).join(',') || 'không mesh nào'})`);
     }
     if (Object.keys(dirSeen).length !== 4) return fail(`xoay 4 góc mà chỉ thấy ${Object.keys(dirSeen).length}/4 hướng billboard (${JSON.stringify(dirSeen)})`);
     // (4) Vị trí bám plan: slot của xe tải đỗ ở mesh hướng đang hiện
@@ -2320,8 +2390,8 @@ export class Autotest3D {
     let followed = false;
     let gotPos = '';
     for (const d of ['front', 'back', 'left', 'right']) {
-      if (!slotVisible(`dstruck-parked-${d}`, 0)) continue;
-      const p = slotPos(`dstruck-parked-${d}`, 0);
+      if (!slotVisibleAnyBox(d, 0)) continue;
+      const p = slotPosAnyBox(d, 0);
       if (p) {
         gotPos = `(${p[0].toFixed(1)}, ${p[1].toFixed(1)})`;
         if (Math.hypot(p[0] - truck0.x, p[1] - truck0.z) < 0.5) followed = true;
@@ -2329,7 +2399,7 @@ export class Autotest3D {
     }
     if (!followed) return fail(`xe tải đỗ 0 ở plan (${truck0.x.toFixed(1)}, ${truck0.z.toFixed(1)}) mà billboard ở ${gotPos} (không khớp plan)`);
     c = countDs();
-    return atOk(`billboard xe tải đỗ ${c['dstruck'] ?? 0}/${parked.length} (4 hướng front/back/left/right đủ); tint #${truck0.color.toString(16)} OK; vị trí khớp plan`);
+    return atOk(`billboard xe tải đỗ ${c['dstruck'] ?? 0}/${parked.length} (4 hướng front/back/left/right đủ); biến thể closed/tarp/white = ${boxPlan.closed}/${boxPlan.tarp}/${boxPlan.white}; tint #${expColor.toString(16)} (${box0}) OK; vị trí khớp plan`);
   }
 
   async autotestDstruckdrive(): Promise<AutotestOutcome> {

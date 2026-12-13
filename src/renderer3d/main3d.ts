@@ -54,7 +54,7 @@ import { nearestTree, registerTreeFireHourly, registerTreeFireSave, resolveLight
 import { DSTREE_ENABLED } from './dstree3d';
 import { DSANIMAL_ENABLED, createDsAnimalBlobMesh, createDsAnimalMesh, createDsZombieMeshes, dsZombieDirFor, hideDsAnimalBlobInstance, hideDsAnimalInstance, hideDsZombieInstance, setDsAnimalBlobInstance, setDsAnimalInstance, setDsZombieFlash, setDsZombieInstance, type DsZombieMeshes } from './dsanimal3d';
 import { DSCAR_ENABLED, createDsCarBlobMesh, createDsCarMeshes, dsCarDirFor, hideDsCarBlobInstance, hideDsCarInstance, setDsCarBlobInstance, setDsCarInstance, type DsCarMeshes } from './dscar3d';
-import { DSTRUCK_ENABLED, createDsTruckBlobMesh, createDsTruckMeshes, dsTruckDirFor, hideDsTruckBlobInstance, hideDsTruckInstance, setDsTruckBlobInstance, setDsTruckInstance, type DsTruckMeshes } from './dstruck3d';
+import { DSTRUCK_ENABLED, createDsTruckBlobMesh, createDsTruckMeshes, dsTruckBoxFor, dsTruckDirFor, hideDsTruckBlobInstance, hideDsTruckInstance, setDsTruckBlobInstance, setDsTruckInstance, type DsTruckBox, type DsTruckMeshes } from './dstruck3d';
 import { DSMOTORBIKE_ENABLED, createDsMotorbikeBlobMesh, createDsMotorbikeMeshes, dsMotorbikeDirFor, hideDsMotorbikeBlobInstance, hideDsMotorbikeInstance, setDsMotorbikeBlobInstance, setDsMotorbikeInstance, type DsMotorbikeMeshes } from './dsmotorbike3d';
 import { PARKED_CAR_MAX, PARKED_TRUCK_MAX } from './streetprops3d';
 import { SHOP_MOTORBIKE_MAX } from './shopsigns3d';
@@ -3190,15 +3190,31 @@ if (dsParkedBikeMeshes) for (const m of Object.values(dsParkedBikeMeshes)) scene
 // Đợt 45 dstruck — xe tải ĐỖ trang trí 4 hướng billboard DS (CHỈ xe
 // đỗ — xe tải không tồn tại trong game 3D nên không có xe lái/bake cũ):
 // 4 mesh theo hướng + 1 blob (xe to 6,5×2,3m nên CÓ blob riêng, như xe
-// con đỗ — khác xe máy đỗ đợt 44 không blob). Slot = index trong
+// con đỗ — khác xe máy đỗ đợt 44 không blob). Đợt BIẾN THỂ THÙNG: 4
+// mesh × 3 biến thể (xem dưới). Slot = index trong
 // cityResult.street.parkedTrucks, cap PARKED_TRUCK_MAX = 80/quận; màu
-// theo tk.color (bảng màu xe đỗ PARKED_TRUCK_COLORS, y hệt xe con).
+// theo tk.color (bảng màu xe đỗ PARKED_TRUCK_COLORS, y hệt xe con) —
+
 // Xe đỗ tĩnh nên ghi đủ 1 lần khi đổi quận + chỉ làm mới xe trong 160m
 // quanh camera mỗi frame (refreshDsParkedTrucks, như xe con đỗ đợt 42).
 // Cờ riêng ?dstruck=0 (DSTRUCK_ENABLED): cờ tắt thì xe tải đỗ BIẾN
 // MẤT HẲN (không có mesh 3D cũ để về).
-const dsParkedTruckMeshes: DsTruckMeshes | null = createDsTruckMeshes(PARKED_TRUCK_MAX, 'dstruck-parked');
-if (dsParkedTruckMeshes) for (const m of Object.values(dsParkedTruckMeshes)) scene.add(m);
+// Đợt BIẾN THỂ THÙNG — xe tải ĐỖ thêm 2 biến thể thùng (bạt xanh /
+// trắng có logo, xem dstruck3d.ts): 3 bộ mesh riêng theo biến thể
+// (12 mesh + 1 blob chung, draw call xe đỗ 5 → 13; blob không chia
+// theo biến thể vì bóng không phụ thuộc màu thùng). Prefix
+// 'dstruck-parked-closed' / '-tarp' / '-white'; xe lái giữ 1 bộ
+// thùng xám gốc ở dưới (createDsTruckMeshes không truyền variant).
+const DS_TRUCK_BOXES: DsTruckBox[] = ['closed', 'tarp', 'white'];
+const dsParkedTruckMeshesByBox: Record<DsTruckBox, DsTruckMeshes | null> = {
+  closed: createDsTruckMeshes(PARKED_TRUCK_MAX, 'dstruck-parked-closed', 'closed'),
+  tarp: createDsTruckMeshes(PARKED_TRUCK_MAX, 'dstruck-parked-tarp', 'tarp'),
+  white: createDsTruckMeshes(PARKED_TRUCK_MAX, 'dstruck-parked-white', 'white'),
+};
+for (const box of DS_TRUCK_BOXES) {
+  const meshes = dsParkedTruckMeshesByBox[box];
+  if (meshes) for (const m of Object.values(meshes)) scene.add(m);
+}
 const dsParkedTruckBlobMesh: THREE.InstancedMesh | null = createDsTruckBlobMesh(PARKED_TRUCK_MAX, 'dstruck-parked-blob');
 if (dsParkedTruckBlobMesh) scene.add(dsParkedTruckBlobMesh);
 // Đợt 46 dstruckdrive — xe tải LÁI ĐƯỢC 4 hướng billboard DS, DÙNG
@@ -3375,16 +3391,23 @@ function refreshDsParkedBikes(updateAll: boolean): void {
  * phân biệt được). Slot = index trong street.parkedTrucks; slot thừa
  * giấu. Y hệt xe con đỗ đợt 42 (refreshDsParkedCars), blob ellipse
  * 1,25×3,3m xoay theo yaw (xe 2,3m rộng × 6,5m dài).
+ * Đợt BIẾN THỂ THÙNG — mỗi xe ghi vào đúng 1 trong 3 bộ mesh theo
+ * biến thể dsTruckBoxFor(tk.x, tk.z) (closed tint tk.color, tarp/
+ * white tint trắng 0xffffff để giữ đúng màu vẽ), giấu slot ở 2 bộ
+ * còn lại; blob 1 mesh chung như cũ.
  */
 function refreshDsParkedTrucks(updateAll: boolean): void {
-  if (!dsParkedTruckMeshes || !DSTRUCK_ENABLED) return;
+  if (!DSTRUCK_ENABLED) return;
   const trucks = cityResult?.street.parkedTrucks ?? [];
   const cam = camera.position;
   const NEAR_SQ = 160 * 160;
   for (let i = 0; i < PARKED_TRUCK_MAX; i++) {
     const tk = trucks[i];
     if (!tk) {
-      hideDsTruckInstance(dsParkedTruckMeshes, i);
+      for (const box of DS_TRUCK_BOXES) {
+        const meshes = dsParkedTruckMeshesByBox[box];
+        if (meshes) hideDsTruckInstance(meshes, i);
+      }
       if (dsParkedTruckBlobMesh) hideDsTruckBlobInstance(dsParkedTruckBlobMesh, i);
       continue;
     }
@@ -3393,12 +3416,26 @@ function refreshDsParkedTrucks(updateAll: boolean): void {
       if (dx * dx + dz * dz > NEAR_SQ) continue;
     }
     const yaw = Math.atan2(tk.ux, tk.uz);
-    setDsTruckInstance(dsParkedTruckMeshes, i, dsTruckDirFor(yaw, tk.x, tk.z, cam.x, cam.z), tk.x, tk.z, tk.color);
+    const box = dsTruckBoxFor(tk.x, tk.z);
+    // Biến thể bạt/trắng tint trắng trung tính để giữ đúng màu vẽ
+    // (tint màu cũ làm bạt lệch màu, thùng trắng ngả màu); thùng
+    // kín xám giữ tint 6 màu đỗ tk.color.
+    const color = box === 'closed' ? tk.color : 0xffffff;
+    for (const b of DS_TRUCK_BOXES) {
+      const meshes = dsParkedTruckMeshesByBox[b];
+      if (!meshes) continue;
+      if (b === box) setDsTruckInstance(meshes, i, dsTruckDirFor(yaw, tk.x, tk.z, cam.x, cam.z), tk.x, tk.z, color);
+      else hideDsTruckInstance(meshes, i);
+    }
     if (dsParkedTruckBlobMesh) setDsTruckBlobInstance(dsParkedTruckBlobMesh, i, tk.x, tk.z, yaw, 1.25, 3.3);
   }
-  for (const m of Object.values(dsParkedTruckMeshes)) {
-    m.instanceMatrix.needsUpdate = true;
-    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  for (const box of DS_TRUCK_BOXES) {
+    const meshes = dsParkedTruckMeshesByBox[box];
+    if (!meshes) continue;
+    for (const m of Object.values(meshes)) {
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
   }
   if (dsParkedTruckBlobMesh) dsParkedTruckBlobMesh.instanceMatrix.needsUpdate = true;
 }

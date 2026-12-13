@@ -4,6 +4,7 @@
 export {
   DSTRUCK_ENABLED,
   DS_TRUCK_SIZE,
+  dsTruckBoxFor,
   dsTruckDirFor,
 } from '../src/renderer3d/dstruck3d';
 export {
