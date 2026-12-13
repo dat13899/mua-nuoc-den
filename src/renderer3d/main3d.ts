@@ -3201,6 +3201,21 @@ const dsParkedTruckMeshes: DsTruckMeshes | null = createDsTruckMeshes(PARKED_TRU
 if (dsParkedTruckMeshes) for (const m of Object.values(dsParkedTruckMeshes)) scene.add(m);
 const dsParkedTruckBlobMesh: THREE.InstancedMesh | null = createDsTruckBlobMesh(PARKED_TRUCK_MAX, 'dstruck-parked-blob');
 if (dsParkedTruckBlobMesh) scene.add(dsParkedTruckBlobMesh);
+// Đợt 46 dstruckdrive — xe tải LÁI ĐƯỢC 4 hướng billboard DS, DÙNG
+// LẠI hệ dstruck3d.ts + art 4 hướng đợt 45 (không art mới): 4 mesh
+// theo hướng + 1 blob (slot = index trong vehicleMgr.vehicles, tối
+// đa 35 xe/quận nên DS_TRUCK_MAX = 40, chung slot với xe con/xe máy
+// nhưng mesh riêng nên không đụng). Cờ CHUNG ?dstruck=0 với xe tải
+// đỗ (DSTRUCK_ENABLED): cờ tắt thì xe tải lái vẫn lái được nhưng VÔ
+// HÌNH (không có mesh 3D cũ để về — như xe đỗ đợt 45 biến mất hẳn).
+// Prefix 'dstruckdrive-*' (không phải 'dstruck-*') để bộ đếm
+// autotest dstruck (startsWith('dstruck-') + dstruck-parked-*) không
+// đếm nhầm xe lái vào xe đỗ.
+const DS_TRUCK_MAX = 40;
+const dsTruckMeshes: DsTruckMeshes | null = createDsTruckMeshes(DS_TRUCK_MAX, 'dstruckdrive');
+if (dsTruckMeshes) for (const m of Object.values(dsTruckMeshes)) scene.add(m);
+const dsTruckBlobMesh: THREE.InstancedMesh | null = createDsTruckBlobMesh(DS_TRUCK_MAX, 'dstruckdrive-blob');
+if (dsTruckBlobMesh) scene.add(dsTruckBlobMesh);
 
 /**
  * Đợt 42 dscar — ghi billboard xe LÁI ĐƯỢC mỗi frame (xe con kind
@@ -3256,6 +3271,34 @@ function refreshDsMotorbikes(): void {
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
   if (dsMotorbikeBlobMesh) dsMotorbikeBlobMesh.instanceMatrix.needsUpdate = true;
+}
+
+/**
+ * Đợt 46 dstruckdrive — ghi billboard xe tải LÁI ĐƯỢC mỗi frame (xe
+ * tải kind 'truck' theo slot = index vehicles; xe con/xe máy/xe đạp
+ * giấu slot). Hướng theo camera (dsTruckDirFor), màu theo v.colorHex,
+ * blob ellipse 1,25×3,3m xoay theo yaw (như xe tải đỗ đợt 45).
+ * Chỉ chạy khi cờ bật (chung ?dstruck=0 với xe đỗ).
+ */
+function refreshDsTrucks(): void {
+  if (!dsTruckMeshes || !DSTRUCK_ENABLED) return;
+  const cam = camera.position;
+  const vs = vehicleMgr.vehicles;
+  for (let i = 0; i < DS_TRUCK_MAX; i++) {
+    const v = vs[i];
+    if (!v || v.kind !== 'truck') {
+      hideDsTruckInstance(dsTruckMeshes, i);
+      if (dsTruckBlobMesh) hideDsTruckBlobInstance(dsTruckBlobMesh, i);
+      continue;
+    }
+    setDsTruckInstance(dsTruckMeshes, i, dsTruckDirFor(v.yaw, v.x, v.z, cam.x, cam.z), v.x, v.z, v.colorHex);
+    if (dsTruckBlobMesh) setDsTruckBlobInstance(dsTruckBlobMesh, i, v.x, v.z, v.yaw, 1.25, 3.3);
+  }
+  for (const m of Object.values(dsTruckMeshes)) {
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }
+  if (dsTruckBlobMesh) dsTruckBlobMesh.instanceMatrix.needsUpdate = true;
 }
 
 /**
@@ -8879,16 +8922,17 @@ function nearestSleepBed(): { hotel: boolean } | null {
   return { hotel };
 }
 
-/** Xe đỗ gần nhất có thể ngủ trong đó: chỉ ô tô (đợt 6-carsleep —
- *  xe máy/xe đạp không có chỗ ngủ), không lái, còn nguyên (không
- *  nát), đỗ hẳn (speed 0), và khóa được (có chìa / đã kích điện).
+/** Xe đỗ gần nhất có thể ngủ trong đó: chỉ ô tô + xe tải (đợt 6-carsleep —
+ *  xe máy/xe đạp không có chỗ ngủ; đợt 46 dstruckdrive: xe tải ngủ được
+ *  như ô tô, cùng mọi số), không lái, còn nguyên (không nát), đỗ hẳn
+ *  (speed 0), và khóa được (có chìa / đã kích điện).
  *  Xe đang chạy máy / nát / không chìa thì không ngủ được (đứng
  *  ngoài trời lạnh, không an toàn). */
 function nearestSleepVehicle(): Vehicle3D | null {
   if (drivingVehicle) return null;
   const v = vehicleMgr.findNearest(player.x, player.z, SLEEP_VEHICLE_REACH_M);
   if (!v || isVehicleDead(v)) return null;
-  if (v.kind !== 'car') return null;
+  if (v.kind !== 'car' && v.kind !== 'truck') return null;
   if (v.speed > 0) return null;
   if (!v.hasKey && !v.hotwired) return null;
   return v;
@@ -12259,7 +12303,7 @@ function performTrunkTransfer(v: Vehicle3D, id: string, dir: 'store' | 'take', q
 function renderVehicleModal(): void {
   const v = activeVehicle;
   if (!v) return;
-  document.getElementById('vehicle-title')!.textContent = `${v.kind === 'bicycle' ? '🚲' : '🏍️'} ${v.name}`;
+  document.getElementById('vehicle-title')!.textContent = `${v.kind === 'bicycle' ? '🚲' : v.kind === 'truck' ? '🚚' : '🏍️'} ${v.name}`;
   const mech = deep.skills.mechanics.level;
   const cap = trunkCapacityKg(v.kind);
   const used = trunkWeight(v.trunk, (id) => ITEMS[id]?.weight ?? 0.2);
@@ -12360,11 +12404,11 @@ function renderVehicleModal(): void {
   // feat-carparts: xe chết hẳn vì bộ phận nào (động cơ/thân/lốp 0%)
   // thì báo đúng bộ phận đó để người chơi biết sửa/thay cái gì.
   const deadParts = (['engine', 'body', 'tires'] as const).filter((p) => v[p] <= 0).map((p) => VEHICLE_PART_LABEL[p]);
-  // Đợt 6-carsleep: nút Ngủ trong xe (chỉ ô tô — xe máy/xe đạp không
-  // có chỗ ngủ). Xe chết hẳn / không chìa thì disable kèm lý do
-  // (các gate còn lại — zombie gần, đói/khát, bão — do
-  // openSleepModal báo bằng toast khi bấm).
-  const sleepBtnHtml = v.kind !== 'car' ? ''
+  // Đợt 6-carsleep: nút Ngủ trong xe (chỉ ô tô + xe tải — xe máy/xe đạp
+  // không có chỗ ngủ; đợt 46 dstruckdrive thêm xe tải). Xe chết hẳn /
+  // không chìa thì disable kèm lý do (các gate còn lại — zombie gần,
+  // đói/khát, bão — do openSleepModal báo bằng toast khi bấm).
+  const sleepBtnHtml = v.kind !== 'car' && v.kind !== 'truck' ? ''
     : isVehicleDead(v)
       ? `<button class="sm-btn" disabled style="opacity:.45">🛌 Ngủ trong xe (xe chết hẳn)</button>`
       : !v.hasKey && !v.hotwired
@@ -14900,7 +14944,11 @@ function animate(): void {
       const accel = keyAccel !== 0 ? keyAccel : touchAccel;
       const steer = keySteer !== 0 ? keySteer : touchSteer;
       // loop2-vehicles: tốc độ tối đa giảm theo động cơ / lốp / thân xe.
-      const baseMax = drivingVehicle.kind === 'motorbike' ? 24 : 20;
+      // Đợt 46 dstruckdrive — xe tải chậm hơn xe con: baseMax 16 (20 ×
+      // 22/28 theo bảng 2D truck topSpeed 22 vs sedan 28), gia tốc 16
+      // (24 × 4/6 theo bảng 2D truck accel 4 vs sedan 6).
+      const baseMax = drivingVehicle.kind === 'motorbike' ? 24 : drivingVehicle.kind === 'truck' ? 16 : 20;
+      const driveAccel = drivingVehicle.kind === 'truck' ? 16 : 24;
       const maxSpd = maxSpeedFor(drivingVehicle, baseMax);
       const deadVeh = isVehicleDead(drivingVehicle);
       if (drivingVehicle.kind === 'bicycle') {
@@ -14927,7 +14975,7 @@ function animate(): void {
           else showToast('🔋 Ắc-quy cạn — không nổ máy lại được! Xuống xe [V] để thay ắc-quy.');
         }
       } else if (!deadVeh && drivingVehicle.fuel > 0 && accel !== 0) {
-        drivingVehicle.speed = Math.max(-8, Math.min(maxSpd, drivingVehicle.speed + accel * 24 * dt));
+        drivingVehicle.speed = Math.max(-8, Math.min(maxSpd, drivingVehicle.speed + accel * driveAccel * dt));
         drivingVehicle.fuel = Math.max(0, drivingVehicle.fuel - Math.abs(accel) * (state.occupation === 'mechanic' ? 0.7 : 1.3) * dt);
         // UI đợt 8 — toastlog: hết xăng giữa đường báo nghiêm trọng 1 lần
         // (đổ xăng lại thì carFuelEmptyWarned reset trong syncHud).
@@ -15290,8 +15338,10 @@ function animate(): void {
     // Đợt 42 dscar — billboard xe lái được (di chuyển + đổi hướng theo
     // camera) + xe đỗ gần camera, cập nhật mỗi frame.
     // Đợt 43 dsmotorbike — billboard xe máy lái được, cập nhật mỗi frame.
+    // Đợt 46 dstruckdrive — billboard xe tải lái được, cập nhật mỗi frame.
     refreshDsCars();
     refreshDsMotorbikes();
+    refreshDsTrucks();
     refreshDsParkedCars(false);
     refreshDsParkedBikes(false);
     refreshDsParkedTrucks(false);

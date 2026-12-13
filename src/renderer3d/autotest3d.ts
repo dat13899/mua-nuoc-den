@@ -247,6 +247,7 @@ export const AUTOTEST_NAMES = [
   'dsmotorbike',
   'dsparkedbike',
   'dstruck',
+  'dstruckdrive',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -2329,6 +2330,215 @@ export class Autotest3D {
     if (!followed) return fail(`xe tải đỗ 0 ở plan (${truck0.x.toFixed(1)}, ${truck0.z.toFixed(1)}) mà billboard ở ${gotPos} (không khớp plan)`);
     c = countDs();
     return atOk(`billboard xe tải đỗ ${c['dstruck'] ?? 0}/${parked.length} (4 hướng front/back/left/right đủ); tint #${truck0.color.toString(16)} OK; vị trí khớp plan`);
+  }
+
+  async autotestDstruckdrive(): Promise<AutotestOutcome> {
+    // Đợt 46 dstruckdrive: xe tải LÁI ĐƯỢC 4 hướng billboard kiểu DS
+    // (DÙNG LẠI hệ dstruck3d.ts + art 4 hướng đợt 45, cờ CHUNG
+    // ?dstruck=0 với xe tải đỗ — không art mới, không cờ riêng).
+    // Runner đã fresh-start trước khi gọi (god + đóng băng zombie
+    // bật). Đếm instance billboard ĐANG HIỆN theo tên mesh (slot
+    // giấu có y = -50). Prefix 'dstruckdrive-*' (không phải
+    // 'dstruck-*') nên không đếm nhầm vào xe tải đỗ của autotest
+    // dstruck. Xe tải lái vẫn lái được khi cờ tắt nhưng VÔ HÌNH
+    // (không có mesh 3D cũ để về — như xe đỗ đợt 45).
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { if (h.drivingVehicle) h.toggleVehicle(); h.closeAllModals(); return atFail(msg); };
+    const countDs = (): Record<string, number> => {
+      const counts: Record<string, number> = {};
+      this.h.scene.traverse((o) => {
+        const im = o as THREE.InstancedMesh;
+        if (!im.isInstancedMesh || !o.name.startsWith('dstruckdrive-')) return;
+        let n = 0;
+        const arr = (im.instanceMatrix.array as Float32Array);
+        for (let i = 0; i < im.count; i++) {
+          if (arr[i * 16 + 13] > -10) n++;
+        }
+        counts[o.name] = (counts[o.name] ?? 0) + n;
+      });
+      counts['dstruckdrive'] = ['front', 'back', 'left', 'right']
+        .reduce((a, d) => a + (counts[`dstruckdrive-${d}`] ?? 0), 0);
+      return counts;
+    };
+    const slotVisible = (name: string, i: number): boolean => {
+      let ok = false;
+      this.h.scene.traverse((o) => {
+        const im = o as THREE.InstancedMesh;
+        if (!im.isInstancedMesh || o.name !== name) return;
+        ok = (im.instanceMatrix.array as Float32Array)[i * 16 + 13] > -10;
+      });
+      return ok;
+    };
+    const slotPos = (name: string, i: number): [number, number] | null => {
+      let pos: [number, number] | null = null;
+      this.h.scene.traverse((o) => {
+        const im = o as THREE.InstancedMesh;
+        if (!im.isInstancedMesh || o.name !== name) return;
+        const a = im.instanceMatrix.array as Float32Array;
+        pos = [a[i * 16 + 12], a[i * 16 + 14]];
+      });
+      return pos;
+    };
+    if (!DSTRUCK_ENABLED) {
+      const c = countDs();
+      const total = Object.values(c).reduce((a, b) => a + b, 0);
+      if (total > 0) return fail(`đã tắt bằng ?dstruck=0 mà vẫn có ${total} instance billboard xe tải lái trong scene (${JSON.stringify(c)})`);
+      return atOk('đã tắt bằng ?dstruck=0: không có billboard xe tải lái nào trong scene (xe tải lái vẫn lái được nhưng vô hình — không có mesh 3D cũ để về)');
+    }
+    const eye = new URLSearchParams(window.location.search).get('eyeshot');
+    h.debug.debugSetTime(10);
+    await this.autotestFrames(3);
+    const px = this.sim.player.x, pz = this.sim.player.z;
+    // (1) Xe tải lái được: billboard hiện đúng 4 xe/quận (mỗi xe chỉ
+    // vẽ 1 lần — tổng 4 mesh hướng == số xe tải kind 'truck').
+    const trucks = this.h.vehicleMgr.vehicles.filter((v) => v.kind === 'truck');
+    if (trucks.length !== 4) return fail(`xe tải lái được ${trucks.length} ≠ 4/quận (thiết kế đợt 46)`);
+    let c = countDs();
+    if ((c['dstruckdrive'] ?? 0) !== trucks.length) return fail(`billboard xe tải lái ${c['dstruckdrive'] ?? 0} ≠ số xe tải ${trucks.length} (${JSON.stringify(c)})`);
+    // (2) Tint: instanceColor slot của 1 xe tải == đúng màu xe
+    // (v.colorHex — 1 trong 6 màu CAR_COLORS, không đổi bảng màu).
+    const truck0 = trucks[0];
+    const idx0 = this.h.vehicleMgr.vehicles.indexOf(truck0);
+    let tintOk = false;
+    let tintGot = '';
+    this.h.scene.traverse((o) => {
+      const im = o as THREE.InstancedMesh;
+      if (!im.isInstancedMesh || o.name !== 'dstruckdrive-front' || !im.instanceColor) return;
+      const a = im.instanceColor.array as Float32Array;
+      const exp = new THREE.Color(truck0.colorHex);
+      tintGot = `[${a[idx0 * 3].toFixed(3)}, ${a[idx0 * 3 + 1].toFixed(3)}, ${a[idx0 * 3 + 2].toFixed(3)}]`;
+      tintOk = Math.abs(a[idx0 * 3] - exp.r) < 0.02
+        && Math.abs(a[idx0 * 3 + 1] - exp.g) < 0.02
+        && Math.abs(a[idx0 * 3 + 2] - exp.b) < 0.02;
+    });
+    if (!tintOk) return fail(`tint xe tải sai: slot ${idx0} instanceColor ${tintGot}, mong ~${new THREE.Color(truck0.colorHex).getHexString()} (#${truck0.colorHex.toString(16)})`);
+    // Đường tắt chụp mắt (?eyeshot=day|night, chỉ chạy tay qua
+    // Playwright): bỏ qua bước 4–5 (đã chứng minh ở chạy thường),
+    // xếp 1 xe tải profile phải gần người chơi + zoom dí sát rồi chờ
+    // script chụp 240s (như dscar eyeshot).
+    if (eye === 'day' || eye === 'night') {
+      if (eye === 'night') h.debug.debugSetTime(23);
+      const anchorBike = this.h.vehicleMgr.vehicles.find((vv) => vv.kind === 'motorbike');
+      truck0.x = px - 3.5; truck0.z = pz - 2; truck0.yaw = anchorBike ? anchorBike.yaw : Math.PI / 2;
+      truck0.colorHex = 0x3b6ea5;
+      truck0.hasKey = true; truck0.fuel = 80; truck0.battery = 80;
+      h.cam.dist = 17;
+      await this.autotestFrames(3);
+      document.body.dataset.dstruckdriveReady = '1';
+      const diag: string[] = [];
+      for (let k = 0; k < 4; k++) {
+        await this.autotestSleep(30000);
+        const cc = countDs();
+        diag.push(`t+${(k + 1) * 30}s truck=(${truck0.x.toFixed(1)},${truck0.z.toFixed(1)}) yaw=${truck0.yaw.toFixed(2)} pl=(${this.sim.player.x.toFixed(1)},${this.sim.player.z.toFixed(1)}) dsTruck=${cc['dstruckdrive'] ?? 0}`);
+      }
+      document.body.dataset.dstruckdriveDiag = diag.join(' | ');
+      delete document.body.dataset.dstruckdriveReady;
+      const ce = countDs();
+      if ((ce['dstruckdrive'] ?? 0) !== trucks.length) return fail(`sau 240s chờ chụp, billboard xe tải lái ${ce['dstruckdrive'] ?? 0} ≠ số xe tải ${trucks.length}`);
+      document.body.dataset.dstruckdriveShot = JSON.stringify({ truck: [truck0.x, truck0.z], player: [px, pz] });
+      return atOk(`eyeshot=${eye}: xe tải lái billboard ${ce['dstruckdrive'] ?? 0}/${trucks.length}, tint #${truck0.colorHex.toString(16)} OK, xe mẫu ở (${truck0.x.toFixed(1)}, ${truck0.z.toFixed(1)})`);
+    }
+    // (4) 4 hướng: đặt 1 xe tải gần người chơi, yaw = 0 (đầu hướng
+    // +Z), xoay camera 4 góc qua h.cam.theta — slot phải hiện đúng
+    // mesh hướng (theta 0 = camera +Z → trước, π → sau, π/2 → trái,
+    // −π/2 → phải; như zombie 4 hướng, ngưỡng ±45°).
+    truck0.x = px + 8; truck0.z = pz; truck0.yaw = 0;
+    this.h.cam.dist = 42;
+    const dirSeen: Record<string, boolean> = {};
+    for (const [theta, dir] of [[0, 'front'], [Math.PI, 'back'], [Math.PI / 2, 'left'], [-Math.PI / 2, 'right']] as const) {
+      this.h.cam.theta = theta;
+      await this.autotestFrames(3);
+      for (const d of ['front', 'back', 'left', 'right']) {
+        if (slotVisible(`dstruckdrive-${d}`, idx0)) dirSeen[d] = true;
+      }
+      if (!slotVisible(`dstruckdrive-${dir}`, idx0)) return fail(`camera theta=${theta.toFixed(2)} mà slot xe tải không hiện ở mesh dstruckdrive-${dir} (đang hiện: ${['front', 'back', 'left', 'right'].filter((d) => slotVisible(`dstruckdrive-${d}`, idx0)).join(',') || 'không mesh nào'})`);
+    }
+    if (Object.keys(dirSeen).length !== 4) return fail(`xoay 4 góc mà chỉ thấy ${Object.keys(dirSeen).length}/4 hướng billboard (${JSON.stringify(dirSeen)})`);
+    // (5) Lái: lên 1 xe tải đủ điều kiện (có chìa, xăng, ắc-quy,
+    // máy/thân tốt — như dscar), giữ W, xe chạy + billboard bám
+    // theo vị trí mới của xe. Xe tải chậm hơn xe con (tối đa 16,
+    // gia tốc 16) nên ngưỡng tốc độ mẫu vẫn 0,5 m/s như xe con.
+    const motors = this.h.vehicleMgr.vehicles.filter((v) => v.kind === 'truck'
+      && v.hasKey && v.fuel > 20 && v.battery > 5 && v.engine >= 30 && v.body > 20);
+    if (motors.length === 0) return fail('không có xe tải nào đủ điều kiện lái thử (có chìa, xăng > 20, ắc-quy > 5, máy ≥ 30, thân > 20)');
+    let drove = false;
+    let driveDetail = '';
+    const anchor = this.h.vehicleMgr.vehicles.find((vv) => vv.kind === 'motorbike');
+    const tries: string[] = [];
+    for (const v of motors.slice(0, 3)) {
+      if (this.h.drivingVehicle) this.h.toggleVehicle();
+      if (anchor) {
+        // Xe tải dài 6,5m nên đặt lùi sau xe máy 4m (đầu xe cách xe
+        // máy 0,75m, không đè lên nó) để [V] lên đúng xe tải.
+        v.x = anchor.x - Math.sin(anchor.yaw) * 4;
+        v.z = anchor.z - Math.cos(anchor.yaw) * 4;
+        v.yaw = anchor.yaw;
+      }
+      await this.autotestTeleport(this.h.state.zoneSlug, v.x, v.z, 'xe tải');
+      this.sim.player.x = v.x; this.sim.player.z = v.z;
+      this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      await this.autotestFrames(2);
+      const x0 = v.x, z0 = v.z;
+      this.h.toggleVehicle();
+      await this.autotestFrames(2);
+      const dv = this.h.drivingVehicle;
+      if (!dv || dv.id !== v.id) { tries.push(`xe ${v.id}: lên xe thất bại`); continue; }
+      this.h.keys.add('KeyW');
+      const samples: string[] = [];
+      let maxSpd = 0;
+      let moved = 0;
+      // Xe tải gia tốc 16 (xe con 24) nên lên tốc chậm hơn 1/3 — dưới
+      // SwiftShader ~0,5 FPS (mỗi frame ~2s, dt kẹp 0,05) thì 20 mẫu
+      // như xe con chỉ đủ ~0,2m; cho 40 mẫu (20s tường) để xe kịp
+      // đi ≥ 1,5m — ngưỡng tốc độ/quãng đường giữ nguyên, chỉ thêm
+      // thời gian chờ theo đúng tốc độ thiết kế của xe tải.
+      for (let s = 0; s < 40; s++) {
+        await this.autotestSleep(500);
+        const cur = Math.abs(dv.speed);
+        maxSpd = Math.max(maxSpd, cur);
+        samples.push(cur.toFixed(1));
+        moved = Math.hypot(v.x - x0, v.z - z0);
+        if (moved >= 1.5) break;
+      }
+      this.h.keys.delete('KeyW');
+      let spd = maxSpd;
+      let via = 'tiến';
+      const boardState = `may=${Math.round(v.engine)} than=${Math.round(v.body)} lop=${Math.round(v.tires)} xang=${Math.round(v.fuel)} acquy=${Math.round(v.battery)} engineOff=${v.engineOff}`;
+      if (spd <= 0.5 || moved < 1) {
+        const xk = v.x, zk = v.z;
+        this.h.keys.add('KeyS');
+        for (let s = 0; s < 40; s++) {
+          await this.autotestSleep(500);
+          spd = Math.max(spd, Math.abs(dv.speed));
+          moved = Math.hypot(v.x - x0, v.z - z0);
+          if (moved >= 1) break;
+        }
+        this.h.keys.delete('KeyS');
+        const movedBack = Math.hypot(v.x - xk, v.z - zk);
+        via = `tiến kẹt rồi lùi ${movedBack.toFixed(1)}m`;
+      }
+      if (spd <= 0.5 || moved < 1) { tries.push(`xe ${v.id}@(${x0.toFixed(1)},${z0.toFixed(1)}) yaw=${v.yaw.toFixed(2)} [${boardState}] toc-do-mau=[${samples.join(',')}] toc-do=${spd.toFixed(1)} m/s, đi ${moved.toFixed(1)}m (${via})`); this.h.toggleVehicle(); continue; }
+      const vi = this.h.vehicleMgr.vehicles.indexOf(v);
+      let followed = false;
+      let gotPos = '';
+      for (const d of ['front', 'back', 'left', 'right']) {
+        if (!slotVisible(`dstruckdrive-${d}`, vi)) continue;
+        const p = slotPos(`dstruckdrive-${d}`, vi);
+        if (p) {
+          gotPos = `(${p[0].toFixed(1)}, ${p[1].toFixed(1)})`;
+          if (Math.hypot(p[0] - v.x, p[1] - v.z) < 0.5) followed = true;
+        }
+      }
+      this.h.toggleVehicle();
+      await this.autotestFrames(2);
+      if (!followed) return fail(`lái xe tải ${v.id} tới (${v.x.toFixed(1)}, ${v.z.toFixed(1)}) mà billboard ở ${gotPos} (không bám theo)`);
+      drove = true;
+      driveDetail = `xe tải ${v.id} chạy ${spd.toFixed(1)} m/s, đi ${moved.toFixed(1)}m (${via}), billboard bám theo`;
+      break;
+    }
+    if (!drove) return fail(`lái thử ${Math.min(3, motors.length)} xe tải mà không chạy được (${tries.join(' | ')})`);
+    c = countDs();
+    return atOk(`billboard xe tải lái ${c['dstruckdrive'] ?? 0}/${trucks.length} (4 hướng front/back/left/right đủ); tint #${truck0.colorHex.toString(16)} OK; ${driveDetail}`);
   }
 
   async autotestTreefire(): Promise<AutotestOutcome> {
@@ -16184,6 +16394,7 @@ export class Autotest3D {
     dsmotorbike: () => this.autotestDsmotorbike(),
     dsparkedbike: () => this.autotestDsparkedbike(),
     dstruck: () => this.autotestDstruck(),
+    dstruckdrive: () => this.autotestDstruckdrive(),
     bicycle: () => this.autotestBicycle(),
     barter: () => this.autotestBarter(),
     lootrespawn: () => this.autotestLootRespawn(),

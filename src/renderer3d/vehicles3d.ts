@@ -30,7 +30,7 @@ export type VehiclePart = 'body' | 'engine' | 'battery' | 'tires' | 'tank' | 'br
 
 export interface Vehicle3D {
   id: number;
-  kind: 'car' | 'motorbike' | 'bicycle';
+  kind: 'car' | 'motorbike' | 'bicycle' | 'truck';
   name: string;
   x: number;
   z: number;
@@ -126,8 +126,9 @@ export const VEHICLES3D = {
   hotwireMaxChance: 0.95,
   /** Tỉ lệ xe spawn có chìa khóa (60% — lái như cũ, không đổi). */
   spawnHasKeyChance: 0.6,
-  /** Cốp xe: ô tô 30kg, xe máy 15kg, giỏ xe đạp 5kg. */
-  trunkCapacityKg: { car: 30, motorbike: 15, bicycle: 5 } as Record<Vehicle3D['kind'], number>,
+  /** Cốp xe: ô tô 30kg, xe máy 15kg, giỏ xe đạp 5kg, xe tải 80kg
+   *  (bảng 2D cũ src/vehicles.ts CAR_TYPES truck trunkKg 80). */
+  trunkCapacityKg: { car: 30, motorbike: 15, bicycle: 5, truck: 80 } as Record<Vehicle3D['kind'], number>,
 } as const;
 
 /** Xe đạp Phượng Hoàng (loop4-bicycle) — phương tiện mới rất Hà Nội,
@@ -216,13 +217,13 @@ export function rollVehicleCondition(rand: () => number = Math.random): {
  * (fuel3d.ts — trạm xăng dùng chung luật "bình ngẫu nhiên" này.)
  */
 export function rollVehicleFuel(
-  kind: 'car' | 'motorbike',
+  kind: 'car' | 'motorbike' | 'truck',
   starter: boolean,
   rand: () => number = Math.random,
 ): number {
-  if (starter) return kind === 'car' ? 70 : 80;
-  if (kind === 'car') return 25 + Math.floor(rand() * 51);
-  return 35 + Math.floor(rand() * 51);
+  if (starter) return kind === 'motorbike' ? 80 : 70;
+  if (kind === 'motorbike') return 35 + Math.floor(rand() * 51);
+  return 25 + Math.floor(rand() * 51);
 }
 
 /** Hệ số tốc độ tối đa theo tình trạng xe (nhân với tốc độ gốc). */
@@ -627,10 +628,10 @@ export class Vehicle3DManager {
     let id = 0;
 
     // Guarantee 1 motorbike + 1 car near spawn so the player can test driving immediately!
-    const tryAdd = (x: number, z: number, yaw: number, kind: 'car' | 'motorbike' | 'bicycle', starter = false): boolean => {
+    const tryAdd = (x: number, z: number, yaw: number, kind: 'car' | 'motorbike' | 'bicycle' | 'truck', starter = false): boolean => {
       if (insideAnyWater(map, x, z) || hitBuilding(x, z)) return false;
       if (this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 10)) return false;
-      const col = kind === 'car' ? CAR_COLORS[id % CAR_COLORS.length]
+      const col = kind === 'car' || kind === 'truck' ? CAR_COLORS[id % CAR_COLORS.length]
         : kind === 'motorbike' ? BIKE_COLORS[id % BIKE_COLORS.length]
         : BICYCLE_COLORS[id % BICYCLE_COLORS.length];
       // Đợt 42 dscar — xe con vẽ bằng billboard 4 hướng (dscar3d.ts,
@@ -639,10 +640,15 @@ export class Vehicle3DManager {
       // vẫn cập nhật group như cũ, va chạm vẫn chặn bằng
       // hitBuildingFast). Đợt 43 dsmotorbike — xe máy cũng vậy
       // (dsmotorbike3d.ts, main3d refreshDsMotorbikes): KHÔNG build
-      // khung/yên/tay lái/bánh 3D nữa. Xe đạp giữ mesh 3D cũ.
+      // khung/yên/tay lái/bánh 3D nữa. Đợt 46 dstruckdrive — xe tải
+      // cũng vậy (dstruck3d.ts, main3d refreshDsTrucks): xe tải
+      // KHÔNG có mesh 3D cũ (chưa từng tồn tại trong game 3D) nên
+      // group luôn trống, cờ chung ?dstruck=0 thì xe vô hình. Xe đạp
+      // giữ mesh 3D cũ.
       const built = kind === 'car' && !DSCAR_ENABLED ? buildCarMesh(col) : null;
       const group = built ? built.group
         : kind === 'car' ? new THREE.Group()
+        : kind === 'truck' ? new THREE.Group()
         : kind === 'motorbike' ? (DSMOTORBIKE_ENABLED ? new THREE.Group() : buildMotorbikeMesh(col)) : buildBicycleMesh(col);
       // Chỉ ô tô có cụm đèn pha phát sáng (xe máy/xe đạp: null).
       const headlightGlow = built ? built.glowMat : null;
@@ -694,7 +700,7 @@ export class Vehicle3DManager {
       this.vehicles.push({
         id: id++,
         kind,
-        name: kind === 'car' ? 'Ô tô VinFast VF' : 'Xe máy Honda SH',
+        name: kind === 'car' ? 'Ô tô VinFast VF' : kind === 'truck' ? 'Xe tải Kia K250' : 'Xe máy Honda SH',
         x,
         z,
         yaw,
@@ -782,6 +788,21 @@ export class Vehicle3DManager {
       const [bx, bz] = r.pts[1];
       const yaw = Math.atan2(bx - ax, bz - az);
       if (tryAdd(ax, az, yaw, 'bicycle')) bikeCount++;
+    }
+
+    // Đợt 46 dstruckdrive: 4 xe tải lái được/quận (xe dài 6,5m nên chỉ
+    // đậu đường rộng w ≥ 8; hiếm như bảng 2D spawnWeight truck 0,1).
+    // Đặt SAU vòng xe đạp để save cũ khớp index (xe tải chiếm index
+    // cuối); tổng xe tối đa 1 + 21 + 9 + 4 = 35 nên slot billboard
+    // DS_TRUCK_MAX = 40 (main3d) là đủ.
+    let truckCount = 0;
+    for (let i = 0; i < map.roads.length && truckCount < 4; i++) {
+      const r = map.roads[i];
+      if (r.w < 8 || r.pts.length < 2) continue;
+      const [ax, az] = r.pts[0];
+      const [bx, bz] = r.pts[1];
+      const yaw = Math.atan2(bx - ax, bz - az);
+      if (tryAdd(ax, az, yaw, 'truck')) truckCount++;
     }
   }
 
@@ -931,6 +952,8 @@ export function registerVehicleInteracts(): void {
       if (!v) return null;
       return v.kind === 'bicycle'
         ? `🚲 [V] Lên xe đạp ${v.name} (${host.condText(v)}) · [E] Sửa xe / Mở giỏ`
+        : v.kind === 'truck'
+        ? `🚚 [V] Lái ${v.name} (Xăng ${Math.round(v.fuel)}% · ${host.condText(v)})${needsHotwire(v) ? ' · 🔑 Không chìa — [E] Kích điện' : ' · [E] Sửa xe / Mở cốp / Hút xăng'}`
         : `🏍️ [V] Lái ${v.name} (Xăng ${Math.round(v.fuel)}% · ${host.condText(v)})${needsHotwire(v) ? ' · 🔑 Không chìa — [E] Kích điện' : ' · [E] Sửa xe / Mở cốp / Hút xăng'}`;
     },
     canAct: () => true,

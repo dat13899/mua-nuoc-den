@@ -16,7 +16,9 @@
 //     sẵn: xe chỉ ngủ được khi có chìa/kích điện (khóa được), xe nát
 //     (thân/máy/lốp 0%) thì không ngủ được.
 //   - Xe máy/xe đạp KHÔNG ngủ được (không có ghế/mái che) —
-//     nearestSleepVehicle trong main3d.ts chỉ nhận kind === 'car'.
+//     nearestSleepVehicle trong main3d.ts chỉ nhận kind 'car' /
+//     'truck' (đợt 46 dstruckdrive: cabin + thùng kín K250 có mái
+//     che nên ngủ được như xe con, cùng mọi số).
 //   - Lạnh: ngủ xe tính là ngoài trời trong hệ cảm lạnh (cold3d.ts
 //     advanceColdForSleep với indoors=false) — lạnh hơn trong nhà;
 //     có Vải trong túi thì tính như có chăn (ấm như trong nhà cho
@@ -32,7 +34,7 @@
 /** Những gì logic ngủ xe cần biết về một xe (cấu trúc khớp
  *  Vehicle3D trong vehicles3d.ts — không import runtime). */
 export interface CarSleepVehicle {
-  kind: 'car' | 'motorbike' | 'bicycle';
+  kind: 'car' | 'motorbike' | 'bicycle' | 'truck';
   /** Tình trạng thân xe 0–100 (carparts: < 30 = vỡ cửa). */
   body: number;
   engine: number;
@@ -87,7 +89,7 @@ export function isCarSleepDead(v: Pick<CarSleepVehicle, 'body' | 'engine' | 'tir
  *  kiểm: loại xe → đang lái → xe chết → chìa khóa → xe chạy →
  *  zombie gần → đói/khát. */
 export function carSleepBlocker(v: CarSleepVehicle, env: CarSleepEnv): string | null {
-  if (v.kind !== 'car') return '🛌 Chỉ ngủ được trong ô tô — xe máy/xe đạp không có chỗ ngủ!';
+  if (v.kind !== 'car' && v.kind !== 'truck') return '🛌 Chỉ ngủ được trong ô tô/xe tải — xe máy/xe đạp không có chỗ ngủ!';
   if (env.driving) return '🛌 Xuống xe rồi ngủ — không ngủ được khi đang lái!';
   if (isCarSleepDead(v)) return '☠️ Xe chết hẳn — sửa thân/máy/lốp về trên 0 mới ngủ được trong xe!';
   if (!v.hasKey && !v.hotwired) return '🔑 Xe không có chìa (chưa kích điện) — không khóa được cửa để ngủ!';

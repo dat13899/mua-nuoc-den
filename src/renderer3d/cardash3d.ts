@@ -37,7 +37,7 @@ export const CARDASH_WARN = {
 
 /** Dữ liệu tối thiểu đồng hồ cần từ xe đang lái (Pick<Vehicle3D>). */
 export interface CarDashVehicle {
-  kind: 'car' | 'motorbike' | 'bicycle';
+  kind: 'car' | 'motorbike' | 'bicycle' | 'truck';
   fuel: number;
   body: number;
   engine: number;
