@@ -15,6 +15,7 @@ import { computeDoor, type DoorInfo } from '../interior';
 import { roofColorFor, wallColorFor } from '../render';
 import { createDstreeBillboards, DSTREE_ENABLED } from './dstree3d';
 import { DSCAR_ENABLED } from './dscar3d';
+import { DSMOTORBIKE_ENABLED } from './dsmotorbike3d';
 import { setDsNightFactor } from './dsnight3d';
 import {
   createDshouseDecals,
@@ -3453,7 +3454,12 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
   // Đợt 21 shopsigns — props mặt phố quanh chân biển cửa hàng, gộp
   // vào mesh batched b2-streetprops (+0 draw call): xe máy xếp hàng
   // dọc vỉa hè, sạp hàng rong, chậu cây 2 bên cửa, thùng rác.
-  for (const bk of shopFront.motorbikes) {
+  // Đợt 44 dsparkedbike — cờ bật thì xe máy đỗ vẽ bằng billboard 4
+  // hướng (dsmotorbike3d.ts, main3d refreshDsParkedBikes) nên BỎ vòng
+  // này khỏi mesh nướng; cờ tắt (?dsmotorbike=0) thì giữ hộp 3D cũ.
+  // Plan shopFront.motorbikes KHÔNG đổi (vị trí/số lượng/màu giữ
+  // nguyên, như xe con đỗ đợt 42).
+  if (!DSMOTORBIKE_ENABLED) for (const bk of shopFront.motorbikes) {
     const [br, bg, bb] = hexToRgb01(bk.color);
     const px = -bk.uz, pz = bk.ux; // trục ngang xe
     // Thân xe dài 1.7m + yên + 2 bánh (quad đứng, DoubleSide nên

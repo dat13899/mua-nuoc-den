@@ -56,6 +56,7 @@ import { DSANIMAL_ENABLED, createDsAnimalBlobMesh, createDsAnimalMesh, createDsZ
 import { DSCAR_ENABLED, createDsCarBlobMesh, createDsCarMeshes, dsCarDirFor, hideDsCarBlobInstance, hideDsCarInstance, setDsCarBlobInstance, setDsCarInstance, type DsCarMeshes } from './dscar3d';
 import { DSMOTORBIKE_ENABLED, createDsMotorbikeBlobMesh, createDsMotorbikeMeshes, dsMotorbikeDirFor, hideDsMotorbikeBlobInstance, hideDsMotorbikeInstance, setDsMotorbikeBlobInstance, setDsMotorbikeInstance, type DsMotorbikeMeshes } from './dsmotorbike3d';
 import { PARKED_CAR_MAX } from './streetprops3d';
+import { SHOP_MOTORBIKE_MAX } from './shopsigns3d';
 import { createDstreeTreeFireGroup } from './dstreefire3d';
 import { SKILLBOOKS3D, SKILLBOOK_SKILL_NAMES, applyReadingSession, freshSkillBooks3d, isSkillBookId, readingBlocker, registerSkillBooksSave, skillBookDef, skillBookProgressLabel, type SkillBooksSave, type SkillBooksSaveHost } from './skillbooks3d';
 import { BOILWATER3D, registerBoilWaterInteracts, taintedDrinkPoison3D, type BoilWaterInteractHost } from './boilwater3d';
@@ -3167,13 +3168,24 @@ if (dsParkedCarBlobMesh) scene.add(dsParkedCarBlobMesh);
 // BẬT, ?dsmotorbike=0 → null, xe 3D cũ giữ nguyên): 4 mesh theo hướng
 // + 1 blob (slot = index trong vehicleMgr.vehicles, tối đa 32 xe —
 // spawnForMap tối đa 31 xe/quận, chung slot với xe con nhưng mesh
-// riêng nên không đụng). Xe máy đỗ trang trí KHÔNG vào hệ này (bake
-// trong cityMesh.ts, đợt khác).
+// riêng nên không đụng). Xe máy đỗ trang trí vào hệ này từ đợt 44
+// (dsparkedbike, refreshDsParkedBikes — xem dưới).
 const DS_MOTORBIKE_MAX = 32;
 const dsMotorbikeMeshes: DsMotorbikeMeshes | null = createDsMotorbikeMeshes(DS_MOTORBIKE_MAX, 'dsmotorbike');
 if (dsMotorbikeMeshes) for (const m of Object.values(dsMotorbikeMeshes)) scene.add(m);
 const dsMotorbikeBlobMesh: THREE.InstancedMesh | null = createDsMotorbikeBlobMesh(DS_MOTORBIKE_MAX, 'dsmotorbike-blob');
 if (dsMotorbikeBlobMesh) scene.add(dsMotorbikeBlobMesh);
+// Đợt 44 dsparkedbike — xe máy ĐỖ trang trí 4 hướng billboard DS,
+// DÙNG LẠI hệ dsmotorbike3d.ts (không file mới, không art mới, cờ
+// chung ?dsmotorbike=0): 4 mesh theo hướng, KHÔNG blob riêng (+4 draw
+// call đúng — xe đỗ bake cũ cũng không có blob, plane gốc chạm đất).
+// Slot = index trong cityResult.shopFrontProps.motorbikes, cap
+// SHOP_MOTORBIKE_MAX = 300/quận; màu theo bk.color (bảng màu xe đỗ
+// MOTORBIKE_COLORS, khác BIKE_COLORS của xe lái được). Xe đỗ tĩnh nên
+// ghi đủ 1 lần khi đổi quận + chỉ làm mới xe trong 160m quanh camera
+// mỗi frame (refreshDsParkedBikes, như xe con đỗ đợt 42).
+const dsParkedBikeMeshes: DsMotorbikeMeshes | null = createDsMotorbikeMeshes(SHOP_MOTORBIKE_MAX, 'dsparkedbike');
+if (dsParkedBikeMeshes) for (const m of Object.values(dsParkedBikeMeshes)) scene.add(m);
 
 /**
  * Đợt 42 dscar — ghi billboard xe LÁI ĐƯỢC mỗi frame (xe con kind
@@ -3263,6 +3275,39 @@ function refreshDsParkedCars(updateAll: boolean): void {
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
   if (dsParkedCarBlobMesh) dsParkedCarBlobMesh.instanceMatrix.needsUpdate = true;
+}
+/**
+ * Đợt 44 dsparkedbike — ghi billboard xe máy ĐỖ. Xe đỗ tĩnh (vị trí/
+ * yaw/màu cố định theo plan quận) nên `updateAll=true` ghi đủ 1 lần
+ * khi đổi quận; mỗi frame chỉ làm mới xe trong 160m quanh camera
+ * (hướng texture đổi theo camera — xe xa giữ hướng cũ, ở xa vài pixel
+ * không phân biệt được). Slot = index trong
+ * shopFrontProps.motorbikes; slot thừa giấu. Y hệt xe con đỗ đợt 42
+ * (refreshDsParkedCars), trừ blob (xe đỗ không có blob riêng, +4
+ * draw call đúng).
+ */
+function refreshDsParkedBikes(updateAll: boolean): void {
+  if (!dsParkedBikeMeshes || !DSMOTORBIKE_ENABLED) return;
+  const bikes = cityResult?.shopFrontProps.motorbikes ?? [];
+  const cam = camera.position;
+  const NEAR_SQ = 160 * 160;
+  for (let i = 0; i < SHOP_MOTORBIKE_MAX; i++) {
+    const bk = bikes[i];
+    if (!bk) {
+      hideDsMotorbikeInstance(dsParkedBikeMeshes, i);
+      continue;
+    }
+    if (!updateAll) {
+      const dx = bk.x - cam.x, dz = bk.z - cam.z;
+      if (dx * dx + dz * dz > NEAR_SQ) continue;
+    }
+    const yaw = Math.atan2(bk.ux, bk.uz);
+    setDsMotorbikeInstance(dsParkedBikeMeshes, i, dsMotorbikeDirFor(yaw, bk.x, bk.z, cam.x, cam.z), bk.x, bk.z, bk.color);
+  }
+  for (const m of Object.values(dsParkedBikeMeshes)) {
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }
 }
 // Đợt 39 — xác zombie 2D (user duyệt 14:25 2026-12-12): 1 mesh billboard
 // cho xác LỤC ĐƯỢC (cap 128/quận — store không có cap riêng, 128 là
@@ -13047,6 +13092,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // Đợt 42 dscar — xe đỗ tĩnh: ghi đủ billboard 1 lần khi đổi quận
   // (xe lái được ghi mỗi frame ở tick, không cần gọi ở đây).
   refreshDsParkedCars(true);
+  // Đợt 44 dsparkedbike — xe máy đỗ tĩnh: ghi đủ billboard 1 lần khi
+  // đổi quận (như xe con đỗ).
+  refreshDsParkedBikes(true);
   // loop6-animals: rabbit count follows the game day (5 + 1 per
   // erosion stage); stored animals for the zone are restored by
   // restoreAnimals below, after the save merge.
@@ -15192,6 +15240,7 @@ function animate(): void {
     refreshDsCars();
     refreshDsMotorbikes();
     refreshDsParkedCars(false);
+    refreshDsParkedBikes(false);
 
     // S9: meta-population tick 1 lần/giây (dematerialize xa,
     // materialize gần, đánh dấu cell vừa thấy) — không chạy khi

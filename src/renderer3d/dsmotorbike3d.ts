@@ -1,6 +1,6 @@
 // Đợt 43 dsmotorbike — xe máy 4 HƯỚNG billboard kiểu Don't Starve
-// (CHỈ xe máy LÁI ĐƯỢC; xe máy đỗ trang trí là hệ khác, bake trong
-// cityMesh.ts — không động trong đợt này).
+// (xe máy LÁI ĐƯỢC; đợt 44 dsparkedbike dùng LẠI module này cho xe
+// máy đỗ trang trí — prefix 'dsparkedbike', cùng art/cờ, không blob).
 //
 // Art đã duyệt (user duyệt hết 06:17 2026-12-13, xem
 // ~/workspace/pilot-previews/dsmotorbike/REPORT.md): trước/sau/phải vẽ
