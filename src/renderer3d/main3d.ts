@@ -56,6 +56,7 @@ import { DSANIMAL_ENABLED, createDsAnimalBlobMesh, createDsAnimalMesh, createDsZ
 import { DSCAR_ENABLED, createDsCarBlobMesh, createDsCarMeshes, dsCarDirFor, hideDsCarBlobInstance, hideDsCarInstance, setDsCarBlobInstance, setDsCarInstance, type DsCarMeshes } from './dscar3d';
 import { DSTRUCK_ENABLED, createDsTruckBlobMesh, createDsTruckMeshes, dsTruckBoxFor, dsTruckDirFor, hideDsTruckBlobInstance, hideDsTruckInstance, setDsTruckBlobInstance, setDsTruckInstance, type DsTruckBox, type DsTruckMeshes } from './dstruck3d';
 import { DSMOTORBIKE_ENABLED, createDsMotorbikeBlobMesh, createDsMotorbikeMeshes, dsMotorbikeDirFor, hideDsMotorbikeBlobInstance, hideDsMotorbikeInstance, setDsMotorbikeBlobInstance, setDsMotorbikeInstance, type DsMotorbikeMeshes } from './dsmotorbike3d';
+import { DSBICYCLE_ENABLED, createDsBicycleBlobMesh, createDsBicycleMeshes, dsBicycleDirFor, hideDsBicycleBlobInstance, hideDsBicycleInstance, setDsBicycleBlobInstance, setDsBicycleInstance, type DsBicycleMeshes } from './dsbicycle3d';
 import { PARKED_CAR_MAX, PARKED_TRUCK_MAX } from './streetprops3d';
 import { SHOP_MOTORBIKE_MAX } from './shopsigns3d';
 import { createDstreeTreeFireGroup } from './dstreefire3d';
@@ -3232,12 +3233,25 @@ const dsTruckMeshes: DsTruckMeshes | null = createDsTruckMeshes(DS_TRUCK_MAX, 'd
 if (dsTruckMeshes) for (const m of Object.values(dsTruckMeshes)) scene.add(m);
 const dsTruckBlobMesh: THREE.InstancedMesh | null = createDsTruckBlobMesh(DS_TRUCK_MAX, 'dstruckdrive-blob');
 if (dsTruckBlobMesh) scene.add(dsTruckBlobMesh);
+// Đợt 48 dsbicycle — xe đạp LÁI ĐƯỢC 4 hướng billboard DS, DÙNG
+// LẠI hệ dsmotorbike3d.ts (đổi tên/size/file/cờ): 4 mesh theo hướng
+// + 1 blob (slot = index trong vehicleMgr.vehicles, tối đa 35
+// xe/quận — tổng xe tối đa 35 = 1+21+9+4, xe đạp ở index 22–30 —
+// nên DS_BICYCLE_MAX = 40 bao hết slot như DS_TRUCK_MAX = 40).
+// Cờ riêng ?dsbicycle=0 (DSBICYCLE_ENABLED): cờ tắt thì xe đạp giữ
+// mesh 3D cũ. Prefix 'dsbicycle-*'. Billboard không nằm trong group
+// thành phố nên không đụng cap CITY_DRAW_CALLS_CAP 26 (như đợt 47).
+const DS_BICYCLE_MAX = 40;
+const dsBicycleMeshes: DsBicycleMeshes | null = createDsBicycleMeshes(DS_BICYCLE_MAX, 'dsbicycle');
+if (dsBicycleMeshes) for (const m of Object.values(dsBicycleMeshes)) scene.add(m);
+const dsBicycleBlobMesh: THREE.InstancedMesh | null = createDsBicycleBlobMesh(DS_BICYCLE_MAX, 'dsbicycle-blob');
+if (dsBicycleBlobMesh) scene.add(dsBicycleBlobMesh);
 
 /**
  * Đợt 42 dscar — ghi billboard xe LÁI ĐƯỢC mỗi frame (xe con kind
- * 'car' theo slot = index vehicles; xe máy/xe đạp giữ mesh 3D nên
- * giấu slot — đợt 43 xe máy đã sang billboard riêng, chỉ xe đạp còn
- * giữ mesh 3D). Hướng theo camera (dsCarDirFor), màu theo v.colorHex,
+ * 'car' theo slot = index vehicles; xe máy/xe đạp/tải giấu slot —
+ * đợt 43 xe máy, đợt 46 xe tải, đợt 48 xe đạp đã sang billboard
+ * riêng). Hướng theo camera (dsCarDirFor), màu theo v.colorHex,
  * blob ellipse 1,05×2,1m xoay theo yaw. Chỉ chạy khi cờ bật.
  */
 function refreshDsCars(): void {
@@ -3287,6 +3301,34 @@ function refreshDsMotorbikes(): void {
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
   if (dsMotorbikeBlobMesh) dsMotorbikeBlobMesh.instanceMatrix.needsUpdate = true;
+}
+
+/**
+ * Đợt 48 dsbicycle — ghi billboard xe đạp LÁI ĐƯỢC mỗi frame (xe
+ * đạp kind 'bicycle' theo slot = index vehicles; xe con/xe máy/xe
+ * tải giấu slot). Hướng theo camera (dsBicycleDirFor), màu theo
+ * v.colorHex, blob ellipse 0,30×0,89m xoay theo yaw (xe 0,59m rộng
+ * × 1,78m dài). Chỉ chạy khi cờ bật (riêng ?dsbicycle=0).
+ */
+function refreshDsBicycles(): void {
+  if (!dsBicycleMeshes || !DSBICYCLE_ENABLED) return;
+  const cam = camera.position;
+  const vs = vehicleMgr.vehicles;
+  for (let i = 0; i < DS_BICYCLE_MAX; i++) {
+    const v = vs[i];
+    if (!v || v.kind !== 'bicycle') {
+      hideDsBicycleInstance(dsBicycleMeshes, i);
+      if (dsBicycleBlobMesh) hideDsBicycleBlobInstance(dsBicycleBlobMesh, i);
+      continue;
+    }
+    setDsBicycleInstance(dsBicycleMeshes, i, dsBicycleDirFor(v.yaw, v.x, v.z, cam.x, cam.z), v.x, v.z, v.colorHex);
+    if (dsBicycleBlobMesh) setDsBicycleBlobInstance(dsBicycleBlobMesh, i, v.x, v.z, v.yaw, 0.30, 0.89);
+  }
+  for (const m of Object.values(dsBicycleMeshes)) {
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }
+  if (dsBicycleBlobMesh) dsBicycleBlobMesh.instanceMatrix.needsUpdate = true;
 }
 
 /**
@@ -15376,9 +15418,11 @@ function animate(): void {
     // camera) + xe đỗ gần camera, cập nhật mỗi frame.
     // Đợt 43 dsmotorbike — billboard xe máy lái được, cập nhật mỗi frame.
     // Đợt 46 dstruckdrive — billboard xe tải lái được, cập nhật mỗi frame.
+    // Đợt 48 dsbicycle — billboard xe đạp lái được, cập nhật mỗi frame.
     refreshDsCars();
     refreshDsMotorbikes();
     refreshDsTrucks();
+    refreshDsBicycles();
     refreshDsParkedCars(false);
     refreshDsParkedBikes(false);
     refreshDsParkedTrucks(false);

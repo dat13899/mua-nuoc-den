@@ -41,6 +41,7 @@ import { DSANIMAL_ENABLED, DS_ANIMAL_ASPECT, DS_ANIMAL_HEIGHT, DS_ZOMBIE_ASPECT 
 import { DSCAR_ENABLED } from './dscar3d';
 import { DSTRUCK_ENABLED, dsTruckBoxFor, type DsTruckBox } from './dstruck3d';
 import { DSMOTORBIKE_ENABLED } from './dsmotorbike3d';
+import { DSBICYCLE_ENABLED } from './dsbicycle3d';
 import { DSTREE_FIRE_FILE, DSTREE_FIRE_FLAME_H } from './dstreefire3d';
 import { DSHOUSE_ENABLED, DSHOUSE_DECAL_OFF, DS_FURN_SPRITE_KINDS } from './dshouse3d';
 import { PARKED_CAR_OFFSET } from './streetprops3d';
@@ -248,6 +249,7 @@ export const AUTOTEST_NAMES = [
   'dsparkedbike',
   'dstruck',
   'dstruckdrive',
+  'dsbicycle',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -2030,6 +2032,222 @@ export class Autotest3D {
     if (!drove) return fail(`lái thử ${Math.min(3, motors.length)} xe máy mà không chạy được (${tries.join(' | ')})`);
     c = countDs();
     return atOk(`billboard xe máy ${c['dsmotorbike'] ?? 0}/${bikes.length} (4 hướng front/back/left/right đủ); tint #${bike0.colorHex.toString(16)} OK; ${driveDetail}`);
+  }
+
+  async autotestDsbicycle(): Promise<AutotestOutcome> {
+    // Đợt 48 dsbicycle: xe đạp lái được 4 hướng billboard kiểu DS
+    // (mặc định BẬT, opt-out ?dsbicycle=0, như xe con đợt 42 / xe
+    // máy đợt 43). Xe đạp là loại xe cuối cùng lên DS.
+    // Runner đã fresh-start trước khi gọi (god + đóng băng zombie
+    // bật). Đếm instance billboard ĐANG HIỆN theo tên mesh (slot giấu
+    // có y = -50). Xe đạp đỗ trang trí KHÔNG vào hệ này (đợt này chỉ xe đạp lái được).
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { if (h.drivingVehicle) h.toggleVehicle(); h.closeAllModals(); return atFail(msg); };
+    const countDs = (): Record<string, number> => {
+      const counts: Record<string, number> = {};
+      this.h.scene.traverse((o) => {
+        const im = o as THREE.InstancedMesh;
+        if (!im.isInstancedMesh || !o.name.startsWith('dsbicycle-')) return;
+        let n = 0;
+        const arr = (im.instanceMatrix.array as Float32Array);
+        for (let i = 0; i < im.count; i++) {
+          if (arr[i * 16 + 13] > -10) n++;
+        }
+        counts[o.name] = (counts[o.name] ?? 0) + n;
+      });
+      counts['dsbicycle'] = ['front', 'back', 'left', 'right']
+        .reduce((a, d) => a + (counts[`dsbicycle-${d}`] ?? 0), 0);
+      return counts;
+    };
+    // Slot i có đang hiện ở mesh tên `name` không (đọc matrix y).
+    const slotVisible = (name: string, i: number): boolean => {
+      let ok = false;
+      this.h.scene.traverse((o) => {
+        const im = o as THREE.InstancedMesh;
+        if (!im.isInstancedMesh || o.name !== name) return;
+        ok = (im.instanceMatrix.array as Float32Array)[i * 16 + 13] > -10;
+      });
+      return ok;
+    };
+    // Vị trí (x, z) của slot i ở mesh tên `name` (đọc matrix).
+    const slotPos = (name: string, i: number): [number, number] | null => {
+      let pos: [number, number] | null = null;
+      this.h.scene.traverse((o) => {
+        const im = o as THREE.InstancedMesh;
+        if (!im.isInstancedMesh || o.name !== name) return;
+        const a = im.instanceMatrix.array as Float32Array;
+        pos = [a[i * 16 + 12], a[i * 16 + 14]];
+      });
+      return pos;
+    };
+    if (!DSBICYCLE_ENABLED) {
+      const c = countDs();
+      const total = Object.values(c).reduce((a, b) => a + b, 0);
+      if (total > 0) return fail(`đã tắt bằng ?dsbicycle=0 mà vẫn có ${total} instance billboard xe đạp trong scene (${JSON.stringify(c)})`);
+      return atOk('đã tắt bằng ?dsbicycle=0: không có billboard xe đạp nào trong scene (xe giữ mesh 3D cũ)');
+    }
+    const eye = new URLSearchParams(window.location.search).get('eyeshot');
+    h.debug.debugSetTime(10);
+    await this.autotestFrames(3);
+    const px = this.sim.player.x, pz = this.sim.player.z;
+    // (1) Xe đạp lái được: billboard hiện đúng số xe đạp (mỗi xe chỉ
+    // vẽ 1 lần — tổng 4 mesh hướng == số xe kind 'bicycle').
+    const bikes = this.h.vehicleMgr.vehicles.filter((v) => v.kind === 'bicycle');
+    if (bikes.length === 0) return fail('không có xe đạp lái được nào trong quận');
+    let c = countDs();
+    if ((c['dsbicycle'] ?? 0) !== bikes.length) return fail(`billboard xe đạp lái ${c['dsbicycle'] ?? 0} ≠ số xe đạp ${bikes.length} (${JSON.stringify(c)})`);
+    // (2) Tint: instanceColor slot của 1 xe đạp == đúng màu xe
+    // (v.colorHex — 1 trong 5 màu BIKE_COLORS, không đổi bảng màu).
+    const bike0 = bikes[0];
+    const idx0 = this.h.vehicleMgr.vehicles.indexOf(bike0);
+    let tintOk = false;
+    let tintGot = '';
+    this.h.scene.traverse((o) => {
+      const im = o as THREE.InstancedMesh;
+      if (!im.isInstancedMesh || o.name !== 'dsbicycle-front' || !im.instanceColor) return;
+      const a = im.instanceColor.array as Float32Array;
+      const exp = new THREE.Color(bike0.colorHex);
+      tintGot = `[${a[idx0 * 3].toFixed(3)}, ${a[idx0 * 3 + 1].toFixed(3)}, ${a[idx0 * 3 + 2].toFixed(3)}]`;
+      tintOk = Math.abs(a[idx0 * 3] - exp.r) < 0.02
+        && Math.abs(a[idx0 * 3 + 1] - exp.g) < 0.02
+        && Math.abs(a[idx0 * 3 + 2] - exp.b) < 0.02;
+    });
+    if (!tintOk) return fail(`tint xe đạp sai: slot ${idx0} instanceColor ${tintGot}, mong ~${new THREE.Color(bike0.colorHex).getHexString()} (#${bike0.colorHex.toString(16)})`);
+    // Đường tắt chụp mắt (?eyeshot=day|night, chỉ chạy tay qua
+    // Playwright): bỏ qua bước 3–4 (đã chứng minh ở chạy thường),
+    // xếp 1 xe đạp profile phải gần người chơi + zoom dí sát rồi chờ
+    // script chụp 240s (như dscar eyeshot).
+    if (eye === 'day' || eye === 'night') {
+      if (eye === 'night') h.debug.debugSetTime(23);
+      // Xe mẫu đặt SÁT người chơi (4m — trong tầm lên xe [V] 4,5m)
+      // để script chụp kiểm mắt lên xe lái thử + mở giỏ bằng [E]:
+      // xe đạp không có chìa/xăng/ắc-quy nên lên là đạp; màu xanh
+      // dương 0x1f618d (1 trong 5 màu BICYCLE_COLORS) để art đọc rõ
+      // (xe spawn ngẫu nhiên có khi là màu tối — tint đúng đã chứng
+      // minh bằng số ở autotest thường, đây chỉ là sắp xếp chụp).
+      // Vị trí tây-bắc của người chơi: từ camera mặc định xe hiện ở
+      // phía trên người chơi (không bị nhân vật che như khi đặt
+      // đông-bắc), không dính pill prompt phía dưới.
+      // Yaw DỌC ĐƯỜNG (lấy từ xe đạp khởi đầu — đậu trên đường rộng
+      // gần spawn, yaw dọc đường): xe mẫu lái thử được (đặt yaw π/2
+      // vuông góc đường thì xe đối mặt nhà, tiến/lùi đều kẹt).
+      const anchorBike = this.h.vehicleMgr.vehicles.find((vv) => vv.kind === 'bicycle');
+      bike0.x = px - 3.5; bike0.z = pz - 2; bike0.yaw = anchorBike ? anchorBike.yaw : Math.PI / 2;
+      bike0.colorHex = 0x1f618d; // xanh dương, đọc rõ trên art
+      h.cam.dist = 17;
+      await this.autotestFrames(3);
+      document.body.dataset.dsbicycleReady = '1';
+      const diag: string[] = [];
+      for (let k = 0; k < 4; k++) {
+        await this.autotestSleep(30000);
+        const cc = countDs();
+        diag.push(`t+${(k + 1) * 30}s bike=(${bike0.x.toFixed(1)},${bike0.z.toFixed(1)}) yaw=${bike0.yaw.toFixed(2)} pl=(${this.sim.player.x.toFixed(1)},${this.sim.player.z.toFixed(1)}) dsBike=${cc['dsbicycle'] ?? 0}`);
+      }
+      document.body.dataset.dsbicycleDiag = diag.join(' | ');
+      delete document.body.dataset.dsbicycleReady;
+      const ce = countDs();
+      if ((ce['dsbicycle'] ?? 0) !== bikes.length) return fail(`sau 240s chờ chụp, billboard xe đạp lái ${ce['dsbicycle'] ?? 0} ≠ số xe đạp ${bikes.length}`);
+      document.body.dataset.dsbicycleShot = JSON.stringify({ bike: [bike0.x, bike0.z], player: [px, pz] });
+      return atOk(`eyeshot=${eye}: xe đạp billboard ${ce['dsbicycle'] ?? 0}/${bikes.length}, tint #${bike0.colorHex.toString(16)} OK, xe mẫu ở (${bike0.x.toFixed(1)}, ${bike0.z.toFixed(1)})`);
+    }
+    // (3) 4 hướng: đặt 1 xe đạp gần người chơi, yaw = 0 (đầu hướng
+    // +Z), xoay camera 4 góc qua h.cam.theta — slot phải hiện đúng
+    // mesh hướng (theta 0 = camera +Z → trước, π → sau, π/2 → trái,
+    // −π/2 → phải; như zombie 4 hướng, ngưỡng ±45°).
+    bike0.x = px + 8; bike0.z = pz; bike0.yaw = 0;
+    this.h.cam.dist = 42;
+    const dirSeen: Record<string, boolean> = {};
+    for (const [theta, dir] of [[0, 'front'], [Math.PI, 'back'], [Math.PI / 2, 'left'], [-Math.PI / 2, 'right']] as const) {
+      this.h.cam.theta = theta;
+      await this.autotestFrames(3);
+      for (const d of ['front', 'back', 'left', 'right']) {
+        if (slotVisible(`dsbicycle-${d}`, idx0)) dirSeen[d] = true;
+      }
+      if (!slotVisible(`dsbicycle-${dir}`, idx0)) return fail(`camera theta=${theta.toFixed(2)} mà slot xe đạp không hiện ở mesh dsbicycle-${dir} (đang hiện: ${['front', 'back', 'left', 'right'].filter((d) => slotVisible(`dsbicycle-${d}`, idx0)).join(',') || 'không mesh nào'})`);
+    }
+    if (Object.keys(dirSeen).length !== 4) return fail(`xoay 4 góc mà chỉ thấy ${Object.keys(dirSeen).length}/4 hướng billboard (${JSON.stringify(dirSeen)})`);
+    // (4) Lái: lên 1 xe đạp (không cần chìa/xăng/ắc-quy — như
+    // autotestBicycle), giữ W, xe chạy + billboard bám theo vị trí
+    // mới của xe.
+    // Xe đạp KHÔNG có chìa/xăng/ắc-quy/máy (lên xe là đạp, xem
+    // autotestBicycle) nên KHÔNG lọc hasKey/fuel/battery/engine như
+    // xe máy — mọi xe đạp đều đạp được (trừ khung/lốp hỏng nặng).
+    const motors = this.h.vehicleMgr.vehicles.filter((v) => v.kind === 'bicycle');
+    if (motors.length === 0) return fail('không có xe đạp nào để lái thử');
+    let drove = false;
+    let driveDetail = '';
+    const tries: string[] = [];
+    for (const v of motors.slice(0, 3)) {
+      if (this.h.drivingVehicle) this.h.toggleVehicle();
+      await this.autotestTeleport(this.h.state.zoneSlug, v.x, v.z, 'xe đạp');
+      this.sim.player.x = v.x; this.sim.player.z = v.z;
+      this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      await this.autotestFrames(2);
+      const x0 = v.x, z0 = v.z;
+      this.h.toggleVehicle();
+      await this.autotestFrames(2);
+      const dv = this.h.drivingVehicle;
+      if (!dv || dv.id !== v.id) { tries.push(`xe ${v.id}: lên xe thất bại`); continue; }
+      this.h.keys.add('KeyW');
+      // Lấy mẫu tốc độ mỗi 500ms trong lúc giữ W, DỪNG SỚM khi xe đã
+      // đi ≥ 1,5m — SwiftShader chỉ ~0,5–1 FPS, mỗi frame dt kẹp
+      // 0,05 nên giữ W 2s cố định chỉ chạy ~1 frame (tốc độ 1,2,
+      // đi 0,2m); chờ theo quãng đường thì máy nhanh/chậm đều đủ.
+      const samples: string[] = [];
+      let maxSpd = 0;
+      let moved = 0;
+      for (let s = 0; s < 20; s++) {
+        await this.autotestSleep(500);
+        const cur = Math.abs(dv.speed);
+        maxSpd = Math.max(maxSpd, cur);
+        samples.push(cur.toFixed(1));
+        moved = Math.hypot(v.x - x0, v.z - z0);
+        if (moved >= 1.5) break;
+      }
+      this.h.keys.delete('KeyW');
+      let spd = maxSpd;
+      let via = 'tiến';
+      const boardState = `may=${Math.round(v.engine)} than=${Math.round(v.body)} lop=${Math.round(v.tires)} xang=${Math.round(v.fuel)} acquy=${Math.round(v.battery)} engineOff=${v.engineOff}`;
+      if (spd <= 0.5 || moved < 1) {
+        // Tiến kẹt: thử lùi (S) tới 10s, dừng sớm khi tổng quãng
+        // đường từ điểm xuất phát ≥ 1m.
+        const xk = v.x, zk = v.z;
+        this.h.keys.add('KeyS');
+        for (let s = 0; s < 20; s++) {
+          await this.autotestSleep(500);
+          spd = Math.max(spd, Math.abs(dv.speed));
+          moved = Math.hypot(v.x - x0, v.z - z0);
+          if (moved >= 1) break;
+        }
+        this.h.keys.delete('KeyS');
+        const movedBack = Math.hypot(v.x - xk, v.z - zk);
+        via = `tiến kẹt rồi lùi ${movedBack.toFixed(1)}m`;
+      }
+      if (spd <= 0.5 || moved < 1) { tries.push(`xe ${v.id}@(${x0.toFixed(1)},${z0.toFixed(1)}) yaw=${v.yaw.toFixed(2)} [${boardState}] toc-do-mau=[${samples.join(',')}] toc-do=${spd.toFixed(1)} m/s, đi ${moved.toFixed(1)}m (${via})`); this.h.toggleVehicle(); continue; }
+      // Billboard bám theo: slot của xe ở mesh hướng đang hiện phải
+      // ở đúng vị trí xe mới (sai số < 0,5m — xe đã đi ≥ 1m nên khớp
+      // 0,5m là bằng chứng bám theo thật, không phải đứng yên trùng).
+      const vi = this.h.vehicleMgr.vehicles.indexOf(v);
+      let followed = false;
+      let gotPos = '';
+      for (const d of ['front', 'back', 'left', 'right']) {
+        if (!slotVisible(`dsbicycle-${d}`, vi)) continue;
+        const p = slotPos(`dsbicycle-${d}`, vi);
+        if (p) {
+          gotPos = `(${p[0].toFixed(1)}, ${p[1].toFixed(1)})`;
+          if (Math.hypot(p[0] - v.x, p[1] - v.z) < 0.5) followed = true;
+        }
+      }
+      this.h.toggleVehicle();
+      await this.autotestFrames(2);
+      if (!followed) return fail(`lái xe đạp ${v.id} tới (${v.x.toFixed(1)}, ${v.z.toFixed(1)}) mà billboard ở ${gotPos} (không bám theo)`);
+      drove = true;
+      driveDetail = `xe ${v.id} chạy ${spd.toFixed(1)} m/s, đi ${moved.toFixed(1)}m (${via}), billboard bám theo`;
+      break;
+    }
+    if (!drove) return fail(`lái thử ${Math.min(3, motors.length)} xe đạp mà không chạy được (${tries.join(' | ')})`);
+    c = countDs();
+    return atOk(`billboard xe đạp ${c['dsbicycle'] ?? 0}/${bikes.length} (4 hướng front/back/left/right đủ); tint #${bike0.colorHex.toString(16)} OK; ${driveDetail}`);
   }
 
   async autotestDsparkedbike(): Promise<AutotestOutcome> {
@@ -16465,6 +16683,7 @@ export class Autotest3D {
     dsparkedbike: () => this.autotestDsparkedbike(),
     dstruck: () => this.autotestDstruck(),
     dstruckdrive: () => this.autotestDstruckdrive(),
+    dsbicycle: () => this.autotestDsbicycle(),
     bicycle: () => this.autotestBicycle(),
     barter: () => this.autotestBarter(),
     lootrespawn: () => this.autotestLootRespawn(),

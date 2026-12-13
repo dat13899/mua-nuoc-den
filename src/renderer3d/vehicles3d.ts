@@ -16,6 +16,7 @@ import { insideAnyWater } from '../zombies';
 import { glowOpacity } from './carparts3d';
 import { DSCAR_ENABLED } from './dscar3d';
 import { DSMOTORBIKE_ENABLED } from './dsmotorbike3d';
+import { DSBICYCLE_ENABLED } from './dsbicycle3d';
 import { registerInteract, type InteractCtx } from './interact3d';
 import { registerSaveFragment, type SaveCtx } from './save3d';
 
@@ -61,10 +62,9 @@ export interface Vehicle3D {
   trunk: TrunkItem[];
   /** Cụm khói hiện khi thân < 30 (hỏng nặng). */
   smoke: THREE.Group | null;
-  /** Đợt 42 dscar / đợt 43 dsmotorbike — màu thân xe (1 trong
-   *  CAR_COLORS / BIKE_COLORS / BICYCLE_COLORS theo kind): billboard
-   *  DS tint theo màu này; xe đạp giữ mesh 3D nên màu đã nằm trong
-   *  material. */
+  /** Đợt 42 dscar / đợt 43 dsmotorbike / đợt 48 dsbicycle — màu thân
+   *  xe (1 trong CAR_COLORS / BIKE_COLORS / BICYCLE_COLORS theo
+   *  kind): billboard DS tint theo màu này. */
   colorHex: number;
   /** Material cụm đèn pha (chỉ ô tô có — buildCarMesh) để
    *  refreshLights() tắt/mờ khi đèn hỏng (feat-carparts). */
@@ -643,13 +643,15 @@ export class Vehicle3DManager {
       // khung/yên/tay lái/bánh 3D nữa. Đợt 46 dstruckdrive — xe tải
       // cũng vậy (dstruck3d.ts, main3d refreshDsTrucks): xe tải
       // KHÔNG có mesh 3D cũ (chưa từng tồn tại trong game 3D) nên
-      // group luôn trống, cờ chung ?dstruck=0 thì xe vô hình. Xe đạp
-      // giữ mesh 3D cũ.
+      // group luôn trống, cờ chung ?dstruck=0 thì xe vô hình. Đợt 48
+      // dsbicycle — xe đạp cũng vậy (dsbicycle3d.ts, main3d
+      // refreshDsBicycles): KHÔNG build khung/yên/tay lái/bánh/giỏ
+      // 3D nữa.
       const built = kind === 'car' && !DSCAR_ENABLED ? buildCarMesh(col) : null;
       const group = built ? built.group
         : kind === 'car' ? new THREE.Group()
         : kind === 'truck' ? new THREE.Group()
-        : kind === 'motorbike' ? (DSMOTORBIKE_ENABLED ? new THREE.Group() : buildMotorbikeMesh(col)) : buildBicycleMesh(col);
+        : kind === 'motorbike' ? (DSMOTORBIKE_ENABLED ? new THREE.Group() : buildMotorbikeMesh(col)) : (DSBICYCLE_ENABLED ? new THREE.Group() : buildBicycleMesh(col));
       // Chỉ ô tô có cụm đèn pha phát sáng (xe máy/xe đạp: null).
       const headlightGlow = built ? built.glowMat : null;
       group.position.set(x, 0.14, z);
