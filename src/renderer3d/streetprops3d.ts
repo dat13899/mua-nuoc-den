@@ -52,6 +52,25 @@ export const PARKED_CAR_MIN_JUNCTION = 10;
 /** Xe đỗ cách nhau >= 12m dọc đường. */
 export const PARKED_CAR_MIN_GAP = 12;
 
+/** Đợt 45 dstruck — xe tải ĐỖ (trang trí, không loot/lái): hiếm hơn xe
+ *  con — dọc lề đường rộng, cách nhau 100m, song song lề đường. */
+export const PARKED_TRUCK_SPACING = 100;
+/** Tối đa xe tải đỗ mỗi quận (vượt thì lấy đều theo stride).
+ *  Cap 80 ≈ mỗi ~5 ứng viên giữ 1 → xe tải mỗi ~500m dọc đường rộng:
+ *  lác đác như phố thật (xe tải đỗ ít hơn xe con nhiều — xe con cap
+ *  450). */
+export const PARKED_TRUCK_MAX = 80;
+/** Chỉ đỗ ở đường rộng: nửa rộng tối thiểu 3m (w >= 6 — như xe con). */
+export const PARKED_TRUCK_MIN_HALF_W = 3;
+/** Tâm xe cách tim đường halfW - 1.35m: xe 2.3m rộng chiếm từ
+ *  halfW-2.5 tới halfW-0.2 — sát lề, giữa đường vẫn trống. */
+export const PARKED_TRUCK_OFFSET = 1.35;
+/** Xe tải đỗ cách ngã rẽ >= 10m (không chắn vạch sang đường). */
+export const PARKED_TRUCK_MIN_JUNCTION = 10;
+/** Xe tải đỗ cách nhau >= 25m dọc đường (xe dài 6.5m); cách xe con
+ *  đỗ >= 12m (PARKED_CAR_MIN_GAP — không đè lên xe đỗ). */
+export const PARKED_TRUCK_MIN_GAP = 25;
+
 /** Thùng rác đường phố: dọc lề đường chính, cách nhau 40m. */
 export const STREET_BIN_SPACING = 40;
 /** Tối đa thùng rác đường phố mỗi quận (chưa kể thùng ở hồ/công viên).
@@ -71,6 +90,23 @@ export const STREET_BIN_MIN_GAP = 8;
  * "xe Hà Nội" như xe lái được.
  */
 export const PARKED_CAR_COLORS = [0x3b6ea5, 0xc0392b, 0x2c3e50, 0xd4ac0d, 0x2e7d52, 0xe8ecee] as const;
+
+/**
+ * Bảng màu xe tải đỗ — Y HỆT PARKED_CAR_COLORS (xe tải Hà Nội cũng
+ * sơn các màu này; thân base xám nhạt tint như xe con).
+ */
+export const PARKED_TRUCK_COLORS = [0x3b6ea5, 0xc0392b, 0x2c3e50, 0xd4ac0d, 0x2e7d52, 0xe8ecee] as const;
+
+/**
+ * Kích thước xe tải đỗ — theo REPORT.md (mẫu Kia K250 thùng kín) +
+ * `src/vehicles.ts` CAR_TYPES.truck (dài 6,5m, rộng 2,3m): plane
+ * profile 6,5×2,98m (giữ aspect art, xem DS_TRUCK_SIZE), trước
+ * 2,30×2,55m, sau 1,96×2,55m. Dùng cho check/autotest đối chiếu.
+ */
+export const PARKED_TRUCK_DIMS = {
+  bodyW: 2.3, bodyL: 6.5,
+  frontW: 2.3, frontH: 2.55, backW: 1.96, backH: 2.55, profileW: 6.5, profileH: 2.98,
+} as const;
 
 /**
  * Tán cây vỉa hè — Y HỆT CANOPY_COLORS của cây hiện có (cityMesh.ts):

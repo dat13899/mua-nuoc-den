@@ -73,6 +73,12 @@ import {
   PARKED_CAR_MIN_JUNCTION,
   PARKED_CAR_OFFSET,
   PARKED_CAR_SPACING,
+  PARKED_TRUCK_COLORS,
+  PARKED_TRUCK_MAX,
+  PARKED_TRUCK_MIN_GAP,
+  PARKED_TRUCK_MIN_JUNCTION,
+  PARKED_TRUCK_OFFSET,
+  PARKED_TRUCK_SPACING,
   STREET_BIN_MAX,
   STREET_BIN_MIN_GAP,
   STREET_BIN_MIN_JUNCTION,
@@ -1310,6 +1316,12 @@ export interface StreetDetails {
   /** Đợt 15 streetprops — xe đỗ ven đường (trang trí, không loot/lái),
    *  render gộp vào mesh batched b2-streetprops. */
   parkedCars: ParkedCar[];
+  /** Đợt 45 dstruck — xe tải đỗ ven đường (trang trí, không loot/lái),
+   *  CHỈ vẽ bằng billboard DS (dstruck3d.ts) — xe tải không có mesh 3D
+   *  cũ nên không bake hộp fallback (cũng không thêm draw call cho
+   *  group thành phố). Dùng chung struct ParkedCar (x/z/ux/uz/color/
+   *  halfW/lat). */
+  parkedTrucks: ParkedCar[];
   /** Đợt 16 streetlife — đèn giao thông ở ngã tư lớn (cột + đầu đèn
    *  gộp vào mesh batched b2-streetprops, 3 bóng là 1 InstancedMesh
    *  riêng đổi màu theo phase). */
@@ -1804,6 +1816,7 @@ export function planStreetDetails(map: GameMap): StreetDetails {
   // tâm nhà để không chắn điểm spawn.
   const streetTrees: CityTreeSpot[] = [];
   const parkedCars: ParkedCar[] = [];
+  const parkedTrucks: ParkedCar[] = [];
   let spCx = 0, spCz = 0, spCn = 0;
   for (const b of map.buildings) for (const [px, py] of b.poly) { spCx += px; spCz += py; spCn++; }
   spCx /= spCn || 1; spCz /= spCn || 1;
@@ -1828,6 +1841,7 @@ export function planStreetDetails(map: GameMap): StreetDetails {
   };
   const treeGrid = spaced(10);
   const carGrid = spaced(12);
+  const truckGrid = spaced(25);
   const binGrid = spaced(8);
   // Đợt 16 streetlife — lưới khoảng cách cho cột điện (cách nhau ≥ 12m).
   const poleGrid = spaced(12);
@@ -1860,6 +1874,7 @@ export function planStreetDetails(map: GameMap): StreetDetails {
   };
   const treeCandidates: CityTreeSpot[] = [];
   const carCandidates: ParkedCar[] = [];
+  const truckCandidates: ParkedCar[] = [];
   const binCandidates: { x: number; z: number; ux: number; uz: number }[] = [];
   for (let ri = 0; ri < (map.roads ?? []).length; ri++) {
     const r = map.roads[ri];
@@ -1911,12 +1926,35 @@ export function planStreetDetails(map: GameMap): StreetDetails {
           if (Math.hypot(px - spCx, pz - spCz) < STREET_PROPS_SPAWN_CLEAR) continue;
           if (nearJunction(px, pz, PARKED_CAR_MIN_JUNCTION)) continue;
           if (carGrid.near(px, pz, PARKED_CAR_MIN_GAP)) continue;
+          if (truckGrid.near(px, pz, PARKED_CAR_MIN_GAP)) continue;
           carGrid.add(px, pz);
           carCandidates.push({
             x: px, z: pz,
             ux: side > 0 ? ux : -ux, uz: side > 0 ? uz : -uz,
             color: PARKED_CAR_COLORS[Math.floor(hash01(ri * 71 + i * 29 + Math.floor(d)) * PARKED_CAR_COLORS.length) % PARKED_CAR_COLORS.length],
             halfW, lat,
+          });
+        }
+        // Xe tải đỗ (đợt 45 dstruck): hiếm hơn xe con — mỗi 100m từ
+        // 15m vào đoạn, một phía/đoạn (hash riêng nên không trùng phía
+        // xe con), sát lề (tâm cách tim đường halfW - 1.35m, xe 2.3m
+        // rộng chiếm từ halfW-2.5 tới halfW-0.2), tránh ngã rẽ 10m,
+        // cách xe con ≥ 12m và cách xe tải khác ≥ 25m (xe dài 6.5m).
+        const tSide = hash01(ri * 131 + i * 17 + 37) < 0.5 ? 1 : -1;
+        for (let d = 15; d < len - 5; d += PARKED_TRUCK_SPACING) {
+          const cxp = ax + ux * d, czp = az + uz * d;
+          const tLat = tSide * (halfW - PARKED_TRUCK_OFFSET);
+          const px = cxp + nx * tLat, pz = czp + nz * tLat;
+          if (Math.hypot(px - spCx, pz - spCz) < STREET_PROPS_SPAWN_CLEAR) continue;
+          if (nearJunction(px, pz, PARKED_TRUCK_MIN_JUNCTION)) continue;
+          if (carGrid.near(px, pz, PARKED_CAR_MIN_GAP)) continue;
+          if (truckGrid.near(px, pz, PARKED_TRUCK_MIN_GAP)) continue;
+          truckGrid.add(px, pz);
+          truckCandidates.push({
+            x: px, z: pz,
+            ux: tSide > 0 ? ux : -ux, uz: tSide > 0 ? uz : -uz,
+            color: PARKED_TRUCK_COLORS[Math.floor(hash01(ri * 71 + i * 29 + Math.floor(d) + 3) * PARKED_TRUCK_COLORS.length) % PARKED_TRUCK_COLORS.length],
+            halfW, lat: tLat,
           });
         }
       }
@@ -1943,6 +1981,7 @@ export function planStreetDetails(map: GameMap): StreetDetails {
   }
   for (const t of strideTake(treeCandidates, STREET_TREE_MAX)) streetTrees.push(t);
   for (const c of strideTake(carCandidates, PARKED_CAR_MAX)) parkedCars.push(c);
+  for (const t of strideTake(truckCandidates, PARKED_TRUCK_MAX)) parkedTrucks.push(t);
   for (const b of strideTake(binCandidates, STREET_BIN_MAX)) {
     props.push({ kind: 'bin', x: b.x, z: b.z, ux: b.ux, uz: b.uz, w: 0 });
   }
@@ -2013,7 +2052,7 @@ export function planStreetDetails(map: GameMap): StreetDetails {
   const powerPoles = strideTake(poleCandidates, POWER_POLE_MAX);
   const powerWires = connectPowerWires(powerPoles);
 
-  return { junctions, deadEnds, curbs, crosswalks, railings, props, roadY: ROAD_Y, streetTrees, parkedCars, trafficLights, powerPoles, powerWires };
+  return { junctions, deadEnds, curbs, crosswalks, railings, props, roadY: ROAD_Y, streetTrees, parkedCars, parkedTrucks, trafficLights, powerPoles, powerWires };
 }
 
 // --- B2 procedural textures (canvas, không tải ảnh ngoài) ------------------
