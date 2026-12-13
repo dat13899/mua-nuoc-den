@@ -19,6 +19,14 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      # check_dsbicycle3d / check_dcchar3d spawn python3
+      # scripts/ds-texture-process.py --measure (cần numpy + Pillow);
+      # runner ubuntu-latest có python3 nhưng KHÔNG có sẵn 2 gói này —
+      # thiếu là check_all fail, deploy bị skip (đợt 48 + dcchar).
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy pillow
       - run: npm ci
       - uses: actions/cache@v4
         with:
