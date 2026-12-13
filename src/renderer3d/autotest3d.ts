@@ -42,6 +42,7 @@ import { DSCAR_ENABLED } from './dscar3d';
 import { DSTRUCK_ENABLED, dsTruckBoxFor, type DsTruckBox } from './dstruck3d';
 import { DSMOTORBIKE_ENABLED } from './dsmotorbike3d';
 import { DSBICYCLE_ENABLED } from './dsbicycle3d';
+import { DCCHAR_ENABLED } from './dcchar3d';
 import { DSTREE_FIRE_FILE, DSTREE_FIRE_FLAME_H } from './dstreefire3d';
 import { DSHOUSE_ENABLED, DSHOUSE_DECAL_OFF, DS_FURN_SPRITE_KINDS } from './dshouse3d';
 import { PARKED_CAR_OFFSET } from './streetprops3d';
@@ -250,6 +251,7 @@ export const AUTOTEST_NAMES = [
   'dstruck',
   'dstruckdrive',
   'dsbicycle',
+  'dcchar',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -2248,6 +2250,120 @@ export class Autotest3D {
     if (!drove) return fail(`lái thử ${Math.min(3, motors.length)} xe đạp mà không chạy được (${tries.join(' | ')})`);
     c = countDs();
     return atOk(`billboard xe đạp ${c['dsbicycle'] ?? 0}/${bikes.length} (4 hướng front/back/left/right đủ); tint #${bike0.colorHex.toString(16)} OK; ${driveDetail}`);
+  }
+
+  async autotestDcchar(): Promise<AutotestOutcome> {
+    // Nhân vật Dead Cells thành billboard 8 hướng (dcchar, opt-in
+    // ?dcchar=1 — MẶC ĐỊNH TẮT, rig 3D giữ nguyên). Runner đã
+    // fresh-start trước khi gọi (god + đóng băng zombie bật).
+    // Chỉ 1 người chơi nên billboard là 1 Mesh thường tên 'dcchar'
+    // (+ 1 blob 'dcchar-blob'), hướng/frame hiện tại đọc qua
+    // mesh.userData.dcCharDir / dcCharFrame.
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const findMesh = (name: string): THREE.Mesh | null => {
+      let found: THREE.Mesh | null = null;
+      this.h.scene.traverse((o) => { if (o.name === name) found = o as THREE.Mesh; });
+      return found;
+    };
+    if (!DCCHAR_ENABLED) {
+      const m = findMesh('dcchar');
+      const b = findMesh('dcchar-blob');
+      if (m || b) return fail(`mặc định tắt (?dcchar không =1) mà scene vẫn có mesh dcchar/dcchar-blob`);
+      if (!h.playerRig.hips.visible) return fail('mặc định tắt mà rig 3D bị ẩn (hips.visible phải true)');
+      // Chụp mắt so sánh: nhánh tắt cũng tôn trọng ?eyeshot=day|night
+      // (đặt giờ để ảnh baseline cùng sáng/tối với ảnh ?dcchar=1).
+      const eyeOff = new URLSearchParams(window.location.search).get('eyeshot');
+      if (eyeOff === 'night') h.debug.debugSetTime(23);
+      else if (eyeOff === 'day') h.debug.debugSetTime(10);
+      return atOk('mặc định tắt (?dcchar không =1): không có billboard dcchar, rig 3D hiện như cũ');
+    }
+    const eye = new URLSearchParams(window.location.search).get('eyeshot');
+    h.debug.debugSetTime(10);
+    await this.autotestFrames(3);
+    const px = this.sim.player.x, pz = this.sim.player.z;
+    // (1) Billboard hiện, rig 3D ẩn (chỉ hips), blob hiện.
+    const mesh = findMesh('dcchar');
+    if (!mesh) return fail('cờ ?dcchar=1 bật mà scene không có mesh tên dcchar');
+    if (!mesh.visible) return fail('mesh dcchar không visible');
+    if (h.playerRig.hips.visible) return fail('cờ ?dcchar=1 bật mà rig 3D vẫn hiện (hips.visible phải false)');
+    const blob = findMesh('dcchar-blob');
+    if (!blob) return fail('cờ ?dcchar=1 bật mà scene không có mesh tên dcchar-blob');
+    if (!blob.visible) return fail('blob dcchar-blob không visible');
+    // Đường tắt chụp mắt (?eyeshot=day|night, chỉ chạy tay qua
+    // Playwright): bỏ qua bước 2–3 (đã chứng minh ở chạy thường),
+    // giữ người chơi đứng yên rồi chờ script chụp 240s (như
+    // dsbicycle eyeshot).
+    if (eye === 'day' || eye === 'night') {
+      if (eye === 'night') h.debug.debugSetTime(23);
+      await this.autotestFrames(3);
+      document.body.dataset.dccharReady = '1';
+      const diag: string[] = [];
+      for (let k = 0; k < 4; k++) {
+        await this.autotestSleep(30000);
+        const mm = findMesh('dcchar');
+        diag.push(`t+${(k + 1) * 30}s pl=(${this.sim.player.x.toFixed(1)},${this.sim.player.z.toFixed(1)}) dir=${mm?.userData.dcCharDir} frame=${mm?.userData.dcCharFrame}`);
+      }
+      document.body.dataset.dccharDiag = diag.join(' | ');
+      delete document.body.dataset.dccharReady;
+      document.body.dataset.dccharShot = JSON.stringify({ player: [px, pz] });
+      return atOk(`eyeshot=${eye}: billboard dcchar hiện, rig ẩn, người chơi ở (${px.toFixed(1)}, ${pz.toFixed(1)})`);
+    }
+    // (2) 8 hướng: ở chế độ follow, player.yaw bám theo hướng
+    // camera (aim ở giữa màn hình) nên xoay camera KHÔNG đổi hướng
+    // tương đối — phải sang chế độ map [M] (yaw không bị ghi đè,
+    // camera vẫn đặt theo theta, tâm = người chơi) rồi đặt
+    // player.yaw = 0 và xoay h.cam.theta 8 góc: dir phải ra đúng
+    // 0..7 (theta 0 → trước, π/2 → profile trái, π → sau,
+    // −π/2 → profile phải).
+    h.toggleMapOverview();
+    await this.autotestFrames(3);
+    this.sim.player.yaw = 0;
+    const dirSeen: Record<number, boolean> = {};
+    const thetas = [0, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4, Math.PI, (-3 * Math.PI) / 4, -Math.PI / 2, -Math.PI / 4];
+    for (let i = 0; i < thetas.length; i++) {
+      this.h.cam.theta = thetas[i];
+      await this.autotestFrames(3);
+      const got = findMesh('dcchar')?.userData.dcCharDir;
+      if (got !== undefined) dirSeen[got] = true;
+      if (got !== i) {
+        h.toggleMapOverview();
+        return fail(`camera theta=${thetas[i].toFixed(2)} (yaw 0) mà billboard dir=${got}, mong đợi ${i}`);
+      }
+    }
+    if (Object.keys(dirSeen).length !== 8) {
+      h.toggleMapOverview();
+      return fail(`xoay 8 góc mà chỉ thấy ${Object.keys(dirSeen).length}/8 hướng billboard (${JSON.stringify(dirSeen)})`);
+    }
+    h.toggleMapOverview();
+    await this.autotestFrames(3);
+    // (3) Đi bộ: giữ W, chờ theo QUÃNG ĐƯỜNG ≥ 1,5m (không giữ W
+    // theo thời gian cố định — flake 0,5 FPS như dscar/dsbicycle).
+    // Frame phải đổi khỏi 1 trong lúc đi, rồi về 1 khi dừng.
+    // Thử tối đa 2 hướng (xoay camera 180° nếu hướng đầu kẹt tường).
+    let moved = 0;
+    let sawFrameChange = false;
+    let walkDetail = '';
+    for (let attempt = 0; attempt < 2 && moved < 1.5; attempt++) {
+      if (attempt === 1) { this.h.cam.theta += Math.PI; await this.autotestFrames(2); }
+      const x0 = this.sim.player.x, z0 = this.sim.player.z;
+      this.h.keys.add('KeyW');
+      for (let s = 0; s < 60; s++) {
+        await this.autotestSleep(500);
+        moved = Math.hypot(this.sim.player.x - x0, this.sim.player.z - z0);
+        const fr = findMesh('dcchar')?.userData.dcCharFrame;
+        if (fr !== undefined && fr !== 1) sawFrameChange = true;
+        if (moved >= 1.5) break;
+      }
+      this.h.keys.delete('KeyW');
+      walkDetail = `đi ${moved.toFixed(1)}m (lần ${attempt + 1})`;
+    }
+    if (moved < 1.5) return fail(`giữ W đi bộ 2 hướng mà chỉ đi được ${moved.toFixed(1)}m (< 1,5m; ${walkDetail})`);
+    if (!sawFrameChange) return fail(`đi bộ ${moved.toFixed(1)}m mà frame billboard không đổi khỏi 1 lần nào`);
+    await this.autotestFrames(3);
+    const restFrame = findMesh('dcchar')?.userData.dcCharFrame;
+    if (restFrame !== 1) return fail(`dừng đi bộ mà frame billboard = ${restFrame}, mong đợi 1`);
+    return atOk(`billboard dcchar hiện, rig ẩn; 8 hướng 0..7 đủ; đi bộ ${moved.toFixed(1)}m frame đổi rồi về 1 khi dừng`);
   }
 
   async autotestDsparkedbike(): Promise<AutotestOutcome> {
@@ -16684,6 +16800,7 @@ export class Autotest3D {
     dstruck: () => this.autotestDstruck(),
     dstruckdrive: () => this.autotestDstruckdrive(),
     dsbicycle: () => this.autotestDsbicycle(),
+    dcchar: () => this.autotestDcchar(),
     bicycle: () => this.autotestBicycle(),
     barter: () => this.autotestBarter(),
     lootrespawn: () => this.autotestLootRespawn(),

@@ -57,6 +57,7 @@ import { DSCAR_ENABLED, createDsCarBlobMesh, createDsCarMeshes, dsCarDirFor, hid
 import { DSTRUCK_ENABLED, createDsTruckBlobMesh, createDsTruckMeshes, dsTruckBoxFor, dsTruckDirFor, hideDsTruckBlobInstance, hideDsTruckInstance, setDsTruckBlobInstance, setDsTruckInstance, type DsTruckBox, type DsTruckMeshes } from './dstruck3d';
 import { DSMOTORBIKE_ENABLED, createDsMotorbikeBlobMesh, createDsMotorbikeMeshes, dsMotorbikeDirFor, hideDsMotorbikeBlobInstance, hideDsMotorbikeInstance, setDsMotorbikeBlobInstance, setDsMotorbikeInstance, type DsMotorbikeMeshes } from './dsmotorbike3d';
 import { DSBICYCLE_ENABLED, createDsBicycleBlobMesh, createDsBicycleMeshes, dsBicycleDirFor, hideDsBicycleBlobInstance, hideDsBicycleInstance, setDsBicycleBlobInstance, setDsBicycleInstance, type DsBicycleMeshes } from './dsbicycle3d';
+import { DCCHAR_ENABLED, createDcCharBlobMesh, createDcCharMesh, dcCharDirFor, dcCharFrameFor, setDcCharFrame, DC_CHAR_GROUND_Y } from './dcchar3d';
 import { PARKED_CAR_MAX, PARKED_TRUCK_MAX } from './streetprops3d';
 import { SHOP_MOTORBIKE_MAX } from './shopsigns3d';
 import { createDstreeTreeFireGroup } from './dstreefire3d';
@@ -2539,6 +2540,7 @@ const playerRig = {
   weapon: null as unknown as THREE.Group,
 };
 let walkPhase = 0;
+let dcCharPrevWalkPhase = 0;
 let lastWeaponId: string | null | undefined = undefined;
 /** Vật liệu gốc của rig (da/áo/quần/tóc) — giữ tham chiếu để
  *  applyAppearance() đổi màu theo ngoại hình đã chọn; đồ mặc ngoài
@@ -3246,6 +3248,15 @@ const dsBicycleMeshes: DsBicycleMeshes | null = createDsBicycleMeshes(DS_BICYCLE
 if (dsBicycleMeshes) for (const m of Object.values(dsBicycleMeshes)) scene.add(m);
 const dsBicycleBlobMesh: THREE.InstancedMesh | null = createDsBicycleBlobMesh(DS_BICYCLE_MAX, 'dsbicycle-blob');
 if (dsBicycleBlobMesh) scene.add(dsBicycleBlobMesh);
+// Nhân vật Dead Cells thành billboard 8 hướng (dcchar, opt-in
+// ?dcchar=1 — mặc định TẮT, rig 3D giữ nguyên): 1 Mesh thường + đổi
+// .map theo hướng/frame + 1 blob (chỉ 1 người chơi nên không
+// InstancedMesh). Billboard không nằm trong group thành phố nên
+// không đụng cap CITY_DRAW_CALLS_CAP 26 (như đợt 47).
+const dcCharMesh: THREE.Mesh | null = createDcCharMesh();
+if (dcCharMesh) scene.add(dcCharMesh);
+const dcCharBlobMesh: THREE.Mesh | null = createDcCharBlobMesh();
+if (dcCharBlobMesh) scene.add(dcCharBlobMesh);
 
 /**
  * Đợt 42 dscar — ghi billboard xe LÁI ĐƯỢC mỗi frame (xe con kind
@@ -3329,6 +3340,32 @@ function refreshDsBicycles(): void {
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
   if (dsBicycleBlobMesh) dsBicycleBlobMesh.instanceMatrix.needsUpdate = true;
+}
+
+/**
+ * Nhân vật Dead Cells thành billboard 8 hướng (dcchar, opt-in
+ * ?dcchar=1): bám vị trí người chơi, chọn texture theo góc tới
+ * camera (dcCharDirFor), frame đi bộ theo walkPhase
+ * (dcCharFrameFor; đứng yên → frame 1). Ẩn rig 3D khi cờ bật (chỉ
+ * ẩn hips — vòng vàng + blob dưới chân là con của playerGroup nên
+ * vẫn hiện, giữ affordance tìm người chơi). Billboard bám
+ * playerGroup.visible nên tự ẩn khi lái xe. Chỉ chạy khi cờ bật.
+ */
+function refreshDcChar(): void {
+  if (!dcCharMesh) return;
+  // Ẩn rig 3D khi cờ bật (chỉ ẩn hips — vòng vàng + blob dưới chân
+  // là con của playerGroup nên vẫn hiện, giữ affordance tìm người chơi).
+  playerRig.hips.visible = !DCCHAR_ENABLED;
+  const show = DCCHAR_ENABLED && playerGroup.visible; // false khi lái xe/chết-menu
+  dcCharMesh.visible = show;
+  if (dcCharBlobMesh) dcCharBlobMesh.visible = show;
+  if (!show) return;
+  dcCharMesh.position.set(player.x, floorYNow() + DC_CHAR_GROUND_Y, player.z);
+  const dir = dcCharDirFor(player.yaw, player.x, player.z, camera.position.x, camera.position.z);
+  const frame = walkPhase !== dcCharPrevWalkPhase
+    ? (dcCharPrevWalkPhase = walkPhase, dcCharFrameFor(walkPhase)) : 1;
+  setDcCharFrame(dcCharMesh, dir, frame);
+  if (dcCharBlobMesh) dcCharBlobMesh.position.set(player.x, 0.04, player.z);
 }
 
 /**
@@ -15423,6 +15460,7 @@ function animate(): void {
     refreshDsMotorbikes();
     refreshDsTrucks();
     refreshDsBicycles();
+    refreshDcChar();
     refreshDsParkedCars(false);
     refreshDsParkedBikes(false);
     refreshDsParkedTrucks(false);
